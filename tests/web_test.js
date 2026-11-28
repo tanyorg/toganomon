@@ -111,6 +111,22 @@ t('trackGeometry: north up, split at the go-around, runway ends named', () => {
     }
 });
 
+t('trackGeometry: the runway names stay inside the figure', () => {
+    // shaped like SKY508 2026-11-25: in from the north to RWY16, the whole track
+    // west of the runway, so the 34 end is the east edge of the figure
+    const g = { ...base, rwy: '16', track: [[0, -25, 5, 6000], [200, -6, 0.5, 1500], [365, -1, 0, 400],
+                                            [500, -4, 14, 3000], [700, -18, 22, 4000], [900, -24, 8, 3000]] };
+    const geo = v.trackGeometry(g, RJFF);
+    const [x, y, w, h] = geo.viewBox.split(' ').map(Number);
+    assert.ok(Math.abs(geo.scale - Math.max(w, h)) < 0.02, "scale is the viewBox size");
+    const sw = geo.scale / 160, fs = sw * 9;
+    for (const e of geo.ends) {
+        const right = e.at[0] + sw * 4 + e.name.length * 0.6 * fs;
+        assert.ok(right <= x + w, `${e.name}: right edge inside (${right.toFixed(2)} <= ${(x + w).toFixed(2)})`);
+        assert.ok(e.at[1] - 0.8 * fs >= y, `${e.name}: top inside`);
+    }
+});
+
 t('trackGeometry: a gap of more than 60 s is dashed, not solid', () => {
     // TWB235 2026-11-19: nothing received for 555 s on the downwind (along 22 km,
     // cross 12 km) until it was on the RWY34 final
