@@ -81,10 +81,13 @@
     }
 
     // A go-around above the gate (ON FINAL, no arrival before it): where and how low it turned back.
-    function climbText(g) {
+    // missed.km is from the runway's centre; KM OUT is from its threshold (half the runway's length
+    // off, from the airport block; 1.5 km without it), as one would say it.
+    function climbText(g, airport) {
         const m = g.missed;
         if (m && typeof m.km === 'number' && typeof m.low_ft === 'number') {
-            return `${m.km} KM OUT · LOWEST ${m.low_ft} FT`;
+            const km = Math.max(0, m.km - runwayOf(airport, g.rwy).halfKm);
+            return `${km.toFixed(1)} KM OUT · LOWEST ${m.low_ft} FT`;
         }
         return typeof g.climb_after_s === 'number' ? `CLIMB AFTER ${g.climb_after_s} s` : '';
     }
@@ -114,8 +117,8 @@
         return s;
     }
 
-    function infoLines(g, timeZone) {
-        return [title(g, timeZone), typeText(g), climbText(g), outcomeText(g, timeZone), windText(g)].filter(Boolean);
+    function infoLines(g, timeZone, airport) {
+        return [title(g, timeZone), typeText(g), climbText(g, airport), outcomeText(g, timeZone), windText(g)].filter(Boolean);
     }
 
     function legend() {
@@ -328,7 +331,7 @@
         overlay.className = 'ga-overlay';
         const info = document.createElement('div');
         info.className = 'ga-info';
-        infoLines(g, o.timeZone).forEach((text, i) => {
+        infoLines(g, o.timeZone, airport).forEach((text, i) => {
             const line = document.createElement('div');
             line.className = i === 0 ? 'ga-info-title' : 'ga-info-line';
             line.textContent = text;

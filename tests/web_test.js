@@ -51,8 +51,13 @@ t('title: OVER RWY through the gate, ON FINAL above it', () => {
 t('climbText', () => {
     assert.strictEqual(v.climbText(base), 'CLIMB AFTER 65 s');
     assert.strictEqual(v.climbText({ ...base, climb_after_s: null }), '');
-    assert.strictEqual(v.climbText({ ...base, climb_after_s: 20, missed: { low_ft: 1050, km: 7.5 } }),
-        '7.5 KM OUT · LOWEST 1050 FT');
+    // missed.km is from the runway's centre; KM OUT is from the threshold
+    const missed = { ...base, climb_after_s: 20, missed: { low_ft: 1050, km: 7.5 } };
+    assert.strictEqual(v.climbText(missed), '6.0 KM OUT · LOWEST 1050 FT');     // no airport: 1.5 km
+    const airport = { runways: [{ ends: ['16', '34'], true_track: 157, length_m: 2800 }] };
+    assert.strictEqual(v.climbText({ ...missed, missed: { low_ft: 1111, km: 7.9 } }, airport), '6.5 KM OUT · LOWEST 1111 FT');
+    assert.strictEqual(v.climbText({ ...missed, missed: { low_ft: 300, km: 1.0 } }, airport), '0.0 KM OUT · LOWEST 300 FT');
+    assert.strictEqual(v.infoLines(missed, JST, airport)[1], '6.1 KM OUT · LOWEST 1050 FT');
 });
 
 t('outcomeText: every status', () => {
