@@ -31,6 +31,10 @@
     'use strict';
 
     const DEFAULT_RUNWAY_HALF_KM = 1.5;
+    // Figure units: line widths are the figure's size / LINE_DIV; a runway
+    // name is LABEL_FONT of those high, LABEL_DX right of its end, in a
+    // monospace font (CHAR_EM: a character's width per font size, with room).
+    const LINE_DIV = 160, LABEL_FONT = 9, LABEL_DX = 4, CHAR_EM = 0.62;
     // Two track points further apart than this are joined by a dashed line:
     // nothing was received in between (the track holds a point per 10 s), so
     // the straight line is not where the aircraft flew.
@@ -169,8 +173,21 @@
         const end1 = xy(-rw.halfKm, 0), end2 = xy(rw.halfKm, 0);
         const all = before.concat(after, [end1, end2]);
         const pad = 1;
-        const minX = Math.min(...all.map(p => p[0])) - pad, maxX = Math.max(...all.map(p => p[0])) + pad;
-        const minY = Math.min(...all.map(p => p[1])) - pad, maxY = Math.max(...all.map(p => p[1])) + pad;
+        let minX = Math.min(...all.map(p => p[0])) - pad, maxX = Math.max(...all.map(p => p[0])) + pad;
+        let minY = Math.min(...all.map(p => p[1])) - pad, maxY = Math.max(...all.map(p => p[1])) + pad;
+        // The runway names are written from each end to the right and up, in a
+        // size that follows the figure's: widen the box until both fit (a few
+        // rounds, as a wider box makes them a little larger again).
+        const names = [[end1, rw.ends[0]], [end2, rw.ends[1]]].filter(([, name]) => name);
+        for (let i = 0; i < 4; i++) {
+            const sw = Math.max(maxX - minX, maxY - minY) / LINE_DIV;
+            const fs = sw * LABEL_FONT * 1.1;       // 10 % spare for the last round's growth
+            for (const [at, name] of names) {
+                maxX = Math.max(maxX, at[0] + sw * LABEL_DX + name.length * CHAR_EM * fs + sw);
+                minY = Math.min(minY, at[1] - fs);
+                maxY = Math.max(maxY, at[1] + 0.3 * fs);
+            }
+        }
         const pt = p => `${p[0].toFixed(2)} ${p[1].toFixed(2)}`;
         const path = pts => pts.map((p, i) => `${i ? 'L' : 'M'}${pt(p)}`).join(' ');
         // solid where received, a move (M) across a gap; the gaps on their own
@@ -255,7 +272,7 @@
         el.setAttribute('class', 'ga-track');
         el.setAttribute('role', 'img');
         el.setAttribute('aria-label', `${title(g, timeZone)} track`);
-        const sw = geo.scale / 160;     // line widths follow the figure's size
+        const sw = geo.scale / LINE_DIV;    // line widths follow the figure's size
         const add = (tag, attrs) => {
             const e = document.createElementNS(SVG_NS, tag);
             for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
@@ -265,7 +282,7 @@
         add('path', { d: geo.runway, class: 'ga-rwy', 'stroke-width': sw * 4 });
         for (const e of geo.ends) {
             if (!e.name) continue;
-            add('text', { x: e.at[0], y: e.at[1], class: 'ga-rwy-label', 'font-size': sw * 9, dx: sw * 4 })
+            add('text', { x: e.at[0], y: e.at[1], class: 'ga-rwy-label', 'font-size': sw * LABEL_FONT, dx: sw * LABEL_DX })
                 .textContent = e.name;
         }
         const dash = `${(sw * 4).toFixed(3)} ${(sw * 3).toFixed(3)}`;
@@ -299,7 +316,7 @@
         if (!head) {
             head = document.createElementNS(SVG_NS, 'circle');
             head.setAttribute('class', 'ga-head-dot');
-            head.setAttribute('r', trackGeometry(g, airport).scale / 160 * 2.5);
+            head.setAttribute('r', trackGeometry(g, airport).scale / LINE_DIV * 2.5);
             el.appendChild(head);
         }
         const t0 = tr[0][0], t1 = tr[tr.length - 1][0];
