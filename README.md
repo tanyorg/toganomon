@@ -157,7 +157,8 @@ This starts three containers:
   - In a trace, times (UTC) label its two ends and where each flight
     starts and ends. The **K** button labels every point with altitude and
     time.
-  - How far back a trace can go depends on ultrafeeder's globe history.
+  - How far back a trace can go depends on ultrafeeder's globe history
+    (`TRACE_HISTORY_DAYS`): a flight of the previous UTC day needs it.
   - The console makes the airport tar1090's site: its **H** button goes
     back to the airport, and the range rings and the distances in its
     list are from the airport, not from your receiver. tar1090 keeps that
@@ -208,6 +209,7 @@ and mount it at `/etc/toganomon.toml` (the commented line in
 | `FEEDER_TZ` | time zone of the containers, e.g. `Asia/Tokyo` |
 | `BEAST_HOST`, `BEAST_PORT` | where ultrafeeder takes Beast from (port 30005 on most receivers) |
 | `WEB_PORT` | port of the console on this host (8080) |
+| `TRACE_HISTORY_DAYS` | days of readsb day traces kept for **TRACE** (2, the least that covers the previous UTC day; about 10 MB a day at RJFF). ultrafeeder removes older days whole, heatmap included |
 
 The console shows times in the browser's zone; add `?tz=Asia/Tokyo` to the
 URL for another. Every key of the detection (gate sizes and altitudes,

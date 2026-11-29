@@ -35,7 +35,7 @@ The entries appear at the next run (within a minute).
 |---|---|
 | `toganomon-state` | state, the go-around history (keep it), movements and event logs, METAR/TAF archive (`wx/`) |
 | `toganomon-web` | what the console reads: `summary.json`, `go-arounds.json`, `metar.txt`, `taf.txt` |
-| `globe-history` | ultrafeeder's state, heatmap and tar1090-db |
+| `globe-history` | ultrafeeder's state, heatmap, tar1090-db and the day traces (`TRACE_HISTORY_DAYS` days) |
 | `readsb-run` | readsb's live JSON and traces (tmpfs, lost on restart) |
 
 Remove everything, history included: `docker compose down -v`.
