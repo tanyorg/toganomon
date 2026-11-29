@@ -23,6 +23,10 @@ services:
       READSB_ALT: ${FEEDER_ALT_M:-0}m
       ULTRAFEEDER_CONFIG: adsb,${BEAST_HOST:?set BEAST_HOST in .env},${BEAST_PORT:-30005},beast_in
       READSB_EXTRA_ARGS: --write-json-globe-index   # the traces toganomon reads
+      # day traces in globe_history, for TRACE in MOVEMENTS on the previous UTC
+      # day; ultrafeeder removes whole days (heatmap too) older than this
+      READSB_ENABLE_TRACES: "true"
+      MAX_GLOBE_HISTORY: ${TRACE_HISTORY_DAYS:-2}
       TAR1090_ENABLE_AC_DB: "true"
       MLATHUB_DISABLE: "true"
       GRAPHS1090_DISABLE: "true"
