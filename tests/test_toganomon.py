@@ -508,6 +508,50 @@ def path(t0, legs, hx="71c510", flight="AAR132"):
     return {"icao": hx, "timestamp": t0, "trace": pts}
 
 
+def mlat(doc):
+    """doc as MLAT positions: no track, no geometric altitude or rate."""
+    for p in doc["trace"]:
+        p[5], p[9], p[10], p[11] = None, "mlat", None, None
+    return doc
+
+
+class MlatTrack(unittest.TestCase):
+    def test_fill_tracks(self):
+        doc = mlat(pass_trace(T0, -5.5, 0.5, 950, 0, H16, -700))
+        got = cs.fill_tracks(doc["trace"])
+        self.assertIsNone(got[0][5])            # nothing before it
+        for p in got[1:]:
+            self.assertAlmostEqual(p[5], H16, delta=0.5)
+        self.assertIsNone(doc["trace"][1][5])   # the input is not changed
+
+    def test_kept_or_left_empty(self):
+        a = gate_point(0, -5.0, 0, 900, H16, -700)
+        self.assertIs(cs.fill_tracks([a])[0], a)
+        # too close (0.1 km), too long ago (70 s), and malformed points
+        near = [gate_point(0, -5.0, 0, 900, None, -700), gate_point(5, -4.9, 0, 880, None, -700)]
+        old = [gate_point(0, -5.0, 0, 900, None, -700), gate_point(70, -3.0, 0, 500, None, -700)]
+        self.assertIsNone(cs.fill_tracks(near)[1][5])
+        self.assertIsNone(cs.fill_tracks(old)[1][5])
+        self.assertEqual(cs.fill_tracks([[1, "x"], None]), [[1, "x"], None])
+        self.assertEqual(cs.fill_tracks(None), [])
+
+    def test_mlat_go_around(self):
+        # RJTT 2026-11-20 JAL692 in RJFF's frame: MLAT only, down the 16 final to
+        # 300 ft 2.5 km out and climbing out over the runway
+        doc = mlat(path(T0, [(0, -12.0, 2500), (150, -2.5, 300), (200, -1.0, 250), (260, 2.0, 1500)]))
+        moves = [[e[0], e[1], e[2], doc["icao"]] + list(e[3:7]) for e in cs.detect_movements(doc)]
+        self.assertEqual([m[1:3] for m in moves], [["arr", "16"], ["dep", "16"]])
+        st = {}
+        cs.record_missed(st, doc["icao"], cs.detect_missed(doc), T0 + 300)
+        ga, = cs.find_go_arounds(moves, st["missed"])
+        self.assertEqual((ga["rwy"], ga["flight"]), ("16", "AAR132"))
+
+    def test_mlat_missed_approach(self):
+        doc = mlat(path(T0, [(0, -15.0, 2500), (120, -7.5, 1050), (200, -5.0, 2700)]))
+        ev = cs.detect_missed(doc)
+        self.assertEqual([(e[1], e[5]["low_ft"], e[5]["km"]) for e in ev], [("16", 1050, 7.5)])
+
+
 class MissedApproach(unittest.TestCase):
     def tearDown(self):
         cs.configure(RJFF)

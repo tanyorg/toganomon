@@ -129,6 +129,12 @@ DEP_IDENT_S = 60
 # look like a go-around (RJBB, 2026-11-16/20, with receivers that hear the
 # ground).
 GROUND_ARR_S = 120
+# A point without a track (an MLAT position has none) gets the bearing from
+# the nearest earlier position at least TRACK_FILL_MIN_KM away and at most
+# TRACK_FILL_MAX_S back (fill_tracks): RJTT 2026-11-20 JAL692, an E190 seen
+# only by MLAT, went around at 675 ft and was never in a gate.
+TRACK_FILL_MIN_KM = 0.3
+TRACK_FILL_MAX_S = 60
 # Missed approach above the gate (detect_missed): on a final means beyond
 # the runway end by MA_THRESHOLD_KM (a take-off is on the runway), having
 # come down at least MA_DESCENT_FT in the last MA_DESCENT_S (not a level
@@ -468,6 +474,34 @@ def _angdiff(a, b):
     return abs((a - b + 180.0) % 360.0 - 180.0)
 
 
+def fill_tracks(trace):
+    """trace (readsb trace points) with a track on the points that have none
+    (p[5] None, as MLAT positions): the bearing from the nearest earlier
+    position TRACK_FILL_MIN_KM or more away within TRACK_FILL_MAX_S. Such a
+    point is copied; the others are returned as they are."""
+    num = (int, float)
+    out, recent = [], []        # recent: [(t, lat, lon)] of the last TRACK_FILL_MAX_S
+    for p in trace or []:
+        ok = (isinstance(p, list) and len(p) > 5
+              and all(isinstance(v, num) and not isinstance(v, bool) for v in p[:3]))
+        if not ok:
+            out.append(p)
+            continue
+        t, lat, lon = p[0], p[1], p[2]
+        recent = [r for r in recent if 0 <= t - r[0] <= TRACK_FILL_MAX_S]
+        if p[5] is None:
+            for _, lat0, lon0 in reversed(recent):
+                x = (lon - lon0) * KM_PER_DEG * math.cos(math.radians(lat))
+                y = (lat - lat0) * KM_PER_DEG
+                if math.hypot(x, y) >= TRACK_FILL_MIN_KM:
+                    p = list(p)
+                    p[5] = round(math.degrees(math.atan2(x, y)) % 360.0, 1)
+                    break
+        recent.append((t, lat, lon))
+        out.append(p)
+    return out
+
+
 def classify_point(p, alt_offset=0.0):
     """Trace point -> ("arr" | "dep", runway designator) inside a gate, else None.
 
@@ -555,7 +589,7 @@ def detect_movements(doc, alt_offset=0.0, now=None):
     out, last, flight, cat = [], {}, None, None
     if not isinstance(t0, (int, float)):
         return out
-    pts = [p for p in doc.get("trace") or []
+    pts = [p for p in fill_tracks(doc.get("trace"))
            if isinstance(p, list) and p and isinstance(p[0], (int, float))]
     last_ground = None
     landed = False
@@ -628,7 +662,7 @@ def detect_missed(doc, alt_offset=0.0):
     low = None          # [t, ft, runway, km, gs] of the lowest point so far
     recent = []         # [(t, ft)] of the last MA_DESCENT_S
     prev = None
-    for p in doc.get("trace") or []:
+    for p in fill_tracks(doc.get("trace")):
         if not (isinstance(p, list) and p and isinstance(p[0], (int, float))):
             continue
         flight = _flight(p) or flight
