@@ -91,6 +91,8 @@
 .mv-type, .mv-reg { color: #8b949e; }
 /* where the position in the gate came from: MLAT is coarser, so it stands out */
 .mv-src { color: #6e7681; font-size: 0.85em; }
-.mv-mlat .mv-src { color: #bc8cff; }
+/* an MLAT row: its text in purple too (the ARR / DEP badge keeps its colour) */
+.mv-mlat .mv-src, .mv-mlat .mv-time, .mv-mlat .mv-rwy, .mv-mlat .mv-flight,
+.mv-mlat .mv-type, .mv-mlat .mv-reg { color: #bc8cff; }
 .mv-open button { color: #d29922; border-color: #d29922; padding: 0 3px; }
 .mv-empty { color: #8b949e; padding: 8px 2px; }
