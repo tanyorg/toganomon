@@ -40,13 +40,15 @@ Part of the same family as [gnomon](https://github.com/tanyorg/gnomon)
     departures apart where they use different ones), go-arounds (each
     counted once, as a go-around, not as an arrival and a departure), the
     last go-around when there was none in 24 hours, and the aircraft the
-    receiver saw.
+    receiver saw. Movements seen only by MLAT are not counted: they show
+    as MLAT ONLY under the tiles.
   - **GO-AROUNDS**: every go-around; each opens to a north-up track figure.
     Older ones are grouped by age (TODAY, YESTERDAY, 2-7 and 8-30 DAYS AGO,
     then by month), each group headed by its count, runways and outcomes.
   - **MOVEMENTS**: the arrivals, departures and go-arounds of the last 24
-    hours (ALL / ARR / DEP / G/A) with callsign, type and registration; a
-    row shows that flight's track on the map, a go-around's ▸ opens it in
+    hours (ALL / ARR / DEP / G/A) with callsign, type, registration and
+    where the position came from (ADS-B, or MLAT in purple); a row shows
+    that flight's track on the map, a go-around's ▸ opens it in
     GO-AROUNDS.
   - METAR and TAF in the header with the METAR's age (amber after 90
     minutes, red after 180) and an expired TAF marked; UTC and local
@@ -138,8 +140,9 @@ This starts three containers:
   the browser (localStorage).
 - **MOVEMENTS** lists the last 24 hours, rolling (not since midnight), with
   a line for each day. A blue bar and badge mark an arrival (ARR), a green
-  one a departure (DEP); the counts match LAST 24H. Click a row to see that
-  flight on the map, centred on the airport:
+  one a departure (DEP); the ADS-B ones match LAST 24H's counts, the MLAT
+  ones its MLAT ONLY line. Click a row to see that flight on the map,
+  centred on the airport:
   - **LIVE** while it is still on its way (up to 15 minutes after a
     departure, 3 after an arrival): the aircraft is selected on the live
     map and its track keeps growing.
@@ -288,9 +291,10 @@ the Docker layout (`docker/nginx.conf`).
 - `movements.log`: one tab-separated line per arrival or departure: UTC
   time, `arr`/`dep`, runway, hex, callsign, ground speed (kt), emitter
   category, position source (`adsb`/`mlat`; lines from before 2026-12 have
-  no such field: read them as `adsb`). The long-term record of traffic, e.g. for go-arounds per 100
-  arrivals. It keeps every gate pass: a go-around through the gate is an
-  `arr` and a `dep` line here.
+  no such field: read them as `adsb`). The long-term record of traffic,
+  e.g. for go-arounds per 100 arrivals (count the `adsb` lines, as the
+  go-arounds come from ADS-B only). It keeps every gate pass: a go-around
+  through the gate is an `arr` and a `dep` line here.
 - `events.log`: one line per go-around.
 
 In Docker, the JSON is served at `/toganomon/` and the logs are on the
@@ -309,6 +313,11 @@ In Docker, the JSON is served at `/toganomon/` and the logs are on the
   is why the candidate altitude is well above the departure gate).
 - A go-around is "probable": it is inferred from ADS-B alone, without ATC
   audio or any official source.
+- Aircraft that send no ADS-B position are only listed: if readsb also
+  gets MLAT results, their arrivals and departures appear as MLAT, but an
+  MLAT position is too coarse and late at low height to judge a go-around,
+  so theirs are not detected (`[candidates] mlat` in
+  [docs/INSTALL.md](docs/INSTALL.md)).
 
 ## Tests
 
