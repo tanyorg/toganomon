@@ -1,6 +1,8 @@
 // toganomon console: floating windows over the map, shared with the RJFF
 // console. A header button opens and closes a window, x closes it, its title
-// bar drags it, a resizable one keeps the size it was given. Open/closed,
+// bar drags it, a resizable one keeps the size it was given. The window last
+// opened or pressed anywhere comes to the front (windows share one z-index in
+// float.css, so otherwise the one later in the page always wins). Open/closed,
 // position and size are kept in localStorage under one key (default
 // 'toganomon.console', Float.configure({ storeKey }) to change), so a browser
 // without storage just starts from the defaults each time.
@@ -10,7 +12,7 @@
 //           <div class="float-body">...</div>
 //         </section>                                     styles: float.css
 //
-// clampPos does not touch the DOM (tests/console_test.js).
+// clampPos and nextZ do not touch the DOM (tests/console_test.js).
 (function (root) {
     'use strict';
 
@@ -25,7 +27,13 @@
         };
     }
 
-    const Float = { clampPos, MARGIN };
+    // The z-index that brings a window to the front: one above both the
+    // highest given so far and the window's own CSS value.
+    function nextZ(top, base) {
+        return Math.max(top || 0, base || 0) + 1;
+    }
+
+    const Float = { clampPos, nextZ, MARGIN };
     if (typeof module !== 'undefined' && module.exports) {
         module.exports = Float;
         return;
@@ -75,6 +83,15 @@
         const h = document.querySelector('header');
         return h ? h.getBoundingClientRect().bottom : 0;
     };
+
+    let zTop = 0;
+
+    // Bring a window to the front (no change when it already is).
+    function raise(el) {
+        if (zTop && el.style.zIndex === String(zTop)) return;
+        zTop = nextZ(zTop, parseInt(getComputedStyle(el).zIndex, 10) || 0);
+        el.style.zIndex = String(zTop);
+    }
 
     function place(el, left, top) {
         const p = clampPos({ left, top }, el.offsetWidth, el.offsetHeight, window.innerWidth, window.innerHeight, Float.minTop());
@@ -137,6 +154,7 @@
                 Float.save();
             }
             if (open) {
+                raise(el);
                 position();
                 settle = true;
                 if (opts.onOpen) opts.onOpen();
@@ -180,6 +198,8 @@
             }
         }
 
+        // capture: a press that the window's content handles still raises it
+        el.addEventListener('pointerdown', () => raise(el), true);
         if (btn) btn.addEventListener('click', () => setOpen(el.hidden));
         el.querySelector('.float-close').addEventListener('click', () => setOpen(false));
         draggable(el, bar, (left, top) => {
