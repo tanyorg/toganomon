@@ -1,0 +1,1235 @@
+// Track 3D: one movement's track (or a go-around's approach and climb) in a
+// rotatable 3D view, with a time strip below and one time cursor shared by
+// the view, the strip, the readout and the item list.
+//
+// Data: the day files of toganomon.py (save_tracks: tracks-YYYY-MM-DD.jsonl, one
+// movement per line, runway frame, no latitude/longitude), or a file saved
+// with SAVE (format "toganomon-track"). Every record read, from the server
+// or from a file, goes through validateRecord: bad points are dropped,
+// strings capped, sizes limited.
+//
+//   const v = Track3D.mount(element, {
+//       base: 'tracks/',          // where the day files are
+//       timeZone: 'Asia/Tokyo',   // times shown (default UTC)
+//       map: 'track3d-map-ZZZZ.json', // ground map layers (tools/make_track3d_map.py), optional
+//   });
+//   v.openMovement({ hex, kind, t })   // load its day, show it (with the
+//                                      // other half of a go-around)
+//   v.openDay('2026-12-01')            // list a UTC day's movements
+//
+// Layers add rows of timed items (shown in the strip, as markers on the
+// track and in the list):
+//   Track3D.addLayer({ id, rows: [{ key, label, color }],
+//       load(ctx) -> Promise<[{ t, dur, row, tag, title, text, action }]> })
+//   ctx: { hex, flight, reg, from, to } (unix seconds); action: { label, run(item) }.
+//
+// Needs THREE, THREE.OrbitControls and the fat lines (Line2, LineSegments2,
+// LineGeometry, LineSegmentsGeometry, LineMaterial; three.js r147,
+// examples/js, in lib/three-0.147.0/) loaded before mount(). Everything but mount() is DOM-free (tests/track3d_test.js).
+(function (root) {
+    'use strict';
+
+    const VERSION = 1;
+    const FORMAT = 'toganomon-track';
+    const MAX_POINTS = 5000;          // per record
+    const MAX_RECORDS = 3000;         // per file
+    const MAX_FILE_BYTES = 20e6;
+    const MAX_STR = 40;
+    const GAP_S = 60;                 // longer without a point: drawn as a gap (as in goaround.js)
+    const GA_PAIR_S = 900;            // arrival -> departure of one go-around, at most
+    const KM_PER_DEG = 111.2;
+    const FT_KM = 0.0003048;
+
+    // ---------- validation ----------
+
+    const isNum = v => typeof v === 'number' && Number.isFinite(v);
+    const numOrNull = v => (isNum(v) ? v : null);
+    function str(v, re) {
+        if (typeof v !== 'string') return null;
+        const s = v.trim().slice(0, MAX_STR);
+        return s && (!re || re.test(s)) ? s : null;
+    }
+
+    // A record as written by movement_tracks.py, checked field by field;
+    // null when it cannot be drawn.
+    function validateRecord(r) {
+        if (!r || typeof r !== 'object' || r.v !== VERSION) return null;
+        if (!isNum(r.t) || !isNum(r.t0) || (r.kind !== 'arr' && r.kind !== 'dep')) return null;
+        const hex = str(r.hex, /^~?[0-9a-fA-F]{6}$/);
+        const rwy = str(r.rwy, /^[0-9]{2}[LCR]?$/);
+        const f = r.frame;
+        if (!hex || !rwy || !f || typeof f !== 'object' || !Array.isArray(f.center)
+            || !isNum(f.center[0]) || !isNum(f.center[1]) || !isNum(f.true_track)) return null;
+        if (!Array.isArray(r.p)) return null;
+        const p = [];
+        for (const q of r.p.slice(0, MAX_POINTS)) {
+            if (!Array.isArray(q) || q.length < 4 || !isNum(q[0]) || !isNum(q[1]) || !isNum(q[2]) || !isNum(q[3])) continue;
+            if (Math.abs(q[1]) > 500 || Math.abs(q[2]) > 500 || q[3] < -2000 || q[3] > 60000) continue;
+            p.push([q[0], q[1], q[2], q[3], numOrNull(q[4]), numOrNull(q[5]), q[6] === 1 ? 1 : 0, numOrNull(q[7])]);
+        }
+        p.sort((a, b) => a[0] - b[0]);
+        if (p.length < 2) return null;
+        const len = numOrNull(f.length_m);
+        return {
+            key: `${hex.toLowerCase()}|${r.kind}|${Math.floor(r.t)}`,
+            t: r.t, kind: r.kind, rwy, hex: hex.toLowerCase(),
+            flight: str(r.flight), reg: str(r.reg), type: str(r.type), cat: str(r.cat),
+            src: r.src === 'mlat' ? 'mlat' : 'adsb', landed: r.landed === true,
+            elev: isNum(r.elev_ft) ? r.elev_ft : 0, qnh: numOrNull(r.qnh),
+            frame: { rwy: str(f.rwy) || rwy, center: [f.center[0], f.center[1]], true_track: f.true_track,
+                     length_m: len && len > 0 && len < 6000 ? len : null },
+            t0: r.t0, p,
+        };
+    }
+
+    // JSON Lines text -> { records (newest last, one per movement: a line
+    // written twice keeps the later), bad (lines dropped) }.
+    function parseLines(text) {
+        const byKey = new Map();
+        let bad = 0;
+        for (const line of String(text).split('\n')) {
+            if (!line.trim()) continue;
+            let r = null;
+            try { r = validateRecord(JSON.parse(line)); } catch (e) { r = null; }
+            if (!r) { bad++; continue; }
+            byKey.delete(r.key);
+            byKey.set(r.key, r);
+            if (byKey.size > MAX_RECORDS) break;
+        }
+        const records = [...byKey.values()].sort((a, b) => a.t - b.t);
+        return { records, bad };
+    }
+
+    // A file saved with SAVE (or a day file) -> { records, bad }.
+    function parseFile(text) {
+        if (typeof text !== 'string' || text.length > MAX_FILE_BYTES) return { records: [], bad: 1 };
+        const s = text.trimStart();
+        if (s.startsWith('{"format"') || (s.startsWith('{') && s.indexOf('\n') < 0)) {
+            let doc = null;
+            try { doc = JSON.parse(s); } catch (e) { doc = null; }
+            if (doc && doc.format === FORMAT && doc.version === VERSION && Array.isArray(doc.records)) {
+                const lines = doc.records.slice(0, MAX_RECORDS).map(r => JSON.stringify(r)).join('\n');
+                return parseLines(lines);
+            }
+        }
+        return parseLines(text);
+    }
+
+    // The file SAVE writes: the records as they were read (lines of version 1).
+    function saveDoc(records) {
+        return {
+            format: FORMAT, version: VERSION,
+            records: records.map(r => ({
+                v: VERSION, t: r.t, kind: r.kind, rwy: r.rwy, hex: r.hex, flight: r.flight, reg: r.reg,
+                type: r.type, cat: r.cat, src: r.src, landed: r.landed, elev_ft: r.elev, qnh: r.qnh,
+                frame: r.frame, t0: r.t0, p: r.p,
+            })),
+        };
+    }
+
+    function saveName(records) {
+        const r = records[0];
+        const d = new Date(r.t * 1000).toISOString().replace(/[-:]/g, '').slice(0, 13);
+        const kind = records.length > 1 ? 'ga' : r.kind;
+        const who = (r.flight || r.hex).replace(/[^0-9A-Za-z]/g, '');
+        return `track-${d}Z-${who}-${kind}.json`;
+    }
+
+    // ---------- geometry and time line ----------
+
+    // UTC day file of a time (unix seconds).
+    function dayName(t) {
+        return `tracks-${new Date(t * 1000).toISOString().slice(0, 10)}.jsonl`;
+    }
+
+    // The other half of a go-around: an arrival that did not land followed
+    // within GA_PAIR_S by a departure of the same aircraft (or that arrival
+    // before a departure). A landing and a later take-off (touch-and-go, a
+    // quick turn-round) are not paired.
+    function partnerOf(rec, records) {
+        let best = null;
+        for (const r of records) {
+            if (r.hex !== rec.hex || r.kind === rec.kind) continue;
+            if ((rec.kind === 'arr' ? rec : r).landed) continue;
+            const dt = rec.kind === 'arr' ? r.t - rec.t : rec.t - r.t;
+            if (dt > 0 && dt <= GA_PAIR_S && (!best || Math.abs(r.t - rec.t) < Math.abs(best.t - rec.t))) best = r;
+        }
+        return best;
+    }
+
+    // (along, cross) in frame `from` -> the same place in frame `to`
+    // (local flat earth around the runways; fine within a few tens of km).
+    function reframe(a, c, from, to) {
+        if (from === to) return [a, c];
+        const t1 = from.true_track * Math.PI / 180, t2 = to.true_track * Math.PI / 180;
+        let x = a * Math.sin(t1) + c * Math.cos(t1);
+        let y = a * Math.cos(t1) - c * Math.sin(t1);
+        const lat = (from.center[0] + to.center[0]) / 2;      // the same both ways
+        x += (from.center[1] - to.center[1]) * KM_PER_DEG * Math.cos(lat * Math.PI / 180);
+        y += (from.center[0] - to.center[0]) * KM_PER_DEG;
+        return [x * Math.sin(t2) + y * Math.cos(t2), x * Math.cos(t2) - y * Math.sin(t2)];
+    }
+
+    // Phase of a time: arrival "app" then "ldg"; departure "dep"; a
+    // go-around "app" until the arrival's time, then "ga".
+    function phaseAt(t, recs) {
+        if (recs.length > 1) return t < recs[0].t ? 'app' : 'ga';
+        if (recs[0].kind === 'dep') return 'dep';
+        return t < recs[0].t || !recs[0].landed ? 'app' : 'ldg';
+    }
+
+    // Samples of one or two records (arrival first) in the first one's
+    // frame, by time: { t (unix s), a, c, h, gs, vs, mlat, mcp, phase, trk, thr }.
+    function buildSamples(recs) {
+        const frame = recs[0].frame;
+        const half = (frame.length_m || 2500) / 2000;
+        const out = [];
+        for (const r of recs) {
+            for (const q of r.p) {
+                const [a, c] = reframe(q[1], q[2], r.frame, frame);
+                out.push({ t: r.t0 + q[0], a, c, h: q[3], gs: q[4], vs: q[5], mlat: q[6] === 1,
+                           mcp: q[7] === null ? null : q[7] - r.elev });
+            }
+        }
+        out.sort((x, y) => x.t - y.t);
+        const s = [];
+        for (const p of out) if (!s.length || p.t - s[s.length - 1].t >= 0.5) s.push(p);
+        s.forEach((p, i) => {
+            const A = s[Math.max(0, i - 1)], B = s[Math.min(s.length - 1, i + 1)];
+            const da = B.a - A.a, dc = B.c - A.c;
+            p.hd = da || dc ? Math.atan2(dc, da) : (i ? s[i - 1].hd : 0);
+            p.trk = ((frame.true_track + p.hd * 180 / Math.PI) % 360 + 360) % 360;
+            p.thr = Math.hypot(p.a + half, p.c);
+            p.phase = phaseAt(p.t, recs);
+            if (p.vs === null && i > 0) {
+                const dt = p.t - s[i - 1].t;
+                p.vsEst = dt > 0 ? (p.h - s[i - 1].h) / dt * 60 : null;
+            }
+        });
+        return s;
+    }
+
+    // Runs of samples drawn alike: { i0, i1, phase, mlat, gap }. A gap run
+    // joins two samples more than GAP_S apart.
+    function segments(s) {
+        const runs = [];
+        let cur = null;
+        for (let i = 0; i < s.length; i++) {
+            if (i > 0 && s[i].t - s[i - 1].t > GAP_S) {
+                runs.push({ i0: i - 1, i1: i, gap: true, phase: s[i].phase, mlat: false });
+                cur = null;
+            }
+            const key = s[i].phase + (s[i].mlat ? '|m' : '');
+            if (!cur || cur.key !== key) {
+                cur = { key, i0: Math.max(0, cur ? i - 1 : i), i1: i, gap: false, phase: s[i].phase, mlat: s[i].mlat };
+                runs.push(cur);
+            } else cur.i1 = i;
+        }
+        return runs.filter(r => r.i1 > r.i0).map(({ key, ...r }) => r);
+    }
+
+    // The interpolated state at time t (clamped to the samples).
+    function sampleAt(s, t) {
+        if (t <= s[0].t) return Object.assign({}, s[0], { t: s[0].t, i: 0 });
+        const n = s.length - 1;
+        if (t >= s[n].t) return Object.assign({}, s[n], { t: s[n].t, i: n });
+        let lo = 0, hi = n;
+        while (hi - lo > 1) { const m = (lo + hi) >> 1; if (s[m].t <= t) lo = m; else hi = m; }
+        const A = s[lo], B = s[hi], f = (t - A.t) / (B.t - A.t);
+        const lerp = (x, y) => (x === null || y === null ? (f < 0.5 ? x : y) : x + (y - x) * f);
+        return Object.assign({}, A, {
+            t, i: lo, a: lerp(A.a, B.a), c: lerp(A.c, B.c), h: lerp(A.h, B.h), gs: lerp(A.gs, B.gs),
+            vs: lerp(A.vs, B.vs), thr: lerp(A.thr, B.thr), gap: B.t - A.t > GAP_S,
+        });
+    }
+
+    // The other end of a runway: 34R -> 16L.
+    function oppositeEnd(rwy) {
+        const m = /^(\d{2})([LCR]?)$/.exec(rwy || '');
+        if (!m) return '';
+        const n = (parseInt(m[1], 10) + 17) % 36 + 1;
+        return String(n).padStart(2, '0') + ({ L: 'R', R: 'L', C: 'C' }[m[2]] || '');
+    }
+
+    // Items of the movements themselves (EVENT row).
+    function movementItems(recs) {
+        if (recs.length > 1) {
+            return [
+                { t: recs[0].t, row: 'event', tag: 'ARR', title: `Approach through the gate, RWY ${recs[0].rwy}` },
+                { t: recs[1].t, row: 'event', tag: 'G/A', title: `Go-around climb through the gate, RWY ${recs[1].rwy}` },
+            ];
+        }
+        const r = recs[0];
+        if (r.kind === 'dep') return [{ t: r.t, row: 'event', tag: 'DEP', title: `Departure, RWY ${r.rwy}` }];
+        return [{ t: r.t, row: 'event', tag: 'ARR', title: r.landed ? `Landing, RWY ${r.rwy}` : `Arrival through the gate, RWY ${r.rwy}` }];
+    }
+
+    // Times in a time zone.
+    function clock(t, timeZone, seconds) {
+        const o = { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: timeZone || 'UTC' };
+        if (seconds !== false) o.second = '2-digit';
+        try { return new Intl.DateTimeFormat('en-GB', o).format(new Date(t * 1000)); } catch (e) {
+            return new Date(t * 1000).toISOString().slice(11, seconds === false ? 16 : 19);
+        }
+    }
+
+    function esc(s) {
+        return String(s === null || s === undefined ? '' : s)
+            .replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+    }
+
+    const layers = [];
+    function addLayer(layer) {
+        if (layer && layer.id && Array.isArray(layer.rows) && typeof layer.load === 'function'
+            && !layers.some(l => l.id === layer.id)) layers.push(layer);
+    }
+
+    const Track3D = {
+        validateRecord, parseLines, parseFile, saveDoc, saveName, dayName, partnerOf, reframe,
+        phaseAt, buildSamples, segments, sampleAt, oppositeEnd, movementItems, clock, esc, addLayer,
+        GAP_S, MAX_POINTS,
+    };
+    if (typeof module !== 'undefined' && module.exports) {
+        module.exports = Track3D;
+        return;
+    }
+    root.Track3D = Track3D;
+
+    // ---------- view ----------
+
+    const SPEEDS = [1, 10, 30, 50];
+    const EXAGS = [1, 3, 5, 10];
+    const fmtN = n => (n === null || n === undefined || !Number.isFinite(n) ? '—' : Math.round(n).toLocaleString('en-US'));
+    const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+    const PHASE_NAME = { app: 'APPROACH', ldg: 'LANDED', dep: 'DEPARTURE', ga: 'GO-AROUND' };
+
+    Track3D.mount = function (el, options) {
+        const o = Object.assign({ base: 'tracks/', timeZone: 'UTC', map: null }, options || {});
+        const THREE = root.THREE;
+        el.classList.add('t3');
+        el.innerHTML = `
+<div class="t3-top">
+  <input type="date" class="t3-day" aria-label="UTC day">
+  <select class="t3-pick" aria-label="Movement"></select>
+  <span class="t3-title"></span>
+  <span class="t3-sp"></span>
+  <button type="button" class="t3-save" title="Save this track as a file">SAVE</button>
+  <label class="t3-openlbl" title="Open a saved track file">OPEN<input type="file" class="t3-file" accept=".json,.jsonl,application/json" hidden></label>
+</div>
+<div class="t3-main">
+  <div class="t3-view">
+    <div class="t3-gl"></div>
+    <div class="t3-tools">
+      <button type="button" data-view="3d">3D</button><button type="button" data-view="side">SIDE</button><button type="button" data-view="top">TOP</button>
+      <button type="button" class="t3-follow" aria-pressed="true">FOLLOW</button>
+      <label>HEIGHT ×<select class="t3-exag">${EXAGS.map(x => `<option${x === 3 ? ' selected' : ''}>${x}</option>`).join('')}</select></label>
+    </div>
+    <div class="t3-legend"></div>
+    <svg class="t3-compass" viewBox="-24 -24 48 48" aria-label="North" role="img"><circle r="22"></circle><g class="t3-needle"><path class="t3-n" d="M0 -17 L5 0 L-5 0 Z"></path><path class="t3-s" d="M0 17 L5 0 L-5 0 Z"></path><text class="t3-nt" y="-19" text-anchor="middle">N</text></g></svg>
+    <div class="t3-attr" hidden></div>
+    <div class="t3-msg" hidden></div>
+    <div class="t3-tip" hidden></div>
+  </div>
+  <div class="t3-side">
+    <div class="t3-readout"></div>
+    <div class="t3-detail"></div>
+    <ul class="t3-list"></ul>
+  </div>
+</div>
+<div class="t3-strip">
+  <div class="t3-transport">
+    <button type="button" class="t3-rew" title="To the start">|◀</button>
+    <button type="button" class="t3-play">▶ PLAY</button>
+    <select class="t3-speed" aria-label="Speed">${SPEEDS.map(x => `<option value="${x}"${x === 10 ? ' selected' : ''}>×${x}</option>`).join('')}</select>
+    <span class="t3-clock"></span>
+    <span class="t3-note"></span>
+  </div>
+  <canvas class="t3-canvas"></canvas>
+  <div class="t3-tip t3-tip2" hidden></div>
+</div>`;
+        const $ = sel => el.querySelector(sel);
+        const css = name => getComputedStyle(el).getPropertyValue(name).trim() || '#888';
+        const COL = {};
+        function readColors() {
+            for (const k of ['bg', 'fg', 'dim', 'faint', 'grid', 'grid2', 'runway', 'cursor', 'app', 'ldg', 'dep', 'ga', 'mlat', 'gap', 'event', 'mcp'])
+                COL[k] = css('--t3-' + k);
+        }
+        readColors();
+
+        let day = null;          // { name, records }
+        let recs = null;         // records shown (1, or 2 for a go-around)
+        let S = null, RUNS = null, items = [], rows = [];
+        let cur = 0, sel = null, playing = false, speed = 10, follow = true, exag = 3;
+        const show = {};
+        let loadSeq = 0;
+
+        // three.js scene
+        const gl = $('.t3-gl');
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setPixelRatio(Math.min(root.devicePixelRatio || 1, 2));
+        gl.appendChild(renderer.domElement);
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(COL.bg);
+        const camera = new THREE.PerspectiveCamera(42, 1, 0.05, 3000);
+        const controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.08;
+        controls.maxPolarAngle = Math.PI * 0.495;
+        controls.minDistance = 1;
+        controls.maxDistance = 900;
+        scene.add(new THREE.HemisphereLight(0xdde6f0, 0x1a2230, 0.95));
+        const sun = new THREE.DirectionalLight(0xffffff, 0.6);
+        sun.position.set(-20, 30, -10);
+        scene.add(sun);
+        const groundG = new THREE.Group(), trackG = new THREE.Group(), markG = new THREE.Group(), selG = new THREE.Group();
+        scene.add(groundG, trackG, markG, selG);
+        const acG = new THREE.Group();
+        scene.add(acG);
+        const ac = new THREE.Group();
+        ac.rotation.order = 'YZX';
+        acG.add(ac);
+        const cone = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.42, 14),
+            new THREE.MeshStandardMaterial({ color: COL.cursor, emissive: COL.cursor, emissiveIntensity: 0.5 }));
+        cone.rotation.z = -Math.PI / 2;
+        ac.add(cone);
+        const acDrop = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]),
+            new THREE.LineBasicMaterial({ color: COL.cursor, transparent: true, opacity: 0.6 }));
+        acG.add(acDrop);
+        const acDot = new THREE.Mesh(new THREE.RingGeometry(0.12, 0.17, 24), new THREE.MeshBasicMaterial({ color: COL.cursor, side: THREE.DoubleSide }));
+        acDot.rotation.x = -Math.PI / 2;
+        acG.add(acDot);
+        acG.visible = false;
+        let pickTracks = [], pickMarks = [];
+
+        const Y = h => Math.max(0, h) * FT_KM * exag + 0.02;
+        const P = s => new THREE.Vector3(s.a, Y(s.h), s.c);
+
+        function dispose(g) {
+            while (g.children.length) {
+                const ob = g.children.pop();
+                ob.traverse(x => {
+                    if (x.geometry) x.geometry.dispose();
+                    if (x.material) {
+                        if (x.material.map && !(x.material.map.userData && x.material.map.userData.keep)) x.material.map.dispose();
+                        x.material.dispose();
+                    }
+                });
+            }
+        }
+        // A text label of px pixels high on screen, whatever the distance
+        // (sizeAttenuation false; scaled in scaleLabels before each frame).
+        function label(text, color, px) {
+            const fs = 44, cv = document.createElement('canvas'), ctx = cv.getContext('2d');
+            const font = `600 ${fs}px ${css('--t3-mono')}`;
+            ctx.font = font;
+            cv.width = Math.ceil(ctx.measureText(text).width + 20);
+            cv.height = fs + 16;
+            ctx.font = font;
+            ctx.fillStyle = color;
+            ctx.textBaseline = 'middle';
+            ctx.fillText(text, 10, cv.height / 2 + 2);
+            const tex = new THREE.CanvasTexture(cv);
+            tex.minFilter = THREE.LinearFilter;
+            const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, sizeAttenuation: false }));
+            sp.userData.px = px;
+            sp.userData.aspect = cv.width / cv.height;
+            sp.renderOrder = 10;
+            return sp;
+        }
+        // the aircraft (and its ground ring) AC_PX pixels long on screen
+        const AC_PX = 30;
+        function scaleAircraft() {
+            const k = 2 * Math.tan(camera.fov * Math.PI / 360) / Math.max(1, gl.clientHeight);
+            const sc = AC_PX * k * camera.position.distanceTo(ac.position) / 0.42;
+            ac.scale.setScalar(sc);
+            acDot.scale.setScalar(sc * 0.6);
+        }
+        function scaleLabels() {
+            const k = 2 * Math.tan(camera.fov * Math.PI / 360) / Math.max(1, gl.clientHeight);
+            for (const g of [groundG, selG]) {
+                for (const sp of g.children) {
+                    if (!sp.isSprite || !sp.userData.px) continue;
+                    const h = sp.userData.px * k;
+                    sp.scale.set(h * sp.userData.aspect, h, 1);
+                }
+            }
+        }
+        // The track: lines of TRACK_PX screen pixels whatever the zoom
+        // (three's Line2 / LineSegments2; their materials need the view size).
+        const TRACK_PX = 4;
+        let lineMats = [];
+        function fatMat(color) {
+            const m = new THREE.LineMaterial({ color: new THREE.Color(color), linewidth: TRACK_PX });
+            m.resolution.set(Math.max(1, gl.clientWidth), Math.max(1, gl.clientHeight));
+            lineMats.push(m);
+            return m;
+        }
+        function flat(pts) {
+            const a = [];
+            for (const p of pts) a.push(p.x, p.y, p.z);
+            return a;
+        }
+        function fatLine(pts, color) {
+            const g = new THREE.LineGeometry();
+            g.setPositions(flat(pts));
+            const l = new THREE.Line2(g, fatMat(color));
+            l.computeLineDistances();
+            return l;
+        }
+        function fatSegments(pairs, color) {
+            const g = new THREE.LineSegmentsGeometry();
+            g.setPositions(flat(pairs));
+            return new THREE.LineSegments2(g, fatMat(color));
+        }
+        function dashed(pts, color, d) {
+            const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineDashedMaterial({ color, dashSize: d, gapSize: d }));
+            l.computeLineDistances();
+            return l;
+        }
+
+        function bounds() {
+            let a0 = Infinity, a1 = -Infinity, c0 = Infinity, c1 = -Infinity;
+            for (const s of S) { a0 = Math.min(a0, s.a); a1 = Math.max(a1, s.a); c0 = Math.min(c0, s.c); c1 = Math.max(c1, s.c); }
+            const half = (recs[0].frame.length_m || 2500) / 2000;
+            return { a0: Math.min(a0, -half), a1: Math.max(a1, half), c0: Math.min(c0, -1), c1: Math.max(c1, 1) };
+        }
+
+        function buildGround() {
+            dispose(groundG);
+            const b = bounds(), half = (recs[0].frame.length_m || 2500) / 2000;
+            const size = Math.ceil(Math.max(b.a1 - b.a0, b.c1 - b.c0) / 2 + 6) * 2;
+            const grid = new THREE.GridHelper(size, size / 2, new THREE.Color(COL.grid), new THREE.Color(COL.grid2));
+            grid.position.set(Math.round((b.a0 + b.a1) / 2), 0.001, Math.round((b.c0 + b.c1) / 2));
+            if (mapInfo) {
+                grid.material.transparent = true;
+                grid.material.opacity = 0.35;
+                mapInfo.layers.forEach((l, i) => groundG.add(mapPlane(recs[0].frame, mapInfo.arp, l, i - mapInfo.layers.length)));
+            }
+            groundG.add(grid);
+            const rw = new THREE.Mesh(new THREE.PlaneGeometry(half * 2, 0.16), new THREE.MeshBasicMaterial({ color: COL.runway }));
+            rw.rotation.x = -Math.PI / 2;
+            rw.position.set(0, 0.003, 0);
+            groundG.add(rw);
+            const ext = Math.max(10, Math.ceil(Math.max(-b.a0, b.a1)));
+            groundG.add(dashed([new THREE.Vector3(-ext, 0.004, 0), new THREE.Vector3(-half, 0.004, 0)], COL.faint, 0.4));
+            groundG.add(dashed([new THREE.Vector3(half, 0.004, 0), new THREE.Vector3(ext, 0.004, 0)], COL.faint, 0.4));
+            const l1 = label(`RWY ${recs[0].frame.rwy}`, COL.fg, 17);
+            l1.position.set(-half, 0.4, -1.1);
+            groundG.add(l1);
+            const l2 = label(oppositeEnd(recs[0].frame.rwy), COL.dim, 15);
+            l2.position.set(half, 0.35, -0.6);
+            groundG.add(l2);
+            for (let k = 5; k <= ext; k += 5) {
+                if (-half - k >= b.a0 - 1) { const s = label(`${k} km`, COL.dim, 13); s.position.set(-half - k, 0.25, -0.9); groundG.add(s); }
+                if (half + k <= b.a1 + 1) { const s = label(`${k} km`, COL.dim, 13); s.position.set(half + k, 0.25, -0.9); groundG.add(s); }
+            }
+        }
+
+        // The ground map: north-up images of 2 half_km around the airport's
+        // reference point (widest first, each finer one drawn over it),
+        // turned into the runway frame (north is at true_track degrees left
+        // of "along").
+        let mapInfo = null;
+        function mapPlane(frame, arp, layer, order) {
+            const side = 2 * layer.half_km;
+            const [a, c] = reframe(0, 0, { center: arp, true_track: 0 }, frame);
+            const plane = new THREE.Mesh(new THREE.PlaneGeometry(side, side),
+                new THREE.MeshBasicMaterial({ map: layer.tex, depthWrite: false }));
+            plane.rotation.x = -Math.PI / 2;
+            plane.renderOrder = order;
+            const g = new THREE.Group();
+            g.add(plane);
+            g.position.set(a, 0, c);
+            g.rotation.y = (frame.true_track - 90) * Math.PI / 180;
+            return g;
+        }
+        function loadTexture(href) {
+            return new Promise((ok, fail) => new THREE.TextureLoader().load(href, ok, undefined, fail));
+        }
+        async function loadMap(url) {
+            try {
+                const res = await fetch(url, { cache: 'no-cache' });
+                const meta = res.ok ? await res.json() : null;
+                if (!meta || !Array.isArray(meta.arp) || !isNum(meta.arp[0]) || !isNum(meta.arp[1])
+                    || !Array.isArray(meta.layers)) return;
+                const base = new URL(url, location.href);
+                const layers = [];
+                for (const l of meta.layers.slice(0, 4)) {
+                    if (!l || !isNum(l.half_km) || l.half_km <= 0 || l.half_km > 1000 || typeof l.image !== 'string') continue;
+                    const tex = await loadTexture(new URL(l.image, base).href);
+                    tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+                    // shared by the planes: kept when the ground is rebuilt
+                    tex.userData.keep = true;
+                    layers.push({ half_km: l.half_km, tex });
+                }
+                if (!layers.length) return;
+                layers.sort((x, y) => y.half_km - x.half_km);
+                mapInfo = { arp: meta.arp, layers };
+                const attr = $('.t3-attr');
+                attr.textContent = typeof meta.attribution === 'string' ? meta.attribution.slice(0, 80) : '';
+                attr.hidden = !attr.textContent;
+                if (recs) buildGround();
+            } catch (e) { /* no map: the grid only */ }
+        }
+
+        function buildTrack() {
+            dispose(trackG);
+            pickTracks = [];
+            lineMats = [];
+            for (const r of RUNS) {
+                const pts = [];
+                for (let i = r.i0; i <= r.i1; i++) pts.push(P(S[i]));
+                if (r.gap) { trackG.add(dashed(pts, COL.gap, 0.1)); continue; }
+                if (r.mlat) {
+                    // dashed: every other piece between points
+                    const pairs = [];
+                    for (let i = r.i0; i < r.i1; i += 2) pairs.push(P(S[i]), P(S[i + 1]));
+                    const m = fatSegments(pairs, COL.mlat);
+                    trackG.add(m);
+                    pickTracks.push(m);
+                    continue;
+                }
+                const m = fatLine(pts, COL[r.phase]);
+                trackG.add(m);
+                pickTracks.push(m);
+            }
+            const curtain = [], shadow = [];
+            let last = -Infinity;
+            for (const s of S) {
+                if (s.t - last >= 15 && s.h > 30) { const p = P(s); curtain.push(p.x, p.y, p.z, p.x, 0.005, p.z); last = s.t; }
+                shadow.push(new THREE.Vector3(s.a, 0.006, s.c));
+            }
+            const cg = new THREE.BufferGeometry();
+            cg.setAttribute('position', new THREE.Float32BufferAttribute(curtain, 3));
+            trackG.add(new THREE.LineSegments(cg, new THREE.LineBasicMaterial({ color: COL.dim, transparent: true, opacity: 0.16 })));
+            trackG.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(shadow),
+                new THREE.LineBasicMaterial({ color: COL.faint, transparent: true, opacity: 0.45 })));
+            buildMarks();
+            buildSel();
+            placeAircraft();
+        }
+
+        function rowColor(key) {
+            const r = rows.find(x => x.key === key);
+            return r ? r.color : COL.event;
+        }
+        function buildMarks() {
+            dispose(markG);
+            pickMarks = [];
+            if (!S) return;
+            for (const it of items) {
+                if (show[it.row] === false) continue;
+                const p = P(sampleAt(S, it.t)), col = rowColor(it.row);
+                const geo = it.row === 'event' ? new THREE.OctahedronGeometry(0.14) : new THREE.SphereGeometry(0.09, 14, 10);
+                const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: col }));
+                m.position.copy(p);
+                markG.add(m);
+                const hit = new THREE.Mesh(new THREE.SphereGeometry(0.32, 8, 6), new THREE.MeshBasicMaterial());
+                hit.visible = false;
+                hit.position.copy(p);
+                hit.userData.item = it;
+                markG.add(hit);
+                pickMarks.push(hit);
+            }
+        }
+        function buildSel() {
+            dispose(selG);
+            if (!sel || !S) return;
+            const p = P(sampleAt(S, sel.t)), col = rowColor(sel.row);
+            const ball = new THREE.Mesh(new THREE.SphereGeometry(0.2, 18, 12), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.35, depthWrite: false }));
+            ball.position.copy(p);
+            selG.add(ball);
+            selG.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([p, new THREE.Vector3(p.x, 0.006, p.z)]), new THREE.LineBasicMaterial({ color: col })));
+            const lb = label(`${clock(sel.t, o.timeZone)} ${sel.tag}`, col, 15);
+            lb.position.set(p.x, p.y + 0.5, p.z);
+            selG.add(lb);
+        }
+        function placeAircraft() {
+            if (!S) return;
+            const s = sampleAt(S, cur), p = P(s);
+            ac.position.copy(p);
+            ac.rotation.y = -s.hd;
+            const vs = s.vs !== null ? s.vs : (s.vsEst || 0);
+            ac.rotation.z = Math.atan2(vs / 60 * 0.3048 * exag, (s.gs || 140) * 0.514444 + 1);
+            const pa = acDrop.geometry.attributes.position;
+            pa.setXYZ(0, p.x, p.y, p.z);
+            pa.setXYZ(1, p.x, 0.006, p.z);
+            pa.needsUpdate = true;
+            acDot.position.set(p.x, 0.007, p.z);
+        }
+
+        // camera
+        let anim = null;
+        function flyCam(pos, tgt, ms) {
+            anim = { p0: camera.position.clone(), t0: controls.target.clone(), p1: pos, t1: tgt, s: performance.now(), d: ms || 650 };
+        }
+        function views() {
+            // 3D and TOP look north (north up on the screen); SIDE looks
+            // across the runway. N / E: north / east in the runway frame.
+            const b = bounds(), ca = (b.a0 + b.a1) / 2, cc = (b.c0 + b.c1) / 2;
+            const span = Math.max(b.a1 - b.a0, (b.c1 - b.c0) * 1.6, 8);
+            const tt = recs[0].frame.true_track * Math.PI / 180;
+            const N = new THREE.Vector3(Math.cos(tt), 0, -Math.sin(tt)), E = new THREE.Vector3(Math.sin(tt), 0, Math.cos(tt));
+            let n0 = Infinity, n1 = -Infinity, e0 = Infinity, e1 = -Infinity;
+            for (const [a, c] of [[b.a0, b.c0], [b.a0, b.c1], [b.a1, b.c0], [b.a1, b.c1]]) {
+                const n = a * N.x + c * N.z, e = a * E.x + c * E.z;
+                n0 = Math.min(n0, n); n1 = Math.max(n1, n); e0 = Math.min(e0, e); e1 = Math.max(e1, e);
+            }
+            const ns = Math.max(n1 - n0, (e1 - e0) * 1.3, 8);
+            const mid = new THREE.Vector3(ca, 0, cc);
+            const south = (k) => mid.clone().addScaledVector(N, -ns * k);
+            return {
+                '3d': [south(0.85).setY(ns * 0.45), mid.clone().setY(0.5)],
+                side: [new THREE.Vector3(ca, span * 0.06, b.c0 - span * 0.9), new THREE.Vector3(ca, 1, cc)],
+                top: [south(0.002).setY(ns * 1.1), mid.clone()],
+            };
+        }
+        function setView(name, instant) {
+            const v = views()[name];
+            if (instant) { camera.position.copy(v[0]); controls.target.copy(v[1]); anim = null; }
+            else flyCam(v[0], v[1]);
+        }
+        function flyTo(t) {
+            const p = P(sampleAt(S, t));
+            const off = camera.position.clone().sub(controls.target);
+            off.setLength(Math.min(off.length(), 14));
+            flyCam(p.clone().add(off), p, 600);
+        }
+
+        // picking in 3D
+        const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+        ray.params.Line2 = { threshold: 6 };    // px around a fat line
+        const tip3 = $('.t3-view .t3-tip');
+        function cast(ev) {
+            const r = renderer.domElement.getBoundingClientRect();
+            ndc.set((ev.clientX - r.left) / r.width * 2 - 1, -(ev.clientY - r.top) / r.height * 2 + 1);
+            ray.setFromCamera(ndc, camera);
+            const hm = ray.intersectObjects(pickMarks, false);
+            if (hm.length) return { item: hm[0].object.userData.item };
+            const ht = ray.intersectObjects(pickTracks, false);
+            if (!ht.length) return null;
+            const q = ht[0].point;
+            let best = 0, bd = Infinity;
+            S.forEach((s, i) => { const d = P(s).distanceToSquared(q); if (d < bd) { bd = d; best = i; } });
+            return { t: S[best].t };
+        }
+        let down = null;
+        renderer.domElement.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY }; });
+        renderer.domElement.addEventListener('pointerup', e => {
+            if (S && down && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 5) {
+                const h = cast(e);
+                if (h && h.item) select(h.item, false);
+                else if (h) setT(h.t);
+            }
+            down = null;
+        });
+        renderer.domElement.addEventListener('pointermove', e => {
+            if (e.buttons || !S) { tip3.hidden = true; return; }
+            const h = cast(e);
+            renderer.domElement.style.cursor = h ? 'pointer' : '';
+            if (!h) { tip3.hidden = true; return; }
+            const s = sampleAt(S, h.item ? h.item.t : h.t);
+            tip3.innerHTML = `<time>${clock(s.t, o.timeZone)}</time>` +
+                (h.item ? esc(h.item.title) : `${fmtN(s.h)} ft · ${s.mlat ? 'MLAT' : 'ADS-B'}`);
+            const r = gl.getBoundingClientRect();
+            tip3.style.left = Math.min(e.clientX - r.left + 12, r.width - 220) + 'px';
+            tip3.style.top = (e.clientY - r.top + 14) + 'px';
+            tip3.hidden = false;
+        });
+        renderer.domElement.addEventListener('pointerleave', () => { tip3.hidden = true; });
+
+        // strip
+        const cv = $('.t3-canvas'), cx = cv.getContext('2d'), tip2 = $('.t3-tip2');
+        const GL = 66, GR = 12;
+        let SW = 0, SH = 0, ROWY = {};
+        const T0 = () => S[0].t, T1 = () => S[S.length - 1].t;
+        const X = t => GL + (t - T0()) / Math.max(1, T1() - T0()) * (SW - GL - GR);
+        const TX = x => clamp(T0() + (x - GL) / (SW - GL - GR) * (T1() - T0()), T0(), T1());
+        function layout() {
+            const list = [{ key: 'alt', h: 104, label: 'HGT ft' }, { key: 'src', h: 10, label: 'SRC' }, { key: 'event', h: 18, label: 'EVENT', color: COL.event }]
+                .concat(rows.filter(r => r.key !== 'event').map(r => ({ key: r.key, h: 18, label: r.label, color: r.color })));
+            let y = 8;
+            ROWY = {};
+            for (const r of list) { r.y = y; ROWY[r.key] = r; y += r.h + 6; }
+            return { list, height: y + 18 };
+        }
+        function drawStrip() {
+            if (!SW || !S) { cx.clearRect(0, 0, cv.width, cv.height); return; }
+            const L = layout(), dpr = root.devicePixelRatio || 1;
+            cx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            cx.clearRect(0, 0, SW, SH);
+            cx.font = `600 10px ${css('--t3-mono')}`;
+            cx.textBaseline = 'middle';
+            const axisY = SH - 9, span = T1() - T0();
+            const step = span > 3600 ? 600 : span > 1500 ? 300 : 60;
+            for (let s = Math.ceil(T0() / 60) * 60; s <= T1(); s += 60) {
+                const x = X(s);
+                cx.strokeStyle = COL.grid2;
+                cx.lineWidth = 1;
+                cx.beginPath(); cx.moveTo(x, 6); cx.lineTo(x, axisY - 8); cx.stroke();
+                if (s % step === 0 || (step === 60 && s % 120 === 0)) {
+                    cx.fillStyle = COL.faint; cx.textAlign = 'center';
+                    cx.fillText(clock(s, o.timeZone, false), x, axisY);
+                }
+            }
+            cx.textAlign = 'left';
+            for (const r of L.list) {
+                cx.fillStyle = r.color || COL.dim;
+                cx.fillText(r.label, 0, r.y + Math.min(r.h, 18) / 2);
+                if (r.key !== 'alt') { cx.strokeStyle = COL.grid2; cx.beginPath(); cx.moveTo(GL, r.y + r.h / 2); cx.lineTo(SW - GR, r.y + r.h / 2); cx.stroke(); }
+            }
+            const ra = ROWY.alt;
+            let top = 1000;
+            for (const s of S) top = Math.max(top, s.h, s.mcp || 0);
+            top = Math.ceil(top / 1000) * 1000;
+            const ay = h => ra.y + ra.h - clamp(h, 0, top) / top * ra.h;
+            cx.textAlign = 'right';
+            const gstep = top > 8000 ? 4000 : top > 4000 ? 2000 : 1000;
+            for (let h = 0; h <= top; h += gstep) {
+                cx.strokeStyle = COL.grid; cx.beginPath(); cx.moveTo(GL, ay(h)); cx.lineTo(SW - GR, ay(h)); cx.stroke();
+                cx.fillStyle = COL.faint; cx.fillText(h ? `${h / 1000}k` : '0', GL - 4, ay(h));
+            }
+            cx.textAlign = 'left';
+            // selected altitude
+            cx.strokeStyle = COL.mcp; cx.setLineDash([2, 3]); cx.lineWidth = 1; cx.beginPath();
+            let pen = false;
+            for (const s of S) { if (s.mcp === null) { pen = false; continue; } const x = X(s.t), y = ay(s.mcp); pen ? cx.lineTo(x, y) : cx.moveTo(x, y); pen = true; }
+            cx.stroke();
+            for (const r of RUNS) {
+                cx.setLineDash(r.gap ? [2, 3] : r.mlat ? [5, 3] : []);
+                cx.strokeStyle = r.gap ? COL.gap : r.mlat ? COL.mlat : COL[r.phase];
+                cx.lineWidth = 2;
+                cx.beginPath();
+                for (let i = r.i0; i <= r.i1; i++) { const x = X(S[i].t), y = ay(S[i].h); i === r.i0 ? cx.moveTo(x, y) : cx.lineTo(x, y); }
+                cx.stroke();
+            }
+            cx.setLineDash([]);
+            const rs = ROWY.src;
+            for (const r of RUNS) {
+                const x0 = X(S[r.i0].t), w = Math.max(1, X(S[r.i1].t) - x0);
+                cx.fillStyle = r.gap ? COL.gap : r.mlat ? COL.mlat : COL.fg;
+                cx.globalAlpha = r.gap ? 0.5 : r.mlat ? 0.9 : 0.35;
+                cx.fillRect(x0, rs.y, w, rs.h);
+            }
+            cx.globalAlpha = 1;
+            for (const it of items) {
+                const r = ROWY[it.row];
+                if (!r || show[it.row] === false || it.t < T0() - 1 || it.t > T1() + 1) continue;
+                const x = X(it.t), y = r.y + r.h / 2;
+                cx.fillStyle = rowColor(it.row);
+                if (it.dur) cx.fillRect(x, y - 5, Math.max(3, X(it.t + it.dur) - x), 10);
+                else if (it.row === 'event') { cx.beginPath(); cx.moveTo(x, y - 6); cx.lineTo(x + 5, y); cx.lineTo(x, y + 6); cx.lineTo(x - 5, y); cx.closePath(); cx.fill(); }
+                else { cx.beginPath(); cx.arc(x, y, 4.5, 0, Math.PI * 2); cx.fill(); }
+                if (it.row === 'event') {
+                    cx.strokeStyle = COL.event; cx.globalAlpha = 0.5; cx.setLineDash([3, 3]);
+                    cx.beginPath(); cx.moveTo(x, ra.y); cx.lineTo(x, ra.y + ra.h); cx.stroke();
+                    cx.setLineDash([]); cx.globalAlpha = 1;
+                    cx.fillStyle = COL.event; cx.fillText(it.tag, x + 3, ra.y + 6);
+                }
+                if (sel === it) {
+                    cx.strokeStyle = COL.cursor; cx.lineWidth = 1.5;
+                    cx.beginPath(); cx.arc(x + (it.dur ? (X(it.t + it.dur) - x) / 2 : 0), y, 9, 0, Math.PI * 2); cx.stroke();
+                }
+            }
+            const xc = X(cur), s = sampleAt(S, cur);
+            cx.strokeStyle = COL.cursor; cx.lineWidth = 1.5;
+            cx.beginPath(); cx.moveTo(xc, 4); cx.lineTo(xc, axisY - 8); cx.stroke();
+            cx.beginPath(); cx.arc(xc, ay(s.h), 3.5, 0, Math.PI * 2); cx.fillStyle = COL.cursor; cx.fill();
+            const lbl = clock(cur, o.timeZone), w = cx.measureText(lbl).width + 10, lx = clamp(xc - w / 2, GL, SW - GR - w);
+            cx.fillStyle = COL.cursor; cx.fillRect(lx, axisY - 7, w, 14);
+            cx.fillStyle = COL.bg; cx.textAlign = 'center'; cx.fillText(lbl, lx + w / 2, axisY);
+        }
+        function hitStrip(x, y) {
+            for (const key of Object.keys(ROWY)) {
+                const r = ROWY[key];
+                if (key === 'alt' || key === 'src' || show[key] === false || y < r.y - 3 || y > r.y + r.h + 3) continue;
+                let best = null, bd = 9;
+                for (const it of items) {
+                    if (it.row !== key) continue;
+                    const x0 = X(it.t), x1 = it.dur ? X(it.t + it.dur) : x0;
+                    const d = x < x0 ? x0 - x : x > x1 ? x - x1 : 0;
+                    if (d < bd) { bd = d; best = it; }
+                }
+                return best;
+            }
+            return null;
+        }
+        let scrub = false;
+        const local = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+        cv.addEventListener('pointerdown', e => {
+            if (!S) return;
+            const [x, y] = local(e), h = hitStrip(x, y);
+            if (h) { select(h, true); return; }
+            scrub = true;
+            cv.setPointerCapture(e.pointerId);
+            setT(TX(x));
+        });
+        cv.addEventListener('pointermove', e => {
+            if (!S) return;
+            const [x, y] = local(e);
+            if (scrub) { setT(TX(x)); tip2.hidden = true; return; }
+            const h = hitStrip(x, y);
+            cv.style.cursor = h ? 'pointer' : 'crosshair';
+            if (!h) { tip2.hidden = true; return; }
+            tip2.innerHTML = `<time>${clock(h.t, o.timeZone)}</time>${esc(h.title)}`;
+            const pr = cv.parentElement.getBoundingClientRect(), cr = cv.getBoundingClientRect();
+            tip2.style.left = clamp(x + cr.left - pr.left + 10, 0, Math.max(0, pr.width - 260)) + 'px';
+            tip2.style.top = (y + cr.top - pr.top - 30) + 'px';
+            tip2.hidden = false;
+        });
+        const endScrub = () => { scrub = false; };
+        cv.addEventListener('pointerup', endScrub);
+        cv.addEventListener('pointercancel', endScrub);
+        cv.addEventListener('pointerleave', () => { tip2.hidden = true; });
+
+        // side panel
+        const readout = $('.t3-readout'), detail = $('.t3-detail'), list = $('.t3-list');
+        function updateReadout() {
+            if (!S) { readout.innerHTML = ''; return; }
+            const s = sampleAt(S, cur);
+            const vs = s.vs !== null ? s.vs : s.vsEst;
+            const cells = [
+                ['TIME', clock(cur, o.timeZone)], ['HGT', `${fmtN(s.h)} ft`], ['GS', `${fmtN(s.gs)} kt`],
+                ['V/S', vs === null || vs === undefined ? '—' : `${vs > 0 ? '+' : ''}${fmtN(Math.round(vs / 10) * 10)} fpm`],
+                ['TRK', `${String(Math.round(s.trk) % 360).padStart(3, '0')}°`], ['THR', `${s.thr.toFixed(1)} km`],
+                ['PHASE', PHASE_NAME[s.phase]],
+                ['SRC', s.gap ? '<span class="t3-c-gap">NO POS</span>' : s.mlat ? '<span class="t3-c-mlat">MLAT</span>' : 'ADS-B'],
+                ['SEL ALT', s.mcp === null ? '—' : `${fmtN(s.mcp + recs[0].elev)} ft`],
+            ];
+            readout.innerHTML = cells.map(c => `<div><span>${c[0]}</span><b>${c[1]}</b></div>`).join('');
+        }
+        function moment(t) {
+            const s = sampleAt(S, t), vs = s.vs !== null ? s.vs : s.vsEst;
+            return `${fmtN(s.h)} ft · THR ${s.thr.toFixed(1)} km · ${fmtN(s.gs)} kt · ` +
+                `${vs === null || vs === undefined ? '—' : (vs > 0 ? '+' : '') + fmtN(Math.round(vs / 10) * 10)} fpm · ${s.gap ? 'NO POS' : s.mlat ? 'MLAT' : 'ADS-B'}`;
+        }
+        function renderDetail() {
+            if (!sel) {
+                detail.innerHTML = S ? '<p class="t3-hint">Pick a marker to see where the aircraft was at that moment.</p>' : '';
+                return;
+            }
+            const near = {};
+            for (const it of items) if (it !== sel && Math.abs(it.t - sel.t) <= 60 && show[it.row] !== false) near[it.row] = (near[it.row] || 0) + 1;
+            const nearTxt = rows.map(r => `${esc(r.label)} ${near[r.key] || 0}`).join(' · ');
+            detail.innerHTML =
+                `<div class="t3-head"><span class="t3-tag" style="color:${esc(rowColor(sel.row))}">${esc(sel.tag)}</span>` +
+                `<time>${clock(sel.t, o.timeZone)}${sel.dur ? ' – ' + clock(sel.t + sel.dur, o.timeZone) : ''}</time></div>` +
+                `<h3>${esc(sel.title)}</h3>${sel.text ? `<p>${esc(sel.text)}</p>` : ''}` +
+                `<div class="t3-moment"><em>AT THAT MOMENT</em>${moment(sel.t)}</div>` +
+                `<div class="t3-near">±60 s: ${nearTxt}</div>` +
+                `<div class="t3-actions">${sel.action ? `<button type="button" class="t3-act">${esc(sel.action.label)}</button>` : ''}` +
+                '<button type="button" class="t3-center">SHOW IN 3D</button></div>';
+            const act = detail.querySelector('.t3-act');
+            if (act) act.onclick = () => { try { sel.action.run(sel, api); } catch (e) { /* layer's own */ } };
+            detail.querySelector('.t3-center').onclick = () => flyTo(sel.t);
+        }
+        function renderList() {
+            list.innerHTML = '';
+            items.forEach((it, i) => {
+                if (show[it.row] === false) return;
+                const li = document.createElement('li');
+                li.tabIndex = 0;
+                li.dataset.i = i;
+                li.innerHTML = `<time>${clock(it.t, o.timeZone)}</time><span class="t3-tag" style="color:${esc(rowColor(it.row))}">${esc(it.tag)}</span><span class="t3-t">${esc(it.title)}</span>`;
+                li.onclick = () => select(it, true);
+                li.onkeydown = ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); select(it, true); } };
+                list.appendChild(li);
+            });
+            updateList();
+        }
+        let lastNow = -1;
+        function updateList() {
+            let now = -1;
+            items.forEach((it, i) => { if (show[it.row] !== false && it.t <= cur + 0.5) now = i; });
+            for (const li of list.children) {
+                const i = +li.dataset.i, it = items[i];
+                li.classList.toggle('t3-future', it.t > cur + 0.5);
+                li.classList.toggle('t3-now', i === now);
+                li.classList.toggle('t3-sel', it === sel);
+            }
+            if (playing && now !== lastNow && now >= 0) {
+                const li = list.querySelector(`li[data-i="${now}"]`);
+                if (li) li.scrollIntoView({ block: 'nearest' });
+            }
+            lastNow = now;
+        }
+        function renderLegend() {
+            const sw = (c, t, cls) => `<span><i class="${cls || ''}" style="border-color:${esc(c)}"></i>${esc(t)}</span>`;
+            const dot = (c, t, key) => `<button type="button" class="t3-leg" data-row="${esc(key)}" aria-pressed="${show[key] !== false}"><i class="t3-dot" style="background:${esc(c)}"></i>${esc(t)}</button>`;
+            const phases = recs ? [...new Set(S.map(s => s.phase))] : [];
+            $('.t3-legend').innerHTML = phases.map(p => sw(COL[p], PHASE_NAME[p])).join('') +
+                sw(COL.mlat, 'MLAT', 't3-dash') + sw(COL.gap, 'NO POS', 't3-dash') + sw(COL.mcp, 'SEL ALT', 't3-dash') +
+                rows.map(r => dot(r.color, r.label, r.key)).join('');
+            $('.t3-legend').querySelectorAll('.t3-leg').forEach(b => {
+                b.onclick = () => {
+                    const k = b.dataset.row;
+                    show[k] = show[k] === false;
+                    if (sel && show[sel.row] === false) { sel = null; renderDetail(); }
+                    renderLegend(); buildMarks(); buildSel(); renderList(); drawStrip();
+                };
+            });
+        }
+
+        // transport
+        const playBtn = $('.t3-play'), speedSel = $('.t3-speed'), clockEl = $('.t3-clock'), note = $('.t3-note');
+        function setPlaying(p) {
+            playing = p && !!S;
+            if (playing && cur >= T1()) cur = T0();
+            playBtn.textContent = playing ? '❚❚ PAUSE' : '▶ PLAY';
+            updateNote();
+        }
+        function setSpeed(v) { speed = v; speedSel.value = String(v); }
+        playBtn.onclick = () => setPlaying(!playing);
+        speedSel.onchange = () => { speed = +speedSel.value; };
+        $('.t3-rew').onclick = () => { if (S) setT(T0()); };
+        function updateNote() {
+            const it = items.find(x => x.dur && show[x.row] !== false && cur >= x.t && cur < x.t + x.dur);
+            note.textContent = it ? `${it.tag} ${it.title}` : '';
+            note.classList.toggle('t3-on', !!it && playing);
+        }
+        function setT(t) {
+            if (!S) return;
+            cur = clamp(t, T0(), T1());
+            placeAircraft(); updateReadout(); drawStrip(); updateList(); updateNote();
+            const span = T1() - T0(), off = cur - T0();
+            const mmss = v => `${Math.floor(v / 60)}:${String(Math.round(v % 60)).padStart(2, '0')}`;
+            clockEl.innerHTML = `${clock(cur, o.timeZone)}<small>+${mmss(off)} / ${mmss(span)}</small>`;
+        }
+        function select(it, fly) {
+            sel = it;
+            setT(it.t);
+            renderDetail(); buildSel(); updateList(); drawStrip();
+            if (fly && !follow) flyTo(it.t);
+        }
+        el.querySelectorAll('[data-view]').forEach(b => { b.onclick = () => { if (S) { setFollow(false); setView(b.dataset.view); } }; });
+        const followBtn = $('.t3-follow');
+        function setFollow(f) { follow = f; followBtn.setAttribute('aria-pressed', String(f)); if (f) anim = null; }
+        followBtn.onclick = () => setFollow(!follow);
+        $('.t3-exag').onchange = ev => { exag = +ev.target.value; if (S) buildTrack(); };
+        el.tabIndex = -1;
+        el.addEventListener('keydown', e => {
+            if (!S || (e.target.closest && e.target.closest('select, button, input, li'))) return;
+            if (e.key === ' ') { e.preventDefault(); setPlaying(!playing); }
+            else if (e.key === 'ArrowLeft') setT(cur - 5);
+            else if (e.key === 'ArrowRight') setT(cur + 5);
+        });
+
+        // messages over the view
+        const msg = $('.t3-msg');
+        function message(text) { msg.textContent = text || ''; msg.hidden = !text; }
+
+        // picking a movement
+        const dayIn = $('.t3-day'), pick = $('.t3-pick'), title = $('.t3-title');
+        function fillPick(selectKey) {
+            pick.innerHTML = '';
+            const recsOfDay = day ? day.records.slice().reverse() : [];
+            if (!recsOfDay.length) {
+                const op = document.createElement('option');
+                op.textContent = day ? 'no tracks this day' : '—';
+                op.value = '';
+                pick.appendChild(op);
+                return;
+            }
+            for (const r of recsOfDay) {
+                const op = document.createElement('option');
+                op.value = r.key;
+                op.textContent = `${clock(r.t, o.timeZone, false)} ${r.kind.toUpperCase()} ${r.rwy} ${r.flight || r.hex}${r.src === 'mlat' ? ' (MLAT)' : ''}`;
+                pick.appendChild(op);
+            }
+            if (selectKey) pick.value = selectKey;
+        }
+        pick.onchange = () => {
+            const r = day && day.records.find(x => x.key === pick.value);
+            if (r) show1(r, day.records);
+        };
+        dayIn.onchange = () => { if (dayIn.value) openDay(dayIn.value); };
+
+        async function fetchDay(name) {
+            const res = await fetch(o.base + name, { cache: 'no-cache' });
+            if (res.status === 404) return { name, records: [] };
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            const text = await res.text();
+            return Object.assign({ name }, parseFile(text));
+        }
+        async function openDay(date, selectKey) {
+            const seq = ++loadSeq;
+            message('Loading…');
+            try {
+                const d = await fetchDay(`tracks-${date}.jsonl`);
+                if (seq !== loadSeq) return null;
+                day = d;
+                dayIn.value = date;
+                fillPick(selectKey);
+                message(d.records.length ? '' : 'No tracks saved for this UTC day.');
+                if (!selectKey && d.records.length && !recs) show1(d.records[d.records.length - 1], d.records);
+                return d;
+            } catch (e) {
+                if (seq === loadSeq) message(`Cannot read the tracks: ${e.message}`);
+                return null;
+            }
+        }
+        async function openMovement(m) {
+            if (!m || !isNum(m.t) || typeof m.hex !== 'string') return;
+            const key = `${m.hex.toLowerCase()}|${m.kind}|${Math.floor(m.t)}`;
+            const date = new Date(m.t * 1000).toISOString().slice(0, 10);
+            const d = await openDay(date, key);
+            if (!d) return;
+            // a go-around row (kind "ga") opens its climb (with its approach)
+            const near = m.kind === 'ga' ? GA_PAIR_S : 120;
+            let r = d.records.find(x => x.key === key)
+                || d.records.filter(x => x.hex === m.hex.toLowerCase() && (m.kind === 'ga' || x.kind === m.kind) && Math.abs(x.t - m.t) < near)
+                    .sort((x, y) => (y.kind === 'dep') - (x.kind === 'dep') || Math.abs(x.t - m.t) - Math.abs(y.t - m.t))[0];
+            let pool = d.records;
+            if (r && partnerOf(r, pool) === null && Math.abs(r.t - Math.round(r.t / 86400) * 86400) < GA_PAIR_S) {
+                // the other half of a go-around may be in the next or previous day's file
+                const other = new Date((r.kind === 'arr' ? r.t + GA_PAIR_S : r.t - GA_PAIR_S) * 1000).toISOString().slice(0, 10);
+                if (other !== date) { try { pool = pool.concat((await fetchDay(`tracks-${other}.jsonl`)).records); } catch (e) { /* this day only */ } }
+            }
+            if (r) { pick.value = r.key; show1(r, pool); message(''); }
+            else message('This movement\'s track is not saved (yet). It is saved a few minutes after the movement, once readsb has written it.');
+        }
+
+        // show one record (with its go-around partner)
+        function show1(r, pool) {
+            const other = partnerOf(r, pool);
+            const pair = other ? (r.kind === 'arr' ? [r, other] : [other, r]) : [r];
+            recs = pair;
+            S = buildSamples(recs);
+            RUNS = segments(S);
+            sel = null;
+            setPlaying(false);
+            const a = recs[0];
+            title.textContent = [a.flight || a.hex.toUpperCase(), a.reg, a.type, other ? `G/A RWY ${a.rwy}` : `${a.kind.toUpperCase()} RWY ${a.rwy}`]
+                .filter(Boolean).join(' · ');
+            items = movementItems(recs);
+            rows = [{ key: 'event', label: 'EVENT', color: COL.event }];
+            for (const l of layers) for (const rw of l.rows) rows.push(rw);
+            items.sort((x, y) => x.t - y.t);
+            buildGround(); buildTrack(); setView('3d', true); setFollow(true);
+            acG.visible = true;
+            renderLegend(); renderList(); renderDetail(); resize();
+            const ga = items.find(x => x.tag === 'G/A');
+            setT(ga ? ga.t - 40 : a.kind === 'arr' ? a.t - 60 : T0());
+            loadLayers(++loadSeq);
+        }
+        async function loadLayers(seq) {
+            const a = recs[0], ctx = { hex: a.hex, flight: a.flight, reg: a.reg, from: T0(), to: T1() };
+            for (const l of layers) {
+                let got = [];
+                try { got = await l.load(ctx); } catch (e) { got = []; }
+                if (seq !== loadSeq || !Array.isArray(got)) return;
+                const keys = new Set(l.rows.map(r => r.key));
+                for (const it of got) {
+                    if (!it || !isNum(it.t) || !keys.has(it.row)) continue;
+                    items.push({ t: it.t, dur: isNum(it.dur) && it.dur > 0 ? it.dur : 0, row: it.row,
+                        tag: String(it.tag || '').slice(0, 12), title: String(it.title || '').slice(0, 200),
+                        text: it.text ? String(it.text).slice(0, 4000) : '', action: it.action && typeof it.action.run === 'function' ? it.action : null });
+                }
+                items.sort((x, y) => x.t - y.t);
+                buildMarks(); renderList(); drawStrip(); updateNote();
+            }
+        }
+
+        // SAVE / OPEN
+        $('.t3-save').onclick = () => {
+            if (!recs) return;
+            const blob = new Blob([JSON.stringify(saveDoc(recs))], { type: 'application/json' });
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = saveName(recs);
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+        };
+        $('.t3-file').onchange = ev => {
+            const f = ev.target.files && ev.target.files[0];
+            ev.target.value = '';
+            if (!f) return;
+            if (f.size > MAX_FILE_BYTES) { message('The file is too large.'); return; }
+            const rd = new FileReader();
+            rd.onload = () => {
+                const got = parseFile(String(rd.result));
+                if (!got.records.length) { message('No track could be read from this file.'); return; }
+                day = { name: f.name, records: got.records };
+                fillPick(got.records[got.records.length - 1].key);
+                show1(got.records[got.records.length - 1], got.records);
+                message(got.bad ? `${got.bad} line(s) of the file could not be read.` : '');
+                setTimeout(() => message(''), 4000);
+            };
+            rd.onerror = () => message('The file cannot be read.');
+            rd.readAsText(f);
+        };
+
+        // compass: north projected on the screen from the view's centre
+        const needle = $('.t3-needle'), compass = $('.t3-compass');
+        const vA = new THREE.Vector3(), vB = new THREE.Vector3();
+        function turnCompass(frame) {
+            const tt = frame.true_track * Math.PI / 180;
+            vA.copy(controls.target).setY(0);
+            vB.set(vA.x + Math.cos(tt), 0, vA.z - Math.sin(tt));
+            vA.project(camera);
+            vB.project(camera);
+            const dx = vB.x - vA.x, dy = vB.y - vA.y;
+            compass.style.opacity = Math.hypot(dx * camera.aspect, dy) < 1e-4 ? '0.3' : '1';
+            needle.setAttribute('transform', `rotate(${Math.atan2(dx * camera.aspect, dy) * 180 / Math.PI})`);
+        }
+
+        // size and loop
+        function resize() {
+            const w = gl.clientWidth, h = gl.clientHeight;
+            if (w && h) {
+                renderer.setSize(w, h, false);
+                renderer.domElement.style.width = w + 'px';
+                renderer.domElement.style.height = h + 'px';
+                camera.aspect = w / h;
+                camera.updateProjectionMatrix();
+                for (const m of lineMats) m.resolution.set(w, h);
+            }
+            const dpr = root.devicePixelRatio || 1;
+            if (S) cv.style.height = layout().height + 'px';
+            SW = cv.clientWidth;
+            SH = cv.clientHeight;
+            cv.width = Math.round(SW * dpr);
+            cv.height = Math.round(SH * dpr);
+            drawStrip();
+        }
+        if (typeof ResizeObserver !== 'undefined') {
+            new ResizeObserver(resize).observe(gl);
+            new ResizeObserver(resize).observe(cv);
+        }
+        let last = performance.now();
+        const ease = x => (x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2);
+        function loop(now) {
+            const dt = Math.min(0.1, (now - last) / 1000);
+            last = now;
+            if (el.offsetWidth) {
+                if (playing) { const n = cur + dt * speed; if (n >= T1()) { setT(T1()); setPlaying(false); } else setT(n); }
+                if (anim) {
+                    const f = Math.min(1, (now - anim.s) / anim.d), k = ease(f);
+                    camera.position.lerpVectors(anim.p0, anim.p1, k);
+                    controls.target.lerpVectors(anim.t0, anim.t1, k);
+                    if (f >= 1) anim = null;
+                } else if (follow && S) {
+                    const d = ac.position.clone().sub(controls.target).multiplyScalar(0.12);
+                    controls.target.add(d);
+                    camera.position.add(d);
+                }
+                controls.update();
+                scaleLabels();
+                scaleAircraft();
+                if (recs) turnCompass(recs[0].frame);
+                renderer.render(scene, camera);
+            }
+            requestAnimationFrame(loop);
+        }
+        requestAnimationFrame(loop);
+        if (o.map) loadMap(o.map);
+        dayIn.value = new Date().toISOString().slice(0, 10);
+        fillPick();
+        renderDetail();
+
+        const api = { openMovement, openDay, resize, setT, play: (from, sp) => { if (sp) setSpeed(sp); if (isNum(from)) setT(from); setPlaying(true); } };
+        return api;
+    };
+})(typeof window !== 'undefined' ? window : globalThis);

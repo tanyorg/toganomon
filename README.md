@@ -152,7 +152,22 @@ This starts three containers:
 
   The line above the list says which flight is shown; **× LIVE MAP** (or
   the same row again) goes back to the live map. A **G/A** mark opens that
-  go-around in GO-AROUNDS.
+  go-around in GO-AROUNDS. While TRACK 3D is open, a row also shows that
+  movement there.
+- **TRACK 3D** (🧭) shows one movement in 3D, in the frame of its runway:
+  the approach or the climb (15 minutes of it, as in TRACE), both halves of
+  a go-around, the runway, a compass and, if you made one, a land/sea map.
+  Pick a UTC day and a movement, or click a MOVEMENTS row. Drag to turn the
+  view, wheel to zoom; **3D / SIDE / TOP** reset it (3D and TOP north up),
+  **FOLLOW** keeps the aircraft in the middle, **HEIGHT ×** stretches
+  heights only. The strip below is the height over time with the selected
+  altitude (dotted), the position source and the events; click it or the
+  track to move the time cursor, **▶** plays it (×1 to ×50). The track is
+  coloured by phase; MLAT parts are dashed, gaps of over 60 s with no
+  position are a thin dotted line (NO POS). **SAVE** downloads the movement
+  as JSON, **OPEN** reads such a file (or a day file) back.
+  Movements are saved by `toganomon.py` once readsb's `trace_full` covers
+  them, a few minutes after the window ends (`[tracks]`).
 - **The map is tar1090.** toganomon only tells it which aircraft, day,
   time span and zoom to show; tar1090 draws the rest:
   - The track colour is the barometric altitude, as in the ALTITUDE bar at
@@ -296,6 +311,13 @@ the Docker layout (`docker/nginx.conf`).
   go-arounds come from ADS-B only). It keeps every gate pass: a go-around
   through the gate is an `arr` and a `dep` line here.
 - `events.log`: one line per go-around.
+- `tracks/tracks-YYYY-MM-DD.jsonl` (`[tracks] keep_days`, default 7; UTC
+  day of the movement): one JSON object per arrival or departure, the TRACK
+  3D data. Points are in the frame of the runway used (km along, positive
+  in the direction of travel, and across, positive to the right; height in
+  ft above the airport after the QNH correction; ground speed, vertical
+  rate, MLAT flag, selected altitude), so no latitude or longitude is
+  written. About 6 KB per movement.
 
 In Docker, the JSON is served at `/toganomon/` and the logs are on the
 `toganomon-state` volume.
@@ -325,7 +347,10 @@ In Docker, the JSON is served at `/toganomon/` and the logs are on the
 python3 -m unittest discover -s tests
 node tests/web_test.js
 node tests/console_test.js
+node tests/track3d_test.js
 ```
+
+`tests/test_make_track3d_map.py` is skipped without Pillow.
 
 After changing a file in `console/` or `web/`, run `tools/stamp_console.py`:
 it sets the `?v=` of that file in `console/index.html`, so browsers load it
@@ -333,4 +358,6 @@ again (the tests fail until it is run).
 
 ## License
 
-MIT
+MIT. `console/lib/three-0.147.0/` is three.js r147 (MIT, its `LICENSE`
+there). A ground map made by `tools/make_track3d_map.py` is OpenStreetMap
+data (ODbL).
