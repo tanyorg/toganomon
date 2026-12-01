@@ -226,6 +226,39 @@ t('trackAt: the go-around point only once the stroke gets past it', () => {
     assert.ok(v.trackGeometry(v.trackAt(g, 15), RJFF).turn);
 });
 
+t('groupOf: calendar days in the zone, then months', () => {
+    // now: 2026-12-01 09:30 JST = 00:30Z
+    const now = Date.UTC(2026, 11, 1, 0, 30) / 1000;
+    const at = (y, m, d, h, mi) => Date.UTC(y, m, d, h, mi) / 1000;      // UTC
+    assert.strictEqual(v.groupOf(at(2026, 10, 30, 15, 0), now, JST).key, 'today');      // 12/01 00:00 JST
+    assert.strictEqual(v.groupOf(at(2026, 10, 30, 14, 59), now, JST).key, 'yesterday'); // 11/30 23:59 JST
+    assert.strictEqual(v.groupOf(at(2026, 10, 30, 14, 59), now, 'UTC').key, 'yesterday');
+    assert.strictEqual(v.groupOf(at(2026, 10, 29, 3, 0), now, JST).label, '2-7 DAYS AGO');
+    assert.strictEqual(v.groupOf(at(2026, 10, 24, 3, 0), now, JST).key, 'd2-7');      // 7 days
+    assert.strictEqual(v.groupOf(at(2026, 10, 23, 3, 0), now, JST).key, 'd8-30');     // 8 days
+    assert.strictEqual(v.groupOf(at(2026, 10, 1, 3, 0), now, JST).key, 'd8-30');      // 30 days
+    const old = v.groupOf(at(2026, 9, 31, 3, 0), now, JST);                            // 31 days
+    assert.deepStrictEqual(old, { key: 'm2026-10', label: 'OCT 2026' });
+    assert.strictEqual(v.groupOf(at(2025, 11, 31, 16, 0), now, JST).label, 'JAN 2026'); // 2026-01-01 01:00 JST
+});
+
+t('groupItems: newest first, consecutive groups, empty ones left out', () => {
+    const now = Date.UTC(2026, 11, 1, 0, 30) / 1000;
+    const g = (id, daysAgo) => ({ id, t: now - daysAgo * 86400, rwy: '34', outcome: { status: 'landed' } });
+    const out = v.groupItems([g('a', 0), g('b', 3), g('c', 5), g('d', 40)], now, JST);
+    assert.deepStrictEqual(out.map(x => [x.key, x.items.map(i => i.id).join('')]),
+        [['today', 'a'], ['d2-7', 'bc'], ['m2026-10', 'd']]);
+    assert.deepStrictEqual(v.groupItems([], now, JST), []);
+});
+
+t('groupSummary: count, runways most first, outcomes without zeros', () => {
+    const g = (rwy, status) => ({ rwy, outcome: status ? { status } : null });
+    assert.strictEqual(v.groupSummary([g('16', 'landed'), g('34', 'landed'), g('16', 'again'), g('16', null)]),
+        '4  RWY16 x3 RWY34 x1  LANDED 2 AGAIN 1 PENDING 1');
+    assert.strictEqual(v.groupSummary([g('34', 'not_landed')]), '1  RWY34 x1  NOT LANDED 1');
+    assert.strictEqual(v.groupSummary([g('16', 'landed'), g('34', 'landed')]), '2  RWY16 x1 RWY34 x1  LANDED 2');
+});
+
 if (failed) {
     console.log(`${failed} failed`);
     process.exit(1);
