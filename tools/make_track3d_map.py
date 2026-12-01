@@ -19,7 +19,8 @@ a public airport is used.
         [--layer 300:4096 --layer 50:2048] [--coast coast.json | --fetch] [-o html]
 
 --fetch asks overpass-api.de (one query, the widest box; about 100 MB and
-a minute for 600 km around RJFF). Data: (c)
+a minute for 600 km around RJFF; tried again after 30, 60 and 120 s while
+it is busy). Data: (c)
 OpenStreetMap contributors, ODbL; the JSON carries the attribution that the
 view shows. Needs Pillow (python3-pil).
 """
@@ -29,6 +30,8 @@ import json
 import math
 import os
 import sys
+import time
+import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -44,15 +47,33 @@ LAND = (34, 36, 28)
 COAST = (92, 112, 132)
 
 
-def fetch(arp, half_km):
+# Overpass is busy at times (502 / 504, or 429 when asked too often):
+# try again after these waits.
+RETRY_WAITS_S = (30, 60, 120)
+RETRY_HTTP = {429, 502, 503, 504}
+
+
+def fetch(arp, half_km, urlopen=urllib.request.urlopen, sleep=time.sleep):
     dlat = half_km / KM_PER_DEG
     dlon = half_km / (KM_PER_DEG * math.cos(math.radians(arp[0])))
     box = f"{arp[0] - dlat},{arp[1] - dlon},{arp[0] + dlat},{arp[1] + dlon}"
     q = f'[out:json][timeout:120];way["natural"="coastline"]({box});out geom;'
-    req = urllib.request.Request(OVERPASS, data=urllib.parse.urlencode({"data": q}).encode(),
-                                 headers={"User-Agent": "toganomon-map/1"})
-    with urllib.request.urlopen(req, timeout=180) as r:
-        return json.loads(r.read())
+    data = urllib.parse.urlencode({"data": q}).encode()
+    for wait in RETRY_WAITS_S + (None,):
+        req = urllib.request.Request(OVERPASS, data=data, headers={"User-Agent": "toganomon-map/1"})
+        try:
+            with urlopen(req, timeout=180) as r:
+                return json.loads(r.read())
+        except urllib.error.HTTPError as e:
+            if e.code not in RETRY_HTTP or wait is None:
+                raise
+            why = f"HTTP {e.code}"
+        except (urllib.error.URLError, TimeoutError) as e:
+            if wait is None:
+                raise
+            why = str(getattr(e, "reason", e))
+        print(f"Overpass: {why}; trying again in {wait} s", file=sys.stderr)
+        sleep(wait)
 
 
 def ways_of(doc):
@@ -146,7 +167,11 @@ def main(argv=None):
     except ValueError:
         ap.error("--layer is HALF_KM:PIXELS")
     if args.fetch:
-        doc = fetch(arp, layers[0][0])
+        try:
+            doc = fetch(arp, layers[0][0])
+        except (urllib.error.URLError, TimeoutError, ValueError) as e:
+            print(f"Overpass: {e}; try again later, or save a query's answer and use --coast", file=sys.stderr)
+            return 1
     else:
         with open(args.coast, encoding="utf-8") as f:
             doc = json.load(f)
