@@ -80,6 +80,10 @@
         const rows = [];
         const row = (group, key, label, value, level, sub) => rows.push({ group, key, label, value, level: level || null, sub: !!sub });
         if (lastGa) row('airport', 'lastGa', 'LAST G/A', lastGa);
+        // movements seen only by MLAT ([candidates] mlat = "movements"): not in ARR / DEP
+        const count0 = x => (typeof x === 'number' && x > 0 ? x : 0);
+        const mlatArr = count0(s.arrivals_mlat), mlatDep = count0(s.departures_mlat);
+        if (mlatArr || mlatDep) row('airport', 'mlat', 'MLAT ONLY', `+${mlatArr} ARR +${mlatDep} DEP`, null, true);
         if (typeof s.total === 'number') row('receiver', 'seen', 'AIRCRAFT SEEN', String(s.total));
         if (typeof s.with_pos === 'number') row('receiver', 'withPos', 'WITH POSITION', String(s.with_pos), null, true);
         // counting began less than a window ago: say since when

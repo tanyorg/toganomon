@@ -199,17 +199,17 @@ class Movements(unittest.TestCase):
         doc = pass_trace(T0, 0.5, -5.5, 0, 950, H34, 2500)
         for p in doc["trace"][2:]:
             with_ident(p, "ANA246  ", "A5")
-        self.assertEqual(cs.detect_movements(doc)[0][3::2], ("ANA246", "A5"))
+        self.assertEqual(cs.detect_movements(doc)[0][3:6:2], ("ANA246", "A5"))
         # tracked since its arrival: the old callsign gives way to the new one
         doc = pass_trace(T0, 0.5, -5.5, 0, 950, H34, 2500)
         doc["trace"].insert(0, with_ident(gate_point(-600, 8, 0, 3000, H34, 0), "ANA241  ", "A5"))
         for p in doc["trace"][4:]:
             with_ident(p, "ANA246  ", None)
-        self.assertEqual(cs.detect_movements(doc)[0][3::2], ("ANA246", "A5"))
+        self.assertEqual(cs.detect_movements(doc)[0][3:6:2], ("ANA246", "A5"))
         # nothing new within DEP_IDENT_S: keep what was known
         doc = pass_trace(T0, 0.5, -5.5, 0, 950, H34, 2500)
         doc["trace"].insert(0, with_ident(gate_point(-600, 8, 0, 3000, H34, 0), "ANA241  ", "A5"))
-        self.assertEqual(cs.detect_movements(doc)[0][3::2], ("ANA241", "A5"))
+        self.assertEqual(cs.detect_movements(doc)[0][3:6:2], ("ANA241", "A5"))
         # a steep climb is confirmed before the new callsign arrives: the
         # per-minute run waits up to DEP_IDENT_S for it, then takes what it has
         doc = pass_trace(T0, 0.5, -5.5, 0, 950, H34, 2500, n=3)
@@ -366,7 +366,7 @@ class GoAround(unittest.TestCase):
         self.assertEqual([(e[4], e[5]) for e in ev], [(140, "A3"), (140, "A3")])
         st = cs.load_state("/nonexistent", T0)
         cs.record_movements(st, "abcdef", ev, T0 + 300)
-        self.assertEqual(st["movements"][0][3:], ["abcdef", "HGB308", 140, "A3", False])
+        self.assertEqual(st["movements"][0][3:], ["abcdef", "HGB308", 140, "A3", False, "adsb"])
 
     def landing_doc(self, ground_gs):
         # descending to the runway (arrival), on the ground at ground_gs, lifting off 8 minutes later
@@ -442,9 +442,9 @@ class GoAround(unittest.TestCase):
                  [t + 90, "arr", "34", "123456"]]        # an older state: five or four fields
         known = {cs.movement_key(moves[1])}
         self.assertEqual(cs.movement_lines(moves, known), [
-            "2026-11-13T08:00:30Z\tarr\t34\tabcdef\t-\t-\t-\n",
-            "2026-11-13T08:01:00Z\tdep\t16\t86d200\tANA256\t150\tA3\n",
-            "2026-11-13T08:01:30Z\tarr\t34\t123456\t-\t-\t-\n",
+            "2026-11-13T08:00:30Z\tarr\t34\tabcdef\t-\t-\t-\tadsb\n",
+            "2026-11-13T08:01:00Z\tdep\t16\t86d200\tANA256\t150\tA3\tadsb\n",
+            "2026-11-13T08:01:30Z\tarr\t34\t123456\t-\t-\t-\tadsb\n",
         ])
         self.assertEqual(cs.movement_lines(moves, {cs.movement_key(m) for m in moves}), [])
 
@@ -513,6 +513,77 @@ def mlat(doc):
     for p in doc["trace"]:
         p[5], p[9], p[10], p[11] = None, "mlat", None, None
     return doc
+
+
+class MlatMode(unittest.TestCase):
+    """[candidates] mlat: "all" (default), "movements", "off"."""
+
+    def setUp(self):
+        saved = cs.MLAT_MODE
+        self.addCleanup(setattr, cs, "MLAT_MODE", saved)
+
+    def doc(self, mlat=True):
+        doc = pass_trace(T0, -5, -1, 900, 200, H16, -700)
+        append_pass(doc, pass_trace(T0 + 100, -1, 4, 200, 900, H16, 1500))
+        doc = with_flight(doc, "ANA4701")
+        if mlat:
+            for p in doc["trace"]:
+                p[9] = "mlat"
+        return doc
+
+    def run_doc(self, doc):
+        st = {"movements": [], "aircraft": {}, "started": T0}
+        cs.record_movements(st, "86dd00", cs.detect_movements(doc), T0 + 300)
+        cs.record_missed(st, "86dd00", cs.detect_missed(doc), T0 + 300)
+        cs.update_go_arounds(st, T0 + 300)
+        return st
+
+    def test_all_uses_mlat_like_adsb(self):
+        cs.MLAT_MODE = "all"
+        st = self.run_doc(self.doc())
+        self.assertEqual([(m[1], m[8]) for m in st["movements"]], [("arr", "mlat"), ("dep", "mlat")])
+        self.assertEqual(len(st["go_arounds"]), 1)
+        self.assertEqual(st["go_arounds"][0]["src"], "mlat")
+        h = cs.update_history([], st, T0 + 300, None, lambda hx: None)
+        self.assertEqual(cs.public_history(h, T0 + 300)["go_arounds"][0]["src"], "mlat")
+        s = cs.summary(st, T0 + 300)
+        self.assertEqual((s["arrivals_mlat"], s["departures_mlat"]), (0, 0))
+
+    def test_movements_marks_them_and_keeps_them_out_of_go_arounds_and_counts(self):
+        cs.MLAT_MODE = "movements"
+        st = self.run_doc(self.doc())
+        self.assertEqual([(m[1], m[8]) for m in st["movements"]], [("arr", "mlat"), ("dep", "mlat")])
+        self.assertEqual(st["go_arounds"], [])
+        s = cs.summary(st, T0 + 300)
+        self.assertEqual((s["arrivals"], s["departures"], s["arrivals_mlat"], s["departures_mlat"]), (0, 0, 1, 1))
+        rows = cs.public_movements(st, [], T0 + 300)["movements"]
+        self.assertEqual([(r["kind"], r["src"]) for r in rows], [("dep", "mlat"), ("arr", "mlat")])
+        self.assertTrue(cs.movement_lines(st["movements"], set())[0].endswith("\tmlat\n"))
+        # ADS-B is untouched
+        st = self.run_doc(self.doc(mlat=False))
+        self.assertEqual(len(st["go_arounds"]), 1)
+        self.assertEqual(cs.summary(st, T0 + 300)["arrivals_mlat"], 0)
+
+    def test_off_ignores_mlat(self):
+        cs.MLAT_MODE = "off"
+        self.assertEqual(cs.detect_movements(self.doc()), [])
+        snap = {"now": T0, "aircraft": [
+            {"hex": "86dd00", "type": "mlat", "lat": cs.ARP_LAT, "lon": cs.ARP_LON, "alt_baro": 1000},
+            {"hex": "8681b7", "type": "adsb_icao", "lat": cs.ARP_LAT, "lon": cs.ARP_LON, "alt_baro": 1000}]}
+        self.assertEqual(cs.candidates(snap), ["8681b7"])
+        cs.MLAT_MODE = "movements"
+        self.assertEqual(sorted(cs.candidates(snap)), ["8681b7", "86dd00"])
+
+    def test_older_movements_read_as_adsb(self):
+        self.assertEqual(cs.move_src([T0, "arr", "16", "abcdef", None, None, None, False]), "adsb")
+        self.assertEqual(cs.move_src([T0, "arr", "16", "abcdef"]), "adsb")
+
+    def test_config_value(self):
+        cfg = cs.parse_config({"airport": {"icao": "RJFF"}, "candidates": {"mlat": "movements"}})
+        self.assertEqual(cfg["candidates"]["mlat"], "movements")
+        self.assertEqual(cs.parse_config({"airport": {"icao": "RJFF"}})["candidates"]["mlat"], "all")
+        with self.assertRaises(cs.ConfigError):
+            cs.parse_config({"airport": {"icao": "RJFF"}, "candidates": {"mlat": "yes"}})
 
 
 class MlatTrack(unittest.TestCase):
@@ -896,11 +967,12 @@ class MovementsOut(unittest.TestCase):
         # the go-around's arrival and climb are one "ga" row at its time
         self.assertEqual([(x["t"], x["kind"]) for x in m], [(T0 + 900, "dep"), (T0 + 600, "arr"), (T0 + 120, "ga")])
         self.assertEqual(m[0], {"t": T0 + 900, "kind": "dep", "rwy": "34", "hex": "87cde5", "flight": "CJ01",
-                                "gs": 160, "category": "A5", "reg": "58-1219", "type": "KC2", "ga": None})
+                                "gs": 160, "category": "A5", "reg": "58-1219", "type": "KC2", "ga": None,
+                                "src": "adsb"})
         self.assertEqual((m[1]["flight"], m[1]["reg"], m[1]["ga"]), (None, None, None))
         self.assertEqual(m[2], {"t": T0 + 120, "kind": "ga", "rwy": "16", "hex": "8681b7", "flight": "ANA240",
                                 "gs": 140, "category": "A3", "reg": "JA73NR", "type": "B738",
-                                "ga": "8681b7-1800000120", "final": False})
+                                "ga": "8681b7-1800000120", "final": False, "src": "adsb"})
 
     def test_missed_approach_row(self):
         # given up above the gate: no movements of its own, one "ga" row
