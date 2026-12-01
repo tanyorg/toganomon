@@ -19,10 +19,11 @@ cs = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(cs)
 
 
-def run(state, now, out_dir, done, qnh=None, loader=None):
-    """save_tracks with the done keys given (and updated) as a dict."""
+def run(state, now, out_dir, done, qnh=None, loader=None, recent=None):
+    """save_tracks with the done keys given (and updated) as a dict; recent:
+    the trace_recent doc (default none)."""
     state["tracks_done"] = done
-    res = cs.save_tracks(state, now, out_dir, qnh, loader)
+    res = cs.save_tracks(state, now, out_dir, qnh, loader, lambda h: recent)
     assert state["tracks_done"] is done
     return res
 
@@ -185,22 +186,40 @@ class TestRun(Base):
 
 
 class TestLostAndGoAround(Base):
-    def test_lost_aircraft_saved_without_waiting(self):
+    def test_lost_aircraft_saved_from_full_and_recent(self):
         m = [T, "arr", "15", "abc123"]
-        # landed, then out of sight at T + 30: trace_full ends there
-        doc = trace([(T - 60, -3, 0, 800), (T + 30, 1, 0, "ground")])
-        heard = {"abc123": {"t": T + 30, "p": T + 30}}
-        end = T + cs.TRK_ARR_AFTER_S
-        st = {"movements": [m], "aircraft": heard}
-        self.assertEqual(run(st, T + 30 + cs.TRK_LOST_S - 1, self.out, {}, loader=lambda h: doc), ([], []))
-        saved, _ = run(st, max(end, T + 30 + cs.TRK_LOST_S), self.out, {}, loader=lambda h: doc)
-        self.assertEqual(len(saved), 1)
-
-    def test_lost_but_trace_full_not_written_yet(self):
-        m = [T, "arr", "15", "abc123"]
-        doc = trace([(T - 60, -3, 0, 800)])                      # last position not in it yet
+        # trace_full not rewritten since T - 300; trace_recent has the rest
+        # up to T + 30, when the aircraft went out of sight on the ground
+        full = trace([(T - 800, -30, 0, 5000), (T - 300, -15, 0, 2500)])
+        recent = trace([(T - 400, -20, 0, 3000), (T - 100, -5, 0, 1000), (T + 30, 1, 0, "ground")], t_base=T - 500)
         st = {"movements": [m], "aircraft": {"abc123": {"t": T + 30, "p": T + 30}}}
-        self.assertEqual(run(st, T + 30 + cs.TRK_LOST_S + 60, self.out, {}, loader=lambda h: doc), ([], []))
+        now = T + 30 + cs.TRK_LOST_S
+        self.assertEqual(run(st, now - 1, self.out, {}, loader=lambda h: full, recent=recent), ([], []))
+        self.assertEqual(run(st, now, self.out, {}, loader=lambda h: full, recent=None), ([], []))
+        saved, _ = run(st, now, self.out, {}, loader=lambda h: full, recent=recent)
+        self.assertEqual(len(saved), 1)
+        p = self.lines()[0]["p"]
+        self.assertEqual([round(x[0]) for x in p], [0, 500, 700, 830])      # full's two, recent's newer two
+        self.assertEqual(p[-1][3], 0)
+
+    def test_lost_but_recent_does_not_reach_or_join(self):
+        m = [T, "arr", "15", "abc123"]
+        full = trace([(T - 800, -30, 0, 5000), (T - 300, -15, 0, 2500)])
+        st = {"movements": [m], "aircraft": {"abc123": {"t": T + 30, "p": T + 30}}}
+        now = T + 30 + cs.TRK_LOST_S + 60
+        short = trace([(T - 200, -8, 0, 1500)], t_base=T - 500)                 # ends before the last position
+        gap = trace([(T - 100, -5, 0, 1000), (T + 30, 1, 0, "ground")], t_base=T - 500)   # starts 200 s after full
+        for recent in (short, gap):
+            self.assertEqual(run(st, now, self.out, {}, loader=lambda h: full, recent=recent), ([], []))
+
+    def test_lost_trace_join(self):
+        full = trace([(T - 100, -5, 0, 1000), (T - 50, -3, 0, 600)])
+        recent = trace([(T - 50, -3, 0, 600), (T - 20, -1, 0, 300)], t_base=T - 60)
+        j = cs.lost_trace(full, recent)
+        self.assertEqual([round(full["timestamp"] + p[0] - T) for p in j["trace"]], [-100, -50, -20])
+        self.assertIsNone(cs.lost_trace(full, None))
+        self.assertIsNone(cs.lost_trace(full, {"timestamp": "x", "trace": []}))
+        self.assertEqual(len(cs.lost_trace({"timestamp": T, "trace": []}, recent)["trace"]), 2)
 
     def test_still_heard_waits(self):
         m = [T, "dep", "15", "abc123"]

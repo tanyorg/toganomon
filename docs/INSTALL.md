@@ -214,8 +214,10 @@ Each arrival and departure is appended to `tracks/tracks-YYYY-MM-DD.jsonl`
 (next to `summary` unless `[paths] tracks` says otherwise; UTC day of the
 movement) once readsb's `trace_full` covers its window, so a few minutes
 late. An aircraft no longer received (an arrival on the ground, out of the
-receiver's sight) is saved 5 minutes after its last position, once
-`trace_full` has it; otherwise what there is is saved after an hour. Day files
+receiver's sight) is saved 5 minutes after its last position, from
+`trace_full` and the newer points of `trace_recent` (readsb may not rewrite
+`trace_full` of such an aircraft for half an hour); otherwise what there is
+is saved after an hour. Day files
 older than `keep_days` are deleted. About 2 MB a day at an airport of some
 300 movements.
 
