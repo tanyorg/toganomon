@@ -364,7 +364,8 @@ To embed the view in your own page, see "Web view" in the README.
 Without a map, TRACK 3D draws a grid. `tools/make_track3d_map.py` draws a
 land/sea map from OpenStreetMap coastlines (one Overpass API query, about
 100 MB and a minute for 600 km around an airport by the sea; needs Pillow,
-`apt install python3-pil`):
+`apt install python3-pil`; about 1 GB of memory for that size, so it need not run on
+the receiver's host: any computer will do, then copy the files over):
 
 ```sh
 tools/make_track3d_map.py --icao RJFF --arp 33.585899 130.451004 --fetch -o /var/www/html/toganomon
