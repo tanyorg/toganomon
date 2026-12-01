@@ -1,0 +1,111 @@
+/* Track 3D (track3d.js). Colours are tokens on .t3 so a page can override
+   them; the console look (GitHub-dark like the other windows). */
+
+/* The TRACK 3D window of a console: .t3-window on the window (with
+   float.css's .float .float-fill) sizes it, opaque; a page may override
+   the size. */
+.t3-window {
+    background: #161b22;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    width: 980px;
+    height: 680px;
+    min-width: 360px;
+    min-height: 420px;
+    max-width: calc(100vw - 24px);
+    max-height: calc(100vh - 80px);
+    resize: both;               /* float.js keeps the size */
+}
+.t3-window .float-body { padding: 6px 8px; overflow: hidden; }
+.t3 {
+    --t3-bg: #0a0e13; --t3-panel: #121821; --t3-panel2: #18202b; --t3-line: #263040;
+    --t3-fg: #e6edf3; --t3-dim: #8b949e; --t3-faint: #5c6673;
+    --t3-grid: #1f2a37; --t3-grid2: #151d27; --t3-runway: #9aa4b1; --t3-cursor: #ffffff;
+    --t3-app: #58a6ff; --t3-ldg: #3fb950; --t3-dep: #3fb950; --t3-ga: #e3b341;
+    --t3-mlat: #bc8cff; --t3-gap: #6e7681; --t3-event: #e3b341; --t3-mcp: #8b949e; --t3-north: #f85149;
+    --t3-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+    display: flex; flex-direction: column; gap: 6px; height: 100%; min-height: 0;
+    color: var(--t3-fg); font-size: 12px; outline: none;
+}
+.t3 button, .t3 select, .t3 input, .t3 .t3-openlbl {
+    font: inherit; font-family: var(--t3-mono); font-size: 11px; color: var(--t3-fg);
+    background: var(--t3-panel2); border: 1px solid var(--t3-line); border-radius: 4px; padding: 2px 7px; cursor: pointer;
+}
+.t3 button:hover, .t3 select:hover, .t3 .t3-openlbl:hover { border-color: var(--t3-dim); }
+.t3 button:focus-visible, .t3 select:focus-visible, .t3 li:focus-visible { outline: 2px solid var(--t3-app); outline-offset: 1px; }
+.t3 button[aria-pressed="true"] { background: var(--t3-line); border-color: var(--t3-dim); }
+.t3-top { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.t3-pick { max-width: 260px; }
+.t3-title { font-family: var(--t3-mono); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.t3-sp { flex: 1; }
+
+.t3-main { flex: 1; min-height: 160px; display: grid; grid-template-columns: minmax(0, 1fr) 250px; gap: 6px; }
+.t3-view { position: relative; border: 1px solid var(--t3-line); border-radius: 6px; overflow: hidden; background: var(--t3-bg); min-width: 0; }
+.t3-gl { position: absolute; inset: 0; }
+.t3-gl canvas { display: block; touch-action: none; }
+.t3-tools { position: absolute; top: 6px; left: 6px; right: 6px; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; pointer-events: none; }
+.t3-tools > * { pointer-events: auto; }
+.t3-tools label { font-family: var(--t3-mono); font-size: 10px; color: var(--t3-dim); display: flex; gap: 3px; align-items: center; margin-left: 6px; }
+.t3-legend { position: absolute; left: 6px; bottom: 6px; right: 6px; display: flex; flex-wrap: wrap; gap: 3px 10px; align-items: center;
+    font-family: var(--t3-mono); font-size: 10px; color: var(--t3-dim); pointer-events: none; }
+.t3-legend > * { pointer-events: auto; }
+.t3-legend i { display: inline-block; width: 14px; height: 0; border-top: 3px solid; vertical-align: middle; margin-right: 4px; }
+.t3-legend i.t3-dash { border-top-style: dashed; }
+.t3-legend .t3-leg { background: transparent; border: 0; padding: 0; color: var(--t3-dim); font-size: 10px; }
+.t3-legend .t3-leg[aria-pressed="false"] { opacity: 0.4; }
+.t3-legend .t3-dot { width: 8px; height: 8px; border: 0; border-radius: 50%; }
+.t3-compass { position: absolute; top: 38px; left: 8px; width: 60px; height: 60px; pointer-events: none; overflow: visible; }
+.t3-compass circle { fill: color-mix(in srgb, var(--t3-bg) 75%, transparent); stroke: var(--t3-line); }
+.t3-compass .t3-n, .t3-compass .t3-nt { fill: var(--t3-north); }
+.t3-compass .t3-s { fill: var(--t3-dim); }
+.t3-compass text { font: 700 7px var(--t3-mono); }
+.t3-attr { position: absolute; right: 6px; bottom: 22px; font-size: 9px; color: var(--t3-faint); pointer-events: none; }
+.t3-msg { position: absolute; left: 50%; top: 45%; transform: translate(-50%, -50%); max-width: 80%; text-align: center;
+    background: var(--t3-panel2); border: 1px solid var(--t3-line); border-radius: 4px; padding: 6px 10px; color: var(--t3-dim); }
+.t3-tip { position: absolute; pointer-events: none; background: var(--t3-panel2); border: 1px solid var(--t3-line); border-radius: 4px;
+    padding: 2px 6px; white-space: nowrap; z-index: 5; }
+.t3-tip time { font-family: var(--t3-mono); color: var(--t3-dim); margin-right: 6px; }
+
+.t3-side { display: flex; flex-direction: column; gap: 6px; min-height: 0; min-width: 0; }
+.t3-readout { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3px 8px; font-family: var(--t3-mono);
+    font-variant-numeric: tabular-nums; background: var(--t3-panel); border: 1px solid var(--t3-line); border-radius: 6px; padding: 6px 8px; }
+.t3-readout div { display: flex; flex-direction: column; min-width: 0; }
+.t3-readout span { font-size: 9px; color: var(--t3-faint); letter-spacing: 0.08em; }
+.t3-readout b { font-weight: 600; white-space: nowrap; }
+.t3-c-mlat { color: var(--t3-mlat); }
+.t3-c-gap { color: var(--t3-gap); }
+.t3-detail { background: var(--t3-panel); border: 1px solid var(--t3-line); border-radius: 6px; padding: 6px 8px; }
+.t3-detail:empty { display: none; }
+.t3-detail .t3-head { display: flex; gap: 6px; align-items: center; }
+.t3-detail time { font-family: var(--t3-mono); color: var(--t3-dim); }
+.t3-detail h3 { font-size: 12px; margin: 3px 0; font-weight: 600; }
+.t3-detail p { margin: 0 0 4px; color: var(--t3-dim); white-space: pre-wrap; max-height: 8em; overflow-y: auto; }
+.t3-hint { margin: 0; color: var(--t3-dim); }
+.t3-moment { font-family: var(--t3-mono); font-size: 11px; background: var(--t3-panel2); border-radius: 4px; padding: 4px 6px; font-variant-numeric: tabular-nums; }
+.t3-moment em { font-style: normal; color: var(--t3-faint); font-size: 9px; letter-spacing: 0.08em; display: block; }
+.t3-near { font-family: var(--t3-mono); font-size: 10px; color: var(--t3-faint); margin-top: 4px; }
+.t3-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 5px; }
+.t3-tag { font-family: var(--t3-mono); font-size: 10px; font-weight: 600; padding: 0 4px; border-radius: 3px; border: 1px solid currentColor; white-space: nowrap; }
+.t3-list { list-style: none; margin: 0; padding: 0; overflow-y: auto; flex: 1; min-height: 40px;
+    background: var(--t3-panel); border: 1px solid var(--t3-line); border-radius: 6px; }
+.t3-list li { display: grid; grid-template-columns: 56px auto minmax(0, 1fr); gap: 6px; align-items: baseline; padding: 2px 6px; cursor: pointer; }
+.t3-list li time { font-family: var(--t3-mono); color: var(--t3-dim); font-variant-numeric: tabular-nums; }
+.t3-list .t3-t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.t3-list li.t3-future { opacity: 0.5; }
+.t3-list li.t3-now { background: var(--t3-panel2); }
+.t3-list li.t3-sel { outline: 1px solid var(--t3-dim); outline-offset: -1px; }
+.t3-list li:hover { background: var(--t3-line); }
+
+.t3-strip { position: relative; background: var(--t3-panel); border: 1px solid var(--t3-line); border-radius: 6px; padding: 5px 8px; }
+.t3-transport { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 4px; }
+.t3-play { min-width: 64px; }
+.t3-clock { font-family: var(--t3-mono); font-size: 13px; font-variant-numeric: tabular-nums; }
+.t3-clock small { color: var(--t3-dim); font-size: 11px; margin-left: 6px; }
+.t3-note { font-family: var(--t3-mono); font-size: 11px; color: var(--t3-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1; }
+.t3-note.t3-on { color: var(--t3-fg); }
+.t3-canvas { display: block; width: 100%; height: 170px; touch-action: none; cursor: crosshair; }
+
+@media (max-width: 700px) {
+    .t3-main { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(240px, 1fr) auto; }
+    .t3-list { max-height: 140px; }
+}

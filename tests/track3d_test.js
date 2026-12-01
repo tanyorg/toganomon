@@ -1,0 +1,159 @@
+#!/usr/bin/env node
+// Tests for the DOM-free parts of console/track3d.js. Run: node tests/track3d_test.js
+'use strict';
+const assert = require('assert');
+const path = require('path');
+const T = require(path.join(__dirname, '..', 'console', 'track3d.js'));
+
+let failed = 0;
+function t(label, fn) {
+    try {
+        fn();
+        console.log(`ok   track3d ${label}`);
+    } catch (e) {
+        failed++;
+        console.log(`FAIL track3d ${label}: ${e.message}`);
+    }
+}
+
+const FRAME = { rwy: '34', center: [10.0, 20.0], true_track: 330, length_m: 2800 };
+function rec(over) {
+    return Object.assign({
+        v: 1, t: 1796100000, kind: 'arr', rwy: '34', hex: 'ABC123', flight: 'ABC123 ', reg: 'JA01AB', type: 'B738',
+        cat: 'A3', src: 'adsb', landed: true, elev_ft: 13, qnh: 1020, frame: FRAME, t0: 1796099100,
+        p: [[0, -30, 1, 6000, 230, -900, 0, 3000], [450, -15, 0, 3000, 180, -800, 0, null], [900, -1.4, 0, 0, 140, null, 1, null]],
+    }, over || {});
+}
+
+t('validateRecord: keeps a good record, normalises fields', () => {
+    const r = T.validateRecord(rec());
+    assert.strictEqual(r.key, 'abc123|arr|1796100000');
+    assert.strictEqual(r.hex, 'abc123');
+    assert.strictEqual(r.flight, 'ABC123');
+    assert.strictEqual(r.elev, 13);
+    assert.strictEqual(r.p.length, 3);
+    assert.deepStrictEqual(r.p[2], [900, -1.4, 0, 0, 140, null, 1, null]);
+});
+
+t('validateRecord: rejects what cannot be drawn', () => {
+    for (const bad of [null, 'x', rec({ v: 2 }), rec({ kind: 'taxi' }), rec({ hex: '<b>' }), rec({ rwy: '3 4' }),
+        rec({ frame: null }), rec({ frame: { center: ['a', 1], true_track: 1 } }), rec({ p: 'x' }),
+        rec({ p: [[0, 1, 2, 3]] }), rec({ t: '1' })]) {
+        assert.strictEqual(T.validateRecord(bad), null, JSON.stringify(bad).slice(0, 60));
+    }
+});
+
+t('validateRecord: drops bad points, caps strings and sizes', () => {
+    const p = [[0, 1, 2, 300], null, [1, 'x', 2, 3], [2, 1, 2, 99999], [3, 900, 0, 0], [4, 1, 2, 400, 'fast', null, 7, 'x']];
+    const r = T.validateRecord(rec({ p, flight: 'A'.repeat(100), frame: Object.assign({}, FRAME, { length_m: 99999 }) }));
+    assert.deepStrictEqual(r.p, [[0, 1, 2, 300, null, null, 0, null], [4, 1, 2, 400, null, null, 0, null]]);
+    assert.strictEqual(r.flight.length, 40);
+    assert.strictEqual(r.frame.length_m, null);
+    const many = [];
+    for (let i = 0; i < T.MAX_POINTS + 10; i++) many.push([i, 0, 0, 0]);
+    assert.strictEqual(T.validateRecord(rec({ p: many })).p.length, T.MAX_POINTS);
+});
+
+t('parseLines: one per movement (later line wins), bad lines counted', () => {
+    const a = JSON.stringify(rec());
+    const b = JSON.stringify(rec({ flight: 'XYZ9' }));
+    const c = JSON.stringify(rec({ t: 1796100500, kind: 'dep' }));
+    const out = T.parseLines(`${a}\n{broken\n\n${c}\n${b}\n${JSON.stringify(rec({ v: 9 }))}`);
+    assert.strictEqual(out.records.length, 2);
+    assert.strictEqual(out.bad, 2);
+    assert.strictEqual(out.records[0].flight, 'XYZ9');
+    assert.strictEqual(out.records[1].kind, 'dep');
+});
+
+t('saveDoc / parseFile round trip; a day file also opens', () => {
+    const r = T.validateRecord(rec());
+    const text = JSON.stringify(T.saveDoc([r]));
+    const back = T.parseFile(text);
+    assert.strictEqual(back.records.length, 1);
+    assert.deepStrictEqual(back.records[0].p, r.p);
+    assert.strictEqual(T.parseFile(JSON.stringify(rec()) + '\n').records.length, 1);
+    assert.strictEqual(T.parseFile('{"format":"other","version":1,"records":[]}').records.length, 0);
+    assert.strictEqual(T.parseFile(null).records.length, 0);
+    assert.strictEqual(T.saveName([r]), 'track-20261201T0440Z-ABC123-arr.json');
+});
+
+t('partnerOf: an arrival that did not land and the departure after it', () => {
+    const landed = T.validateRecord(rec());
+    const tgo = T.validateRecord(rec({ kind: 'dep', t: 1796100300 }));
+    assert.strictEqual(T.partnerOf(landed, [landed, tgo]), null);
+    assert.strictEqual(T.partnerOf(tgo, [landed, tgo]), null);
+    const arr = T.validateRecord(rec({ landed: false }));
+    const dep = T.validateRecord(rec({ kind: 'dep', t: 1796100300 }));
+    const late = T.validateRecord(rec({ kind: 'dep', t: 1796102000 }));
+    const other = T.validateRecord(rec({ kind: 'dep', t: 1796100200, hex: 'def456' }));
+    assert.strictEqual(T.partnerOf(arr, [arr, dep, late, other]), dep);
+    assert.strictEqual(T.partnerOf(dep, [arr, dep, late, other]), arr);
+    assert.strictEqual(T.partnerOf(late, [arr, late]), null);
+});
+
+t('reframe: same frame unchanged, other end flips, back and forth', () => {
+    assert.deepStrictEqual(T.reframe(1, 2, FRAME, FRAME), [1, 2]);
+    const opp = Object.assign({}, FRAME, { rwy: '16', true_track: 150 });
+    const [a, c] = T.reframe(-5, 0.5, FRAME, opp);
+    assert.ok(Math.abs(a - 5) < 1e-9 && Math.abs(c + 0.5) < 1e-9);
+    const moved = { rwy: '05', center: [10.01, 20.02], true_track: 50 };
+    const [x, y] = T.reframe(3, -1, FRAME, moved);
+    const [p, q] = T.reframe(x, y, moved, FRAME);
+    assert.ok(Math.abs(p - 3) < 1e-9 && Math.abs(q + 1) < 1e-9);
+});
+
+t('buildSamples / phaseAt: arrival, departure, go-around', () => {
+    const arr = T.validateRecord(rec());
+    const gaArr = T.validateRecord(rec({ landed: false }));
+    const s = T.buildSamples([arr]);
+    assert.deepStrictEqual(s.map(x => x.phase), ['app', 'app', 'ldg']);     // from the landing time on
+    assert.strictEqual(s[0].mcp, 3000 - 13);
+    assert.ok(Math.abs(s[2].thr - 0) < 1e-9);         // at the threshold (-1.4 km = -length/2)
+    assert.strictEqual(s[2].mlat, true);
+    const dep = T.validateRecord(rec({ kind: 'dep', t: 1796100300, t0: 1796100100,
+        p: [[0, -1.4, 0, 0, 0, 0, 0, null], [100, 2, 0, 0, 150, 0, 0, null], [200, 6, 0, 1500, 180, 2000, 0, null]] }));
+    assert.deepStrictEqual(T.buildSamples([dep]).map(x => x.phase), ['dep', 'dep', 'dep']);
+    const ga = T.buildSamples([gaArr, dep]);
+    assert.deepStrictEqual(ga.map(x => x.t - 1796099100), [0, 450, 900, 1000, 1100, 1200]);
+    assert.deepStrictEqual(ga.map(x => x.phase), ['app', 'app', 'ga', 'ga', 'ga', 'ga']);
+});
+
+t('segments: gaps over GAP_S, MLAT runs, phases', () => {
+    const r = T.validateRecord(rec({ p: [[0, -9, 0, 3000], [10, -8, 0, 2900], [200, -5, 0, 2000], [210, -4, 0, 1800, null, null, 1], [220, -3, 0, 1500]] }));
+    const runs = T.segments(T.buildSamples([r]));
+    assert.deepStrictEqual(runs.map(x => [x.i0, x.i1, x.gap, x.mlat]),
+        [[0, 1, false, false], [1, 2, true, false], [2, 3, false, true], [3, 4, false, false]]);
+});
+
+t('sampleAt: interpolates, clamps, marks a gap', () => {
+    const r = T.validateRecord(rec({ p: [[0, -10, 0, 3000, 200], [10, -9, 0, 2900, 190], [200, -5, 0, 2000, 160]] }));
+    const s = T.buildSamples([r]);
+    const m = T.sampleAt(s, r.t0 + 5);
+    assert.strictEqual(m.h, 2950);
+    assert.strictEqual(m.gs, 195);
+    assert.strictEqual(m.gap, false);
+    assert.strictEqual(T.sampleAt(s, r.t0 + 100).gap, true);
+    assert.strictEqual(T.sampleAt(s, 0).h, 3000);
+    assert.strictEqual(T.sampleAt(s, 2e9).h, 2000);
+});
+
+t('oppositeEnd, dayName, movementItems, esc', () => {
+    assert.strictEqual(T.oppositeEnd('34'), '16');
+    assert.strictEqual(T.oppositeEnd('16L'), '34R');
+    assert.strictEqual(T.oppositeEnd('09'), '27');
+    assert.strictEqual(T.oppositeEnd('36'), '18');
+    assert.strictEqual(T.oppositeEnd('x'), '');
+    assert.strictEqual(T.dayName(1796169599), 'tracks-2026-12-01.jsonl');
+    assert.strictEqual(T.dayName(1796169600), 'tracks-2026-12-02.jsonl');
+    const arr = T.validateRecord(rec()), dep = T.validateRecord(rec({ kind: 'dep', t: 1796100300 }));
+    assert.deepStrictEqual(T.movementItems([arr, dep]).map(i => i.tag), ['ARR', 'G/A']);
+    assert.strictEqual(T.esc('<a href="x">\'</a>'), '&lt;a href=&quot;x&quot;&gt;&#39;&lt;/a&gt;');
+    assert.strictEqual(T.clock(1796100000, 'Asia/Tokyo'), '13:40:00');
+});
+
+
+if (failed) {
+    console.log(`${failed} failed`);
+    process.exit(1);
+}
+console.log('all passed');
