@@ -65,7 +65,11 @@ landed within OUTCOME_WAIT_S) and a thinned track in runway coordinates
 (km along / across the centreline of the go-around's runway, from the
 runway's centre). The track keeps growing from trace_full until the entry
 is settled, which waits for trace_full to reach the end of the track (readsb
-rewrites it only every several minutes).
+rewrites it only every several minutes). A settled go-around older than 30
+days (TRACK_INLINE_S) is published without its track ("track": null and
+"track_file"); its track is in <go_arounds base>-tracks-YYYY-MM.json (UTC
+month) next to the go-arounds JSON, as {"tracks": {id: track}}, written
+only when it changes. The history file always keeps every track.
 
 Altitudes in ADS-B are pressure altitudes (1013.25 hPa datum). With a METAR
 file configured, the gates compare them after a QNH correction, so a deep low
@@ -92,6 +96,7 @@ entry or a hand-written [[runway]].
 import argparse
 import glob
 import gzip
+import hashlib
 import json
 import math
 import os
@@ -1266,6 +1271,53 @@ def airport_info():
          "length_m": rw["length_m"]} for rw in RUNWAYS]}
 
 
+# Go-arounds older than this (and settled) leave their track out of GA_OUT:
+# it is most of an entry's size. The tracks go to one file per UTC month next
+# to GA_OUT (track_files), read by the web view when such an entry is opened.
+TRACK_INLINE_S = 30 * 86400
+
+
+def track_file_name(t):
+    """The track file of a go-around at t: '<GA_OUT base>-tracks-YYYY-MM.json' (UTC month)."""
+    base, ext = os.path.splitext(os.path.basename(GA_OUT or "go-arounds.json"))
+    return f"{base}-tracks-{time.strftime('%Y-%m', time.gmtime(t))}{ext or '.json'}"
+
+
+def split_tracks(pub, now):
+    """Move the tracks of settled go-arounds older than TRACK_INLINE_S out of
+    the GA_OUT payload pub (changed in place): such an entry gets track None
+    and track_file. Returns {file name: {"tracks": {id: track}}}."""
+    files = {}
+    for g in pub["go_arounds"]:
+        if g.get("done") and g["t"] < now - TRACK_INLINE_S and g.get("track") is not None:
+            name = track_file_name(g["t"])
+            files.setdefault(name, {"tracks": {}})["tracks"][g["id"]] = g["track"]
+            g["track"] = None
+            g["track_file"] = name
+    return files
+
+
+def write_track_files(files, state, out_dir):
+    """Write each track file whose content changed since it was last written
+    (sha1 in state["track_files"]) or that is missing; returns the names written."""
+    known = state.get("track_files")
+    if not isinstance(known, dict):
+        known = state["track_files"] = {}
+    written = []
+    for name, doc in sorted(files.items()):
+        text = json.dumps(doc, separators=(",", ":"), ensure_ascii=False)
+        sig = hashlib.sha1(text.encode()).hexdigest()
+        path = os.path.join(out_dir, name)
+        if known.get(name) == sig and os.path.exists(path):
+            continue
+        write_atomic(path, text)
+        known[name] = sig
+        written.append(name)
+    for name in [n for n in known if n not in files]:
+        del known[name]
+    return written
+
+
 def public_history(history, now):
     """GA_OUT payload: newest first, without internal fields."""
     keep = ("id", "t", "arr_t", "hex", "flight", "reg", "type", "rwy", "climb_after_s", "wind",
@@ -1435,6 +1487,7 @@ def main(argv=None):
         update_go_arounds(state, now)
     history = load_history(GA_HISTORY)
     rc = 0
+    history_text = None if history is None else json.dumps(history, separators=(",", ":"), ensure_ascii=False)
     if history is None:
         # Never replace a history we could not read: it is the only long-term record.
         print(f"[{stamp}] cannot read {GA_HISTORY}; history not updated until it is fixed", file=sys.stderr)
@@ -1445,10 +1498,21 @@ def main(argv=None):
             add_aircraft(history, AIRCRAFT_DB)
     if MOVES_OUT and AIRCRAFT_DB:
         update_airframes(state, AIRCRAFT_DB)
+    pub = None
+    if history is not None:
+        pub = public_history(history, now)
+        try:
+            write_track_files(split_tracks(pub, now), state, os.path.dirname(GA_OUT))
+        except OSError as e:
+            # keep the tracks in GA_OUT rather than point to files that are not there
+            print(f"[{stamp}] cannot write track files: {e}", file=sys.stderr)
+            pub = public_history(history, now)
     write_atomic(STATE_PATH, json.dumps(state, separators=(",", ":")), 0o600)
     if history is not None:
-        write_atomic(GA_HISTORY, json.dumps(history, separators=(",", ":"), ensure_ascii=False), 0o600)
-        write_atomic(GA_OUT, json.dumps(public_history(history, now), separators=(",", ":"), ensure_ascii=False))
+        text = json.dumps(history, separators=(",", ":"), ensure_ascii=False)
+        if text != history_text or not os.path.exists(GA_HISTORY):
+            write_atomic(GA_HISTORY, text, 0o600)
+        write_atomic(GA_OUT, json.dumps(pub, separators=(",", ":"), ensure_ascii=False))
     write_atomic(OUT_PATH, json.dumps(summary(state, now)))
     if MOVES_OUT:
         try:

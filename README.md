@@ -273,6 +273,11 @@ the Docker layout (`docker/nginx.conf`).
   `nth` is 2 (3, ...) when the same airframe with the same callsign went
   around within the previous 2 hours. `reg` and `type` (ICAO type
   designator) come from the tar1090 aircraft database; null when unknown.
+  A settled go-around older than 30 days has `track` null and `track_file`:
+  its track is in that file next to it.
+- `go-arounds-tracks-YYYY-MM.json`: the tracks of those older go-arounds,
+  one file per UTC month, as `{"tracks": {id: track}}`; written only when
+  it changes. The web view reads one when such a go-around is opened.
 - `movements.json`: the arrivals, departures and go-arounds of the last
   24 h, newest first, with registration and type (the MOVEMENTS window).
   A go-around is one row of `kind` `ga` at its time, with `ga` its id and
