@@ -143,6 +143,13 @@ t('clampPos: inside the view and below the header', () => {
     assert.deepStrictEqual(F.clampPos({ left: 10, top: 100 }, 400, 600, 1400, 900, 50), { left: 10, top: 100 });
 });
 
+t('nextZ: above the highest so far and the window\'s own z-index', () => {
+    assert.strictEqual(F.nextZ(0, 1000), 1001);
+    assert.strictEqual(F.nextZ(1001, 1000), 1002);
+    assert.strictEqual(F.nextZ(1005, 2000), 2001);
+    assert.strictEqual(F.nextZ(0, 0), 1);
+});
+
 t('mapUrl: tar1090 centred on the ARP, the ARP its site (H button, distances)', () => {
     assert.strictEqual(C.mapUrl(AP), '/tar1090/?zoom=10&lat=10.5000&lon=20.2500&SiteLat=10.5000&SiteLon=20.2500');
     assert.strictEqual(C.mapUrl(null, 9), '/tar1090/?zoom=9');
