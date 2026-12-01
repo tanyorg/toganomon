@@ -19,10 +19,12 @@ tar1090-db directory.
 To fill the go-around list from another toganomon installation, copy its
 history (`[paths] history`, a JSON list) into the volume. The `go_arounds`
 list of a published `go-arounds.json` works too, put back in time order
-(the history is oldest first, the published list newest first):
+(the history is oldest first, the published list newest first) and with
+the tracks of older go-arounds put back from the `go-arounds-tracks-*.json`
+files next to it (run in that directory):
 
 ```sh
-python3 -c 'import json,sys; json.dump(sorted(json.load(open(sys.argv[1]))["go_arounds"], key=lambda g: g["t"]), open("history.json","w"))' go-arounds.json
+python3 -c 'import glob,json; t={}; [t.update(json.load(open(f))["tracks"]) for f in glob.glob("go-arounds-tracks-*.json")]; g=json.load(open("go-arounds.json"))["go_arounds"]; [x.update(track=t.get(x["id"], x["track"])) or x.pop("track_file", None) for x in g]; json.dump(sorted(g, key=lambda x: x["t"]), open("history.json","w"))'
 docker compose cp history.json toganomon:/var/lib/toganomon/go_arounds.json
 docker compose exec -u root toganomon chown toganomon:toganomon /var/lib/toganomon/go_arounds.json
 ```

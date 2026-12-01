@@ -1051,6 +1051,23 @@ class HistoryFile(unittest.TestCase):
             with open(paths["OUT_PATH"]) as f:
                 self.assertEqual(json.load(f)["total"], 1)   # the rest still runs
 
+    def test_main_moves_an_old_track_to_its_file(self):
+        t = time.time() - 40 * 86400
+        old = {"id": "aaaaaa-1", "t": t, "arr_t": t - 30, "hex": "aaaaaa", "flight": "TST1", "rwy": "34",
+               "track": [[0, -10.0, 0.0, 1500]], "track_from": t - 300, "done": True,
+               "outcome": {"status": "landed", "t": t + 600, "rwy": "34"}}
+        with tempfile.TemporaryDirectory() as d:
+            rc, paths = self.run_main(d, json.dumps([old]))
+            self.assertEqual(rc, 0)
+            with open(paths["GA_OUT"]) as f:
+                g = json.load(f)["go_arounds"][0]
+            name = time.strftime("go-arounds-tracks-%Y-%m.json", time.gmtime(t))
+            self.assertEqual((g["track"], g["track_file"]), (None, name))
+            with open(os.path.join(d, name)) as f:
+                self.assertEqual(json.load(f), {"tracks": {"aaaaaa-1": old["track"]}})
+            with open(paths["GA_HISTORY"]) as f:
+                self.assertEqual(json.load(f)[0]["track"], old["track"])     # the history keeps it
+
     def test_main_with_a_good_history(self):
         with tempfile.TemporaryDirectory() as d:
             rc, paths = self.run_main(d, "[]")
@@ -1058,6 +1075,52 @@ class HistoryFile(unittest.TestCase):
             self.assertTrue(os.path.exists(paths["MOVES_LOG"]))   # opened, nothing moved
             with open(paths["GA_OUT"]) as f:
                 self.assertEqual(json.load(f)["go_arounds"], [])
+
+
+class TrackFiles(unittest.TestCase):
+    NOW = calendar.timegm((2026, 12, 1, 0, 30, 0))
+
+    def pub(self):
+        day = 86400
+        g = lambda gid, t, done=True: {"id": gid, "t": t, "done": done, "track": [[0, 1.0, 0.0, 1000]]}
+        return {"go_arounds": [
+            g("new", self.NOW - 2 * day),
+            g("old-open", self.NOW - 40 * day, done=False),
+            g("oct31", calendar.timegm((2026, 10, 31, 20, 0, 0))),   # 11/01 05:00 JST: still October (UTC)
+            g("sep", calendar.timegm((2026, 9, 10, 0, 0, 0))),
+        ]}
+
+    def test_split_old_settled_tracks_by_utc_month(self):
+        saved = cs.GA_OUT
+        self.addCleanup(setattr, cs, "GA_OUT", saved)
+        cs.GA_OUT = "/x/go-arounds.json"
+        pub = self.pub()
+        files = cs.split_tracks(pub, self.NOW)
+        by = {g["id"]: g for g in pub["go_arounds"]}
+        self.assertIsNotNone(by["new"]["track"])
+        self.assertNotIn("track_file", by["new"])
+        self.assertIsNotNone(by["old-open"]["track"])        # not settled: stays
+        self.assertIsNone(by["oct31"]["track"])
+        self.assertEqual(by["oct31"]["track_file"], "go-arounds-tracks-2026-10.json")
+        self.assertEqual(by["sep"]["track_file"], "go-arounds-tracks-2026-09.json")
+        self.assertEqual(sorted(files), ["go-arounds-tracks-2026-09.json", "go-arounds-tracks-2026-10.json"])
+        self.assertEqual(files["go-arounds-tracks-2026-10.json"], {"tracks": {"oct31": [[0, 1.0, 0.0, 1000]]}})
+
+    def test_write_only_what_changed(self):
+        with tempfile.TemporaryDirectory() as d:
+            st = {}
+            files = {"a.json": {"tracks": {"x": [[0]]}}, "b.json": {"tracks": {"y": [[1]]}}}
+            self.assertEqual(cs.write_track_files(files, st, d), ["a.json", "b.json"])
+            self.assertEqual(cs.write_track_files(files, st, d), [])
+            files["b.json"]["tracks"]["z"] = [[2]]
+            self.assertEqual(cs.write_track_files(files, st, d), ["b.json"])
+            os.remove(os.path.join(d, "a.json"))
+            self.assertEqual(cs.write_track_files(files, st, d), ["a.json"])     # missing: written again
+            with open(os.path.join(d, "b.json")) as f:
+                self.assertEqual(json.load(f), {"tracks": {"y": [[1]], "z": [[2]]}})
+            del files["a.json"]
+            cs.write_track_files(files, st, d)
+            self.assertEqual(sorted(st["track_files"]), ["b.json"])
 
 
 class StateFile(unittest.TestCase):

@@ -20,6 +20,11 @@
 // figures after the container was resized; show(id) opens that go-around and
 // scrolls it into view.
 //
+// Tracks: an old settled go-around comes without its track ("track": null)
+// and names the file that has it ("track_file", next to url, as
+// {"tracks": {id: track}}); the file is read once, when such an entry is
+// first opened (toganomon.py's TRACK_INLINE_S).
+//
 // Groups: the list is split by calendar days in timeZone into TODAY,
 // YESTERDAY, 2-7 DAYS AGO, 8-30 DAYS AGO, then one group per month
 // ("OCT 2026"). A group heading shows its count, runways and outcomes
@@ -121,6 +126,18 @@
             else out.push({ ...gr, items: [g] });
         }
         return out;
+    }
+
+    // Give the go-arounds of file name their tracks (from {id: track}); returns how many got one.
+    function attachTracks(items, name, tracks) {
+        let n = 0;
+        for (const g of items) {
+            if (g.track_file === name && !g.track && tracks && Array.isArray(tracks[g.id])) {
+                g.track = tracks[g.id];
+                n++;
+            }
+        }
+        return n;
     }
 
     // A group heading's summary: count, runways (most first) and outcomes,
@@ -475,6 +492,22 @@
         const drawn = new Set();
         // groups the user opened (true) or closed (false) while the page is open
         const groupOpen = {};
+        // track files: name -> { state: 'loading' | 'ok' | 'error', tracks }
+        const trackFiles = {};
+
+        function loadTracks(name) {
+            if (trackFiles[name]) return;
+            trackFiles[name] = { state: 'loading' };
+            const url = new URL(name, new URL(o.url, document.baseURI)).href;
+            fetch(url, { cache: 'no-store' })
+                .then(res => (res.ok ? res.json() : Promise.reject(new Error(res.status))))
+                .then(doc => {
+                    trackFiles[name] = { state: 'ok', tracks: (doc && doc.tracks) || {} };
+                    attachTracks(items, name, trackFiles[name].tracks);
+                })
+                .catch(() => { trackFiles[name] = { state: 'error' }; })
+                .then(render);
+        }
 
         function save(seen) {
             store.save({ open: [...open], seen });
@@ -510,7 +543,14 @@
                     render();
                 });
                 item.appendChild(head);
-                if (isOpen) {
+                if (isOpen && !g.track && g.track_file) {
+                    // the track is in its file: read it, then this entry is drawn again
+                    loadTracks(g.track_file);
+                    const wait = document.createElement('div');
+                    wait.className = 'ga-fig ga-wait';
+                    wait.textContent = (trackFiles[g.track_file] || {}).state === 'error' ? 'TRACK NOT AVAILABLE' : 'LOADING TRACK...';
+                    item.appendChild(wait);
+                } else if (isOpen) {
                     shown.add(g.id);
                     const fig = figure(g, airport, o);
                     item.appendChild(fig);
@@ -564,6 +604,9 @@
                 if (Array.isArray(data.go_arounds)) {
                     items = data.go_arounds;
                     airport = data.airport || null;
+                    for (const [name, f] of Object.entries(trackFiles)) {
+                        if (f.state === 'ok') attachTracks(items, name, f.tracks);
+                    }
                     const sel = openIds(items, store.load());
                     open = new Set(sel.open);
                     save(sel.seen);
@@ -626,7 +669,7 @@
     const api = {
         mount, unlockChime, chime, clock, ordinal, whereText, title, typeText, climbText, outcomeText, windText, infoLines, legend,
         runwayOf, trackGeometry, trackAt, openIds, plotInset, flightAware,
-        dayNumber, groupOf, groupItems, groupSummary,
+        dayNumber, groupOf, groupItems, groupSummary, attachTracks,
     };
     if (typeof module === 'object' && module.exports) module.exports = api;
     else root.GoAroundView = api;

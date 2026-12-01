@@ -259,6 +259,18 @@ t('groupSummary: count, runways most first, outcomes without zeros', () => {
     assert.strictEqual(v.groupSummary([g('16', 'landed'), g('34', 'landed')]), '2  RWY16 x1 RWY34 x1  LANDED 2');
 });
 
+t('attachTracks: only that file, only entries without a track', () => {
+    const items = [
+        { id: 'a', track: null, track_file: 'f1.json' },
+        { id: 'b', track: null, track_file: 'f2.json' },
+        { id: 'c', track: [[0, 1, 2, 3]], track_file: 'f1.json' },
+        { id: 'd', track: null, track_file: 'f1.json' },
+    ];
+    assert.strictEqual(v.attachTracks(items, 'f1.json', { a: [[1, 2, 3, 4]], c: [[9]], b: [[9]] }), 1);
+    assert.deepStrictEqual(items.map(g => g.track && g.track[0][0]), [1, null, 0, null]);
+    assert.strictEqual(v.attachTracks(items, 'f1.json', null), 0);
+});
+
 if (failed) {
     console.log(`${failed} failed`);
     process.exit(1);

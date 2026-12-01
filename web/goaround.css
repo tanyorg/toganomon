@@ -61,6 +61,7 @@
     border-radius: 4px;
 }
 .ga-track { display: block; width: 100%; height: 300px; }
+.ga-wait { color: #8b949e; text-align: center; padding: 24px 0; }
 /* Description and legend over the top left of the figure; clicks other than
    on links pass through to the figure. */
 .ga-overlay {
