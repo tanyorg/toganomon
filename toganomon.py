@@ -88,6 +88,15 @@ TOGANOMON_CONFIG. An airport listed in airports.json needs only its ICAO
 code: the reference point, elevation and runway gates come from there
 unless the configuration gives them.
 
+Every movement's track can also be saved for the console's TRACK 3D view
+(save_tracks): [tracks] keep_days > 0 appends each arrival and departure,
+once trace_full covers its window, as one JSON line to
+<tracks>/tracks-YYYY-MM-DD.jsonl (UTC day of the movement; [paths] tracks,
+default tracks/ next to the summary, "" turns it off). Points are in the
+frame of the runway used, "along" positive in the direction of travel, so
+no latitude or longitude is written. Day files older than keep_days are
+deleted.
+
 --check-runways measures every configured runway against the traffic in
 trace_full_*: the true track and the centreline offset of the passes
 through its gate, low and straight. Use it to check a new airports.json
@@ -212,6 +221,8 @@ DEFAULTS = {
     # make a go-around: MLAT positions are coarse, late and can jump at low
     # height. false leaves MLAT out altogether.
     "candidates": {"radius_km": 15.0, "max_alt_ft": 6000, "mlat": True},
+    # keep_days: days of saved movement tracks (save_tracks); 0 saves none.
+    "tracks": {"keep_days": 7},
     "paths": {
         "aircraft": "/run/readsb/aircraft.json",
         "traces": "/run/readsb/traces",
@@ -225,6 +236,7 @@ DEFAULTS = {
         "movements": None,          # default: movements.json next to the summary
         "aircraft_db": None,
         "airports": None,
+        "tracks": None,             # default: tracks/ next to the summary
     },
 }
 RUNWAY_DEFAULTS = {"gate_along_km": 6.0, "gate_cross_km": 1.0, "length_m": None}
@@ -247,6 +259,7 @@ CANDIDATE_KM = CANDIDATE_ALT_FT = None
 MLAT_ON = True
 AIRCRAFT_JSON = TRACES_DIR = STATE_PATH = GA_HISTORY = OUT_PATH = GA_OUT = METAR_PATH = GA_LOG = None
 MOVES_LOG = AIRCRAFT_DB = None
+TRACKS_DIR, TRACKS_KEEP_DAYS = None, 0
 
 
 class ConfigError(ValueError):
@@ -320,6 +333,9 @@ def parse_config(doc, airports=None):
         raise ConfigError("[airport] icao is required")
     if not isinstance(cfg["candidates"]["mlat"], bool):
         raise ConfigError("[candidates] mlat must be true or false")
+    kd = cfg["tracks"]["keep_days"]
+    if not isinstance(kd, int) or isinstance(kd, bool) or not 0 <= kd <= 3660:
+        raise ConfigError("[tracks] keep_days must be a whole number of days (0 = save no tracks)")
     runways = doc.get("runway")
     if runways is not None and (not isinstance(runways, list) or not runways):
         raise ConfigError("[[runway]]: give at least one, or none to use airports.json")
@@ -367,6 +383,10 @@ def parse_config(doc, airports=None):
         p["movements"] = os.path.join(os.path.dirname(p["summary"]), "movements.json")
     elif p["movements"] == "":
         p["movements"] = None
+    if p["tracks"] is None:
+        p["tracks"] = os.path.join(os.path.dirname(p["summary"]), "tracks")
+    elif p["tracks"] == "":
+        p["tracks"] = None
     return cfg
 
 
@@ -384,7 +404,7 @@ def configure(cfg):
     global RATE_FPM, GA_WINDOW_S, GA_MIN_GS_KT, GA_EXCLUDE_CATEGORIES, CANDIDATE_KM, CANDIDATE_ALT_FT
     global MA_ENABLE, MA_MAX_FT, MA_CLIMB_FT, MA_WITHIN_S, MA_FINAL_KM
     global AIRCRAFT_JSON, TRACES_DIR, STATE_PATH, GA_HISTORY, OUT_PATH, GA_OUT, METAR_PATH, GA_LOG
-    global MOVES_LOG, MOVES_OUT, AIRCRAFT_DB, MLAT_ON
+    global MOVES_LOG, MOVES_OUT, AIRCRAFT_DB, MLAT_ON, TRACKS_DIR, TRACKS_KEEP_DAYS
     ICAO = cfg["airport"]["icao"]
     ARP_LAT, ARP_LON = cfg["airport"]["arp"]
     ELEVATION_FT = cfg["airport"]["elevation_ft"]
@@ -406,6 +426,7 @@ def configure(cfg):
     GA_HISTORY, OUT_PATH, GA_OUT = p["history"], p["summary"], p["go_arounds"]
     METAR_PATH, GA_LOG, MOVES_LOG = p["metar"], p["log"], p["movements_log"]
     AIRCRAFT_DB, MOVES_OUT = p["aircraft_db"], p["movements"]
+    TRACKS_DIR, TRACKS_KEEP_DAYS = p["tracks"], cfg["tracks"]["keep_days"]
 
 
 def write_atomic(path, text, mode=0o644):
@@ -1448,6 +1469,182 @@ def runways_in_use(moves, now):
     return out
 
 
+# Saved movement tracks (TRACK 3D). Window around the movement time: the
+# same as the console's TRACE in MOVEMENTS.
+TRK_ARR_BEFORE_S, TRK_ARR_AFTER_S = 15 * 60, 3 * 60
+TRK_DEP_BEFORE_S, TRK_DEP_AFTER_S = 3 * 60, 15 * 60
+# readsb rewrites trace_full only every few minutes: wait for it to reach
+# the end of the window, but save what there is this long after the end.
+TRK_GIVE_UP_S = 60 * 60
+TRK_VERSION = 1
+TRK_FILE_RE = re.compile(r"^tracks-(\d{4})-(\d{2})-(\d{2})\.jsonl$")
+
+
+def track_key(m):
+    return f"{m[3]}|{m[1]}|{int(m[0])}"
+
+
+def track_window(m):
+    if m[1] == "dep":
+        return m[0] - TRK_DEP_BEFORE_S, m[0] + TRK_DEP_AFTER_S
+    return m[0] - TRK_ARR_BEFORE_S, m[0] + TRK_ARR_AFTER_S
+
+
+def _isnum(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+
+def trace_end(doc):
+    """Time of the last point of a trace doc, or None."""
+    base = doc.get("timestamp") if isinstance(doc, dict) else None
+    tr = doc.get("trace") if isinstance(doc, dict) else None
+    if not _isnum(base) or not isinstance(tr, list):
+        return None
+    for p in reversed(tr):
+        if isinstance(p, list) and p and _isnum(p[0]):
+            return base + p[0]
+    return None
+
+
+def cut_track(doc, m, alt_offset):
+    """(t0, points) of movement m from a trace_full doc, in the frame of its
+    runway with along positive in the direction of travel:
+    [s from t0, along km, cross km (+ right), height ft above the airport
+    (0 on the ground), gs kt, vertical rate fpm, 1 if MLAT else 0, selected
+    altitude ft (nav_altitude_mcp as sent, carried over; None until then)]."""
+    t_from, t_to = track_window(m)
+    rw = runway_of(m[2])
+    sign = 1.0 if rw["ends"][0] == m[2] else -1.0
+    base = doc.get("timestamp") if isinstance(doc, dict) else None
+    tr = doc.get("trace") if isinstance(doc, dict) else None
+    if not _isnum(base) or not isinstance(tr, list):
+        return None, []
+    pts, mcp, t0 = [], None, None
+    for p in tr:
+        if not isinstance(p, list) or len(p) < 4:
+            continue
+        dt, lat, lon, alt = p[0], p[1], p[2], p[3]
+        if len(p) > 8 and isinstance(p[8], dict) and _isnum(p[8].get("nav_altitude_mcp")):
+            mcp = p[8]["nav_altitude_mcp"]
+        if not (_isnum(dt) and _isnum(lat) and _isnum(lon)):
+            continue
+        t = base + dt
+        if t < t_from or t > t_to:
+            continue
+        if alt == "ground":
+            h = 0
+        elif _isnum(alt):
+            h = round(alt + alt_offset)
+        else:
+            continue
+        along, cross = runway_frame(lat, lon, rw)
+        gs = p[4] if len(p) > 4 and _isnum(p[4]) else None
+        vs = p[7] if len(p) > 7 and _isnum(p[7]) else None
+        if t0 is None:
+            t0 = int(t)
+        pts.append([round(t - t0, 1), round(along * sign, 3), round(cross * sign, 3), h,
+                    None if gs is None else round(gs), None if vs is None else round(vs),
+                    1 if is_mlat(p) else 0, mcp])
+    return t0, pts
+
+
+def track_record(m, t0, pts, airframes, qnh):
+    """One line of a tracks day file (version 1)."""
+    rw = runway_of(m[2])
+    reg, typ = (list(airframes.get(m[3]) or []) + [None, None])[:2]
+    return {
+        "v": TRK_VERSION, "t": m[0], "kind": m[1], "rwy": m[2], "hex": m[3],
+        "flight": m[4] if len(m) > 4 else None, "reg": reg, "type": typ,
+        "cat": m[6] if len(m) > 6 else None, "src": move_src(m),
+        "landed": bool(m[7]) if len(m) > 7 else None,
+        "elev_ft": ELEVATION_FT, "qnh": qnh,
+        "frame": {"rwy": m[2], "center": [round(rw["lat"], 6), round(rw["lon"], 6)],
+                  "true_track": (rw["true_track"] + (0.0 if rw["ends"][0] == m[2] else 180.0)) % 360.0,
+                  "length_m": rw.get("length_m")},
+        "t0": t0, "p": pts,
+    }
+
+
+def track_day_file(out_dir, t):
+    d = time.gmtime(t)
+    return os.path.join(out_dir, f"tracks-{d.tm_year:04d}-{d.tm_mon:02d}-{d.tm_mday:02d}.jsonl")
+
+
+def append_line(path, obj):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    line = json.dumps(obj, separators=(",", ":"), ensure_ascii=False) + "\n"
+    fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o644)
+    try:
+        os.write(fd, line.encode("utf-8"))
+    finally:
+        os.close(fd)
+
+
+def prune_track_files(out_dir, now, keep_days):
+    """Delete day files whose UTC day is more than keep_days before today."""
+    removed = []
+    try:
+        names = os.listdir(out_dir)
+    except OSError:
+        return removed
+    today = calendar.timegm(time.gmtime(now)[:3] + (0, 0, 0))
+    for name in names:
+        mt = TRK_FILE_RE.match(name)
+        if not mt:
+            continue
+        try:
+            day = calendar.timegm((int(mt[1]), int(mt[2]), int(mt[3]), 0, 0, 0))
+        except (ValueError, OverflowError):
+            continue
+        if day < today - keep_days * 86400:
+            try:
+                os.unlink(os.path.join(out_dir, name))
+                removed.append(name)
+            except OSError:
+                pass
+    return removed
+
+
+def save_tracks(state, now, out_dir, qnh=None, loader=None):
+    """Append the track of each movement whose window trace_full now covers
+    (or that waited TRK_GIVE_UP_S) to its day file; returns (saved, dropped)
+    keys (dropped: no point in the window). state["tracks_done"] (key ->
+    movement time) remembers what is done for WINDOW_S."""
+    loader = loader or (lambda hx: load_trace(trace_path(hx, "full")))
+    done = state.get("tracks_done")
+    if not isinstance(done, dict):
+        done = state["tracks_done"] = {}
+    alt_offset = qnh_offset_ft(qnh) - ELEVATION_FT
+    airframes = state.get("airframes") if isinstance(state.get("airframes"), dict) else {}
+    saved, dropped, docs = [], [], {}
+    for m in state.get("movements", []):
+        if not (isinstance(m, list) and len(m) >= 4 and _isnum(m[0]) and m[1] in ("arr", "dep")
+                and isinstance(m[3], str) and m[3] and any(m[2] in rw["ends"] for rw in RUNWAYS)):
+            continue
+        key = track_key(m)
+        if key in done:
+            continue
+        t_to = track_window(m)[1]
+        if now < t_to:
+            continue
+        if m[3] not in docs:
+            docs[m[3]] = loader(m[3])
+        doc = docs[m[3]]
+        end = trace_end(doc)
+        if (end is None or end < t_to) and now < t_to + TRK_GIVE_UP_S:
+            continue
+        t0, pts = cut_track(doc, m, alt_offset) if doc else (None, [])
+        if pts:
+            append_line(track_day_file(out_dir, m[0]), track_record(m, t0, pts, airframes, qnh))
+            saved.append(key)
+        else:
+            dropped.append(key)
+        done[key] = m[0]
+    for k in [k for k, t in done.items() if not _isnum(t) or t < now - 2 * WINDOW_S]:
+        del done[k]
+    return saved, dropped
+
+
 def summary(state, now):
     cutoff = now - WINDOW_S
     ac = state["aircraft"].values()
@@ -1546,6 +1743,12 @@ def main(argv=None):
             # keep the tracks in GA_OUT rather than point to files that are not there
             print(f"[{stamp}] cannot write track files: {e}", file=sys.stderr)
             pub = public_history(history, now)
+    if TRACKS_DIR and TRACKS_KEEP_DAYS > 0:
+        try:
+            save_tracks(state, now, TRACKS_DIR, qnh)
+            prune_track_files(TRACKS_DIR, now, TRACKS_KEEP_DAYS)
+        except OSError as e:
+            print(f"[{stamp}] cannot write under {TRACKS_DIR}: {e}", file=sys.stderr)
     write_atomic(STATE_PATH, json.dumps(state, separators=(",", ":")), 0o600)
     if history is not None:
         text = json.dumps(history, separators=(",", ":"), ensure_ascii=False)
