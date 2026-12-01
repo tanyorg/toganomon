@@ -225,7 +225,8 @@ Keep `state` and `history` on persistent storage (not `/run` or a tmpfs).
 
 - `movements_log`: one tab-separated line per arrival or departure (UTC
   time, `arr`/`dep`, runway, hex, callsign, ground speed in kt, emitter
-  category). It is the long-term record of traffic, e.g. for go-arounds per
+  category, position source `adsb`/`mlat`; lines from before 2026-12 end
+  at the category: read them as `adsb`). It is the long-term record of traffic, e.g. for go-arounds per
   100 arrivals. It is only ever appended to; after the state is lost the
   rebuilt 24 hours are appended again, so dedupe by time, kind and hex.
 - `movements`: the arrivals, departures and go-arounds of the last 24
