@@ -16,6 +16,27 @@
 .ga-view { font-size: 0.72rem; color: #c9d1d9; }
 .ga-empty { color: #8b949e; text-align: center; padding: 16px 0; }
 .ga-item { border-bottom: 1px solid #30363d; padding: 4px 0; }
+/* groups by age: a heading with a summary, the go-arounds under it indented */
+.ga-group { border-bottom: 1px solid #30363d; }
+.ga-group-head {
+    display: flex;
+    gap: 12px;
+    align-items: baseline;
+    width: 100%;
+    text-align: left;
+    background: #161b22;
+    border: none;
+    color: #c9d1d9;
+    font: inherit;
+    cursor: pointer;
+    padding: 4px;
+    white-space: pre;
+}
+.ga-group-head:hover { background: #21262d; }
+.ga-group-name { font-weight: bold; min-width: 14ch; }
+.ga-group-sum { color: #8b949e; font-size: 0.9em; overflow: hidden; text-overflow: ellipsis; }
+.ga-group .ga-item { padding-left: 10px; }
+.ga-group .ga-item:last-child { border-bottom: none; }
 .ga-head {
     width: 100%;
     text-align: left;

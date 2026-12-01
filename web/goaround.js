@@ -15,9 +15,17 @@
 //            (default: localStorage key 'toganomon')
 // GoAroundView.unlockChime() / chime(ctx): a chime for a new go-around
 // (see below).
+//   groups (true)             group older go-arounds by age (below)
 // Returns { refresh(), stop(), fit(), show(id) }; fit() re-lays out the open
 // figures after the container was resized; show(id) opens that go-around and
 // scrolls it into view.
+//
+// Groups: the list is split by calendar days in timeZone into TODAY,
+// YESTERDAY, 2-7 DAYS AGO, 8-30 DAYS AGO, then one group per month
+// ("OCT 2026"). A group heading shows its count, runways and outcomes
+// (groupSummary). TODAY and YESTERDAY start open, the others closed; a group
+// with an open go-around in it opens too. Opening and closing a group is kept
+// while the page is open (not stored).
 //
 // The track figure is there to show at a glance where the aircraft went and
 // how it ended, not for detail: when a heading is opened its track is drawn
@@ -78,6 +86,58 @@
         parts.push(`RWY${g.rwy}`, whereText(g));
         if (typeof g.nth === 'number' && g.nth > 1) parts.push(ordinal(g.nth));
         return parts.join('  ');
+    }
+
+    // The calendar day of sec in timeZone, as a day number (days since 1970-01-01).
+    function dayNumber(sec, timeZone) {
+        const p = {};
+        for (const x of fmt(timeZone, { year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date(sec * 1000))) {
+            p[x.type] = x.value;
+        }
+        return Date.UTC(+p.year, +p.month - 1, +p.day) / 86400000;
+    }
+
+    // Which group a go-around at sec falls in, seen at nowSec: { key, label }.
+    function groupOf(sec, nowSec, timeZone) {
+        const ago = dayNumber(nowSec, timeZone) - dayNumber(sec, timeZone);
+        if (ago <= 0) return { key: 'today', label: 'TODAY' };
+        if (ago === 1) return { key: 'yesterday', label: 'YESTERDAY' };
+        if (ago <= 7) return { key: 'd2-7', label: '2-7 DAYS AGO' };
+        if (ago <= 30) return { key: 'd8-30', label: '8-30 DAYS AGO' };
+        const d = new Date(sec * 1000);
+        const year = fmt(timeZone, { year: 'numeric' }).format(d);
+        const month = fmt(timeZone, { month: 'short' }).format(d).toUpperCase();
+        const mm = fmt(timeZone, { month: '2-digit' }).format(d);
+        return { key: `m${year}-${mm}`, label: `${month} ${year}` };
+    }
+
+    // items (newest first) split into groups in the same order: [{ key, label, items }].
+    function groupItems(items, nowSec, timeZone) {
+        const out = [];
+        for (const g of items) {
+            const gr = groupOf(g.t, nowSec, timeZone);
+            const last = out[out.length - 1];
+            if (last && last.key === gr.key) last.items.push(g);
+            else out.push({ ...gr, items: [g] });
+        }
+        return out;
+    }
+
+    // A group heading's summary: count, runways (most first) and outcomes,
+    // e.g. "9  RWY16 x6 RWY34 x3  LANDED 8 AGAIN 1". Zero counts are left out.
+    function groupSummary(items) {
+        const rwy = {};
+        for (const g of items) rwy[g.rwy] = (rwy[g.rwy] || 0) + 1;
+        const rwys = Object.keys(rwy).sort((a, b) => rwy[b] - rwy[a] || (a < b ? -1 : 1))
+            .map(r => `RWY${r} x${rwy[r]}`).join(' ');
+        const out = { landed: 0, again: 0, not_landed: 0, pending: 0 };
+        for (const g of items) {
+            const st = (g.outcome || {}).status;
+            out[st in out ? st : 'pending']++;
+        }
+        const names = [['landed', 'LANDED'], ['again', 'AGAIN'], ['not_landed', 'NOT LANDED'], ['pending', 'PENDING']];
+        const outcomes = names.filter(([k]) => out[k]).map(([k, n]) => `${n} ${out[k]}`).join(' ');
+        return [String(items.length), rwys, outcomes].filter(Boolean).join('  ');
     }
 
     function typeText(g) {
@@ -405,7 +465,7 @@
     function mount(list, options) {
         const o = Object.assign({
             url: 'go-arounds.json', pollMs: 60000, timeZone: 'UTC', flightLink: flightAware,
-            extraLinks: null, storage: null,
+            extraLinks: null, storage: null, groups: true,
         }, options || {});
         const store = o.storage || localStore('toganomon');
         list.classList.add('ga-view');
@@ -413,6 +473,8 @@
         // ids drawn since their heading was opened: render() rebuilds every
         // figure, and only a newly opened one is drawn again
         const drawn = new Set();
+        // groups the user opened (true) or closed (false) while the page is open
+        const groupOpen = {};
 
         function save(seen) {
             store.save({ open: [...open], seen });
@@ -432,7 +494,8 @@
                 return;
             }
             const toDraw = [];
-            for (const g of items) {
+            const shown = new Set();
+            const entry = (g, parent) => {
                 const isOpen = open.has(g.id);
                 const item = document.createElement('div');
                 item.className = 'ga-item' + (isOpen ? ' open' : '');
@@ -448,6 +511,7 @@
                 });
                 item.appendChild(head);
                 if (isOpen) {
+                    shown.add(g.id);
                     const fig = figure(g, airport, o);
                     item.appendChild(fig);
                     if (!drawn.has(g.id)) {
@@ -455,9 +519,38 @@
                         toDraw.push([fig, g]);
                     }
                 }
-                list.appendChild(item);
+                parent.appendChild(item);
+            };
+            if (o.groups) {
+                for (const gr of groupItems(items, Date.now() / 1000, o.timeZone)) {
+                    const isOpen = gr.key in groupOpen ? groupOpen[gr.key]
+                        : gr.key === 'today' || gr.key === 'yesterday' || gr.items.some(g => open.has(g.id));
+                    const box = document.createElement('div');
+                    box.className = 'ga-group' + (isOpen ? ' open' : '');
+                    box.dataset.group = gr.key;
+                    const head = document.createElement('button');
+                    head.className = 'ga-group-head';
+                    head.setAttribute('aria-expanded', String(isOpen));
+                    const name = document.createElement('span');
+                    name.className = 'ga-group-name';
+                    name.textContent = `${isOpen ? '▾' : '▸'} ${gr.label}`;
+                    const sum = document.createElement('span');
+                    sum.className = 'ga-group-sum';
+                    sum.textContent = groupSummary(gr.items);
+                    head.append(name, sum);
+                    head.addEventListener('click', () => {
+                        groupOpen[gr.key] = !isOpen;
+                        render();
+                    });
+                    box.appendChild(head);
+                    if (isOpen) for (const g of gr.items) entry(g, box);
+                    list.appendChild(box);
+                }
+            } else {
+                for (const g of items) entry(g, list);
             }
-            for (const id of [...drawn]) if (!open.has(id)) drawn.delete(id);
+            // a figure not in the page (closed, or its group closed) is drawn again when it comes back
+            for (const id of [...drawn]) if (!shown.has(id)) drawn.delete(id);
             fit();
             // once in the page: replay() stops on a figure that is not
             for (const [fig, g] of toDraw) replay(fig, g, airport);
@@ -487,8 +580,10 @@
         }
 
         function show(id) {
-            if (!items.some(g => g.id === id)) return false;
+            const g = items.find(x => x.id === id);
+            if (!g) return false;
             open.add(id);
+            groupOpen[groupOf(g.t, Date.now() / 1000, o.timeZone).key] = true;
             save(items.map(x => x.id));
             render();
             const item = [...list.querySelectorAll('.ga-item')].find(x => x.dataset.id === id);
@@ -531,6 +626,7 @@
     const api = {
         mount, unlockChime, chime, clock, ordinal, whereText, title, typeText, climbText, outcomeText, windText, infoLines, legend,
         runwayOf, trackGeometry, trackAt, openIds, plotInset, flightAware,
+        dayNumber, groupOf, groupItems, groupSummary,
     };
     if (typeof module === 'object' && module.exports) module.exports = api;
     else root.GoAroundView = api;

@@ -42,6 +42,8 @@ Part of the same family as [gnomon](https://github.com/tanyorg/gnomon)
     last go-around when there was none in 24 hours, and the aircraft the
     receiver saw.
   - **GO-AROUNDS**: every go-around; each opens to a north-up track figure.
+    Older ones are grouped by age (TODAY, YESTERDAY, 2-7 and 8-30 DAYS AGO,
+    then by month), each group headed by its count, runways and outcomes.
   - **MOVEMENTS**: the arrivals, departures and go-arounds of the last 24
     hours (ALL / ARR / DEP / G/A) with callsign, type and registration; a
     row shows that flight's track on the map, a go-around's ▸ opens it in
