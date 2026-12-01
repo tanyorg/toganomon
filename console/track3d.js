@@ -16,6 +16,7 @@
 //   v.openMovement({ hex, kind, t })   // load its day, show it (with the
 //                                      // other half of a go-around)
 //   v.openDay('2026-12-01')            // list a UTC day's movements
+//   v.setMap(url)                      // the ground map, when it is known only later
 //
 // Layers add rows of timed items (shown in the strip, as markers on the
 // track and in the list):
@@ -1224,12 +1225,18 @@
             requestAnimationFrame(loop);
         }
         requestAnimationFrame(loop);
-        if (o.map) loadMap(o.map);
+        let mapUrl = null;
+        function setMap(url) {
+            if (!url || url === mapUrl) return;
+            mapUrl = url;
+            loadMap(url);
+        }
+        setMap(o.map);
         dayIn.value = new Date().toISOString().slice(0, 10);
         fillPick();
         renderDetail();
 
-        const api = { openMovement, openDay, resize, setT, play: (from, sp) => { if (sp) setSpeed(sp); if (isNum(from)) setT(from); setPlaying(true); } };
+        const api = { openMovement, openDay, resize, setT, setMap, play: (from, sp) => { if (sp) setSpeed(sp); if (isNum(from)) setT(from); setPlaying(true); } };
         return api;
     };
 })(typeof window !== 'undefined' ? window : globalThis);
