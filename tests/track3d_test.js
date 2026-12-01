@@ -167,6 +167,14 @@ t('groundFrame: same end, opposite end turned round, any, fallback', () => {
     assert.strictEqual(T.groundFrame('09', []), null);
 });
 
+t('spanSide: before, inside (or overlapping), after', () => {
+    assert.strictEqual(T.spanSide({ t: 90 }, 100, 200), -1);
+    assert.strictEqual(T.spanSide({ t: 99.5 }, 100, 200), 0);
+    assert.strictEqual(T.spanSide({ t: 80, dur: 30 }, 100, 200), 0);
+    assert.strictEqual(T.spanSide({ t: 150 }, 100, 200), 0);
+    assert.strictEqual(T.spanSide({ t: 202 }, 100, 200), 1);
+});
+
 if (failed) {
     console.log(`${failed} failed`);
     process.exit(1);
