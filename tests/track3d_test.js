@@ -152,6 +152,18 @@ t('oppositeEnd, dayName, movementItems, esc', () => {
 });
 
 
+t('groundFrame: same end, opposite end turned round, any, fallback', () => {
+    const r34 = T.validateRecord(rec());
+    const r16 = T.validateRecord(rec({ rwy: '16', frame: Object.assign({}, FRAME, { rwy: '16', true_track: 150 }) }));
+    assert.strictEqual(T.groundFrame('34', [r16, r34]), r34.frame);
+    const f = T.groundFrame('16', [r34]);
+    assert.deepStrictEqual([f.rwy, f.true_track, f.center], ['16', 150, FRAME.center]);
+    assert.strictEqual(r34.frame.rwy, '34');                     // not changed
+    assert.strictEqual(T.groundFrame('09', [r34]), r34.frame);
+    assert.strictEqual(T.groundFrame('09', [], FRAME), FRAME);
+    assert.strictEqual(T.groundFrame('09', []), null);
+});
+
 if (failed) {
     console.log(`${failed} failed`);
     process.exit(1);

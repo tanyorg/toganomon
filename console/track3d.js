@@ -252,6 +252,17 @@
         return String(n).padStart(2, '0') + ({ L: 'R', R: 'L', C: 'C' }[m[2]] || '');
     }
 
+    // The frame to draw the ground in for a movement on runway rwy that has
+    // no saved track: a record's of the same end, else one of the opposite
+    // end turned round, else any record's, else fallback.
+    function groundFrame(rwy, records, fallback) {
+        const same = records.find(x => x.frame.rwy === rwy);
+        if (same) return same.frame;
+        const opp = records.find(x => oppositeEnd(x.frame.rwy) === rwy);
+        if (opp) return Object.assign({}, opp.frame, { rwy, true_track: (opp.frame.true_track + 180) % 360 });
+        return records.length ? records[0].frame : (fallback || null);
+    }
+
     // Items of the movements themselves (EVENT row).
     function movementItems(recs) {
         if (recs.length > 1) {
@@ -287,7 +298,7 @@
 
     const Track3D = {
         validateRecord, parseLines, parseFile, saveDoc, saveName, dayName, partnerOf, reframe,
-        phaseAt, buildSamples, segments, sampleAt, oppositeEnd, movementItems, clock, esc, addLayer,
+        phaseAt, buildSamples, segments, sampleAt, oppositeEnd, groundFrame, movementItems, clock, esc, addLayer,
         GAP_S, MAX_POINTS,
     };
     if (typeof module !== 'undefined' && module.exports) {
@@ -360,6 +371,7 @@
         let day = null;          // { name, records }
         let recs = null;         // records shown (1, or 2 for a go-around)
         let S = null, RUNS = null, items = [], rows = [];
+        let frame0 = null;       // runway frame of the ground: the record's, or the runway alone (showGround)
         let cur = 0, sel = null, playing = false, speed = 10, follow = true, exag = 3;
         const show = {};
         let loadSeq = 0;
@@ -490,21 +502,22 @@
 
         function bounds() {
             let a0 = Infinity, a1 = -Infinity, c0 = Infinity, c1 = -Infinity;
-            for (const s of S) { a0 = Math.min(a0, s.a); a1 = Math.max(a1, s.a); c0 = Math.min(c0, s.c); c1 = Math.max(c1, s.c); }
-            const half = (recs[0].frame.length_m || 2500) / 2000;
+            for (const s of S || []) { a0 = Math.min(a0, s.a); a1 = Math.max(a1, s.a); c0 = Math.min(c0, s.c); c1 = Math.max(c1, s.c); }
+            if (!S) { a0 = -15; a1 = 15; c0 = -6; c1 = 6; }      // the runway alone: 15 km each way
+            const half = (frame0.length_m || 2500) / 2000;
             return { a0: Math.min(a0, -half), a1: Math.max(a1, half), c0: Math.min(c0, -1), c1: Math.max(c1, 1) };
         }
 
         function buildGround() {
             dispose(groundG);
-            const b = bounds(), half = (recs[0].frame.length_m || 2500) / 2000;
+            const b = bounds(), half = (frame0.length_m || 2500) / 2000;
             const size = Math.ceil(Math.max(b.a1 - b.a0, b.c1 - b.c0) / 2 + 6) * 2;
             const grid = new THREE.GridHelper(size, size / 2, new THREE.Color(COL.grid), new THREE.Color(COL.grid2));
             grid.position.set(Math.round((b.a0 + b.a1) / 2), 0.001, Math.round((b.c0 + b.c1) / 2));
             if (mapInfo) {
                 grid.material.transparent = true;
                 grid.material.opacity = 0.35;
-                mapInfo.layers.forEach((l, i) => groundG.add(mapPlane(recs[0].frame, mapInfo.arp, l, i - mapInfo.layers.length)));
+                mapInfo.layers.forEach((l, i) => groundG.add(mapPlane(frame0, mapInfo.arp, l, i - mapInfo.layers.length)));
             }
             groundG.add(grid);
             const rw = new THREE.Mesh(new THREE.PlaneGeometry(half * 2, 0.16), new THREE.MeshBasicMaterial({ color: COL.runway }));
@@ -514,10 +527,10 @@
             const ext = Math.max(10, Math.ceil(Math.max(-b.a0, b.a1)));
             groundG.add(dashed([new THREE.Vector3(-ext, 0.004, 0), new THREE.Vector3(-half, 0.004, 0)], COL.faint, 0.4));
             groundG.add(dashed([new THREE.Vector3(half, 0.004, 0), new THREE.Vector3(ext, 0.004, 0)], COL.faint, 0.4));
-            const l1 = label(`RWY ${recs[0].frame.rwy}`, COL.fg, 17);
+            const l1 = label(`RWY ${frame0.rwy}`, COL.fg, 17);
             l1.position.set(-half, 0.4, -1.1);
             groundG.add(l1);
-            const l2 = label(oppositeEnd(recs[0].frame.rwy), COL.dim, 15);
+            const l2 = label(oppositeEnd(frame0.rwy), COL.dim, 15);
             l2.position.set(half, 0.35, -0.6);
             groundG.add(l2);
             for (let k = 5; k <= ext; k += 5) {
@@ -569,7 +582,7 @@
                 const attr = $('.t3-attr');
                 attr.textContent = typeof meta.attribution === 'string' ? meta.attribution.slice(0, 80) : '';
                 attr.hidden = !attr.textContent;
-                if (recs) buildGround();
+                if (frame0) buildGround();
             } catch (e) { /* no map: the grid only */ }
         }
 
@@ -669,7 +682,7 @@
             // across the runway. N / E: north / east in the runway frame.
             const b = bounds(), ca = (b.a0 + b.a1) / 2, cc = (b.c0 + b.c1) / 2;
             const span = Math.max(b.a1 - b.a0, (b.c1 - b.c0) * 1.6, 8);
-            const tt = recs[0].frame.true_track * Math.PI / 180;
+            const tt = frame0.true_track * Math.PI / 180;
             const N = new THREE.Vector3(Math.cos(tt), 0, -Math.sin(tt)), E = new THREE.Vector3(Math.sin(tt), 0, Math.cos(tt));
             let n0 = Infinity, n1 = -Infinity, e0 = Infinity, e1 = -Infinity;
             for (const [a, c] of [[b.a0, b.c0], [b.a0, b.c1], [b.a1, b.c0], [b.a1, b.c1]]) {
@@ -1002,7 +1015,7 @@
             renderDetail(); buildSel(); updateList(); drawStrip();
             if (fly && !follow) flyTo(it.t);
         }
-        el.querySelectorAll('[data-view]').forEach(b => { b.onclick = () => { if (S) { setFollow(false); setView(b.dataset.view); } }; });
+        el.querySelectorAll('[data-view]').forEach(b => { b.onclick = () => { if (frame0) { setFollow(false); setView(b.dataset.view); } }; });
         const followBtn = $('.t3-follow');
         function setFollow(f) { follow = f; followBtn.setAttribute('aria-pressed', String(f)); if (f) anim = null; }
         followBtn.onclick = () => setFollow(!follow);
@@ -1086,8 +1099,13 @@
                 const other = new Date((r.kind === 'arr' ? r.t + GA_PAIR_S : r.t - GA_PAIR_S) * 1000).toISOString().slice(0, 10);
                 if (other !== date) { try { pool = pool.concat((await fetchDay(`tracks-${other}.jsonl`)).records); } catch (e) { /* this day only */ } }
             }
-            if (r) { pick.value = r.key; show1(r, pool); message(''); }
-            else message('This movement\'s track is not saved (yet). It is saved a few minutes after the movement, once readsb has written it.');
+            if (r) { pick.value = r.key; show1(r, pool); message(''); return; }
+            pick.value = '';
+            const rwy = typeof m.rwy === 'string' && /^[0-9]{2}[LCR]?$/.test(m.rwy) ? m.rwy : null;
+            showGround(rwy ? groundFrame(rwy, d.records, frame0) : frame0,
+                [m.flight || m.hex.toUpperCase(), m.kind === 'ga' ? 'G/A' : String(m.kind || '').toUpperCase(), rwy && `RWY ${rwy}`]
+                    .filter(Boolean).join(' · '));
+            message('This movement\'s track is not saved (yet). It is saved a few minutes after the movement, once readsb has written it.');
         }
 
         // show one record (with its go-around partner)
@@ -1095,6 +1113,7 @@
             const other = partnerOf(r, pool);
             const pair = other ? (r.kind === 'arr' ? [r, other] : [other, r]) : [r];
             recs = pair;
+            frame0 = recs[0].frame;
             S = buildSamples(recs);
             RUNS = segments(S);
             sel = null;
@@ -1113,6 +1132,24 @@
             setT(ga ? ga.t - 40 : a.kind === 'arr' ? a.t - 60 : T0());
             loadLayers(++loadSeq);
         }
+        // No track to show (not saved yet): the map and the runway only, in
+        // the frame of the runway the movement used (from another record of
+        // the day; the opposite end turned round), or nothing without one.
+        function showGround(frame, text) {
+            ++loadSeq;
+            setPlaying(false);
+            recs = null; S = null; RUNS = null; items = []; sel = null;
+            frame0 = frame || null;
+            dispose(trackG); dispose(markG); dispose(selG);
+            pickTracks = []; pickMarks = [];
+            acG.visible = false;
+            title.textContent = text || '';
+            clockEl.textContent = '';
+            note.textContent = '';
+            if (frame0) { buildGround(); setFollow(false); setView('3d', true); } else dispose(groundG);
+            renderLegend(); renderList(); renderDetail(); updateReadout(); resize();
+        }
+
         async function loadLayers(seq) {
             const a = recs[0], ctx = { hex: a.hex, flight: a.flight, reg: a.reg, from: T0(), to: T1() };
             for (const l of layers) {
@@ -1219,7 +1256,7 @@
                 controls.update();
                 scaleLabels();
                 scaleAircraft();
-                if (recs) turnCompass(recs[0].frame);
+                if (frame0) turnCompass(frame0);
                 renderer.render(scene, camera);
             }
             requestAnimationFrame(loop);
