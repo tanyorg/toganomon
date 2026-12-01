@@ -82,11 +82,13 @@
     let stats = { setAirport() {} };     // Stats.mount below
 
     let mapSet = false, airport = null;
+    let t3 = null;                       // TRACK 3D, below
     async function loadAirport() {
         try {
             const d = await getJson(DATA + 'go-arounds.json');
             const a = d && d.airport;
             if (a) airport = a;
+            if (a && t3) t3.setAirport(a);
             if (a) wind.update({ airport: a });
             if (a && a.icao) stats.setAirport(a.icao);
             if (a && a.icao) {
@@ -163,15 +165,15 @@
         onResize: () => view.fit(),
     });
     // TRACK 3D: built when first opened (WebGL); opens today's list, or the
-    // movement a MOVEMENTS row asked for
-    const t3 = (() => {
+    // movement a MOVEMENTS row asked for. The ground map is named after the
+    // airport, which may come after the window opened (it can open with the
+    // page): setAirport then hands it over.
+    t3 = (() => {
         const el = $('t3Float');
-        if (!el || typeof Track3D === 'undefined' || typeof THREE === 'undefined') return { show() {} };
+        if (!el || typeof Track3D === 'undefined' || typeof THREE === 'undefined') return { show() {}, setAirport() {} };
         let v = null, opened = false;
-        const ensure = () => v || (v = Track3D.mount($('t3Body'), {
-            base: DATA + 'tracks/', timeZone,
-            map: airport && airport.icao ? `${DATA}track3d-map-${airport.icao}.json` : null,
-        }));
+        const mapOf = a => (a && a.icao ? `${DATA}track3d-map-${a.icao}.json` : null);
+        const ensure = () => v || (v = Track3D.mount($('t3Body'), { base: DATA + 'tracks/', timeZone, map: mapOf(airport) }));
         const win = Float.make(el, {
             key: 't3', button: $('t3Btn'), resizable: true,
             at: w => ({ left: Math.max(Float.MARGIN, (window.innerWidth - w.offsetWidth) / 2), top: top() }),
@@ -188,6 +190,9 @@
                 ensure();
                 opened = true;
                 v.openMovement(m);
+            },
+            setAirport(a) {
+                if (v) v.setMap(mapOf(a));
             },
         };
     })();
