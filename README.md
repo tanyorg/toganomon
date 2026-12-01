@@ -167,7 +167,11 @@ This starts three containers:
   position are a thin dotted line (NO POS). **SAVE** downloads the movement
   as JSON, **OPEN** reads such a file (or a day file) back.
   Movements are saved by `toganomon.py` once readsb's `trace_full` covers
-  them, a few minutes after the window ends (`[tracks]`).
+  them, a few minutes after the window ends, or 5 minutes after the
+  aircraft was last received (an arrival on the ground out of sight)
+  (`[tracks]`). A go-around shows its approach and climb together exactly
+  when toganomon counted it as one; a missed approach above the gate has
+  no arrival or departure, so no track.
 - **The map is tar1090.** toganomon only tells it which aircraft, day,
   time span and zoom to show; tar1090 draws the rest:
   - The track colour is the barometric altitude, as in the ALTITUDE bar at
@@ -317,7 +321,8 @@ the Docker layout (`docker/nginx.conf`).
   in the direction of travel, and across, positive to the right; height in
   ft above the airport after the QNH correction; ground speed, vertical
   rate, MLAT flag, selected altitude), so no latitude or longitude is
-  written. About 6 KB per movement.
+  written. The climb of a go-around carries `"ga": {"arr_t"}`, the time
+  of its arrival. About 6 KB per movement.
 
 In Docker, the JSON is served at `/toganomon/` and the logs are on the
 `toganomon-state` volume.
