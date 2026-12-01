@@ -90,8 +90,9 @@ unless the configuration gives them.
 
 Every movement's track can also be saved for the console's TRACK 3D view
 (save_tracks): [tracks] keep_days > 0 appends each arrival and departure,
-once trace_full covers its window (or has the last position of an aircraft
-no longer received), as one JSON line to
+once trace_full covers its window (for an aircraft no longer received:
+trace_full and trace_recent together reach its last position), as one JSON
+line to
 <tracks>/tracks-YYYY-MM-DD.jsonl (UTC day of the movement; [paths] tracks,
 default tracks/ next to the summary, "" turns it off). Points are in the
 frame of the runway used, "along" positive in the direction of travel, so
@@ -1479,10 +1480,13 @@ TRK_DEP_BEFORE_S, TRK_DEP_AFTER_S = 3 * 60, 15 * 60
 # the end of the window, but save what there is this long after the end.
 TRK_GIVE_UP_S = 60 * 60
 # An aircraft no longer received (often: an arrival on the ground, out of
-# the receiver's sight) gets no more points: once its last position is
-# TRK_LOST_S old and trace_full has it, save without waiting for the window.
+# the receiver's sight) gets no more points, and readsb may not rewrite its
+# trace_full for half an hour. Once its last position is TRK_LOST_S old,
+# trace_full with trace_recent's newer points (lost_trace) is complete when
+# it reaches that position: save it without waiting.
 TRK_LOST_S = 5 * 60
 TRK_END_SLACK_S = 10
+TRK_JOIN_S = 60          # trace_recent must start before trace_full ends + this
 TRK_VERSION = 1
 TRK_FILE_RE = re.compile(r"^tracks-(\d{4})-(\d{2})-(\d{2})\.jsonl$")
 
@@ -1511,6 +1515,27 @@ def trace_end(doc):
         if isinstance(p, list) and p and _isnum(p[0]):
             return base + p[0]
     return None
+
+
+def lost_trace(full, recent):
+    """trace_full doc with the points of a trace_recent doc after its end,
+    or None when they do not join (a gap of more than TRK_JOIN_S) or either
+    is unusable."""
+    def parts(doc):
+        base = doc.get("timestamp") if isinstance(doc, dict) else None
+        tr = doc.get("trace") if isinstance(doc, dict) else None
+        if not _isnum(base) or not isinstance(tr, list):
+            return None, []
+        return base, [p for p in tr if isinstance(p, list) and p and _isnum(p[0])]
+    fb, fp = parts(full)
+    rb, rp = parts(recent)
+    if fb is None or rb is None or not rp:
+        return None
+    f_end = fb + fp[-1][0] if fp else None
+    if f_end is not None and rb + rp[0][0] > f_end + TRK_JOIN_S:
+        return None
+    tail = [[rb + p[0] - fb] + p[1:] for p in rp if f_end is None or rb + p[0] > f_end + 0.5]
+    return {"timestamp": fb, "trace": fp + tail}
 
 
 def cut_track(doc, m, alt_offset):
@@ -1614,15 +1639,17 @@ def prune_track_files(out_dir, now, keep_days):
     return removed
 
 
-def save_tracks(state, now, out_dir, qnh=None, loader=None):
+def save_tracks(state, now, out_dir, qnh=None, loader=None, recent_loader=None):
     """Append the track of each movement whose window has ended to its day
     file once it is complete: trace_full covers the window, or the aircraft
-    has not been received for TRK_LOST_S and trace_full has its last
-    position, or TRK_GIVE_UP_S has passed (what there is). Returns (saved,
+    has not been received for TRK_LOST_S and trace_full with trace_recent
+    (lost_trace) reaches its last position, or TRK_GIVE_UP_S has passed
+    (what there is). Returns (saved,
     dropped) keys (dropped: no point in the window). state["tracks_done"]
     (key -> movement time) remembers what is done for WINDOW_S. The climb of
     a go-around (state["go_arounds"]) is marked with its arrival's time."""
     loader = loader or (lambda hx: load_trace(trace_path(hx, "full")))
+    recent_loader = recent_loader or (lambda hx: load_trace(trace_path(hx, "recent")))
     done = state.get("tracks_done")
     if not isinstance(done, dict):
         done = state["tracks_done"] = {}
@@ -1648,11 +1675,15 @@ def save_tracks(state, now, out_dir, qnh=None, loader=None):
             docs[m[3]] = loader(m[3])
         doc = docs[m[3]]
         end = trace_end(doc)
-        last = (heard.get(m[3]) or {}).get("p") if isinstance(heard.get(m[3]), dict) else None
-        lost = (_isnum(last) and now - last >= TRK_LOST_S and end is not None
-                and end >= last - TRK_END_SLACK_S)
-        if (end is None or end < t_to) and not lost and now < t_to + TRK_GIVE_UP_S:
-            continue
+        if (end is None or end < t_to) and now < t_to + TRK_GIVE_UP_S:
+            last = heard[m[3]].get("p") if isinstance(heard.get(m[3]), dict) else None
+            if not (_isnum(last) and now - last >= TRK_LOST_S):
+                continue
+            joined = lost_trace(doc, recent_loader(m[3]))
+            j_end = trace_end(joined) if joined else None
+            if j_end is None or j_end < last - TRK_END_SLACK_S:
+                continue
+            doc = joined
         t0, pts = cut_track(doc, m, alt_offset) if doc else (None, [])
         if pts:
             ga = ga_climbs.get((m[3], int(m[0]))) if m[1] == "dep" else None
