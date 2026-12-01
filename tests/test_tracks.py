@@ -184,6 +184,43 @@ class TestRun(Base):
         self.assertEqual(list(done), ["new|arr|2"])
 
 
+class TestLostAndGoAround(Base):
+    def test_lost_aircraft_saved_without_waiting(self):
+        m = [T, "arr", "15", "abc123"]
+        # landed, then out of sight at T + 30: trace_full ends there
+        doc = trace([(T - 60, -3, 0, 800), (T + 30, 1, 0, "ground")])
+        heard = {"abc123": {"t": T + 30, "p": T + 30}}
+        end = T + cs.TRK_ARR_AFTER_S
+        st = {"movements": [m], "aircraft": heard}
+        self.assertEqual(run(st, T + 30 + cs.TRK_LOST_S - 1, self.out, {}, loader=lambda h: doc), ([], []))
+        saved, _ = run(st, max(end, T + 30 + cs.TRK_LOST_S), self.out, {}, loader=lambda h: doc)
+        self.assertEqual(len(saved), 1)
+
+    def test_lost_but_trace_full_not_written_yet(self):
+        m = [T, "arr", "15", "abc123"]
+        doc = trace([(T - 60, -3, 0, 800)])                      # last position not in it yet
+        st = {"movements": [m], "aircraft": {"abc123": {"t": T + 30, "p": T + 30}}}
+        self.assertEqual(run(st, T + 30 + cs.TRK_LOST_S + 60, self.out, {}, loader=lambda h: doc), ([], []))
+
+    def test_still_heard_waits(self):
+        m = [T, "dep", "15", "abc123"]
+        doc = trace([(T - 30, -1, 0, "ground"), (T + 120, 6, 0, 3000)])
+        now = T + cs.TRK_DEP_AFTER_S + 60
+        st = {"movements": [m], "aircraft": {"abc123": {"t": now - 5, "p": now - 5}}}
+        self.assertEqual(run(st, now, self.out, {}, loader=lambda h: doc), ([], []))
+
+    def test_go_around_climb_is_marked(self):
+        arr = [T, "arr", "15", "abc123", "ABC123", 140, "A3", False, "adsb"]
+        dep = [T + 200, "dep", "15", "abc123", "ABC123", 150, "A3", False, "adsb"]
+        doc = trace([(T - 60, -3, 0, 800), (T + 60, 1, 0, 300), (T + 200, 3, 0, 1500),
+                     (T + 200 + cs.TRK_DEP_AFTER_S, 30, 0, 6000)])
+        st = {"movements": [arr, dep], "go_arounds": [{"t": T + 200, "arr_t": T, "hex": "abc123"}]}
+        run(st, T + 200 + cs.TRK_DEP_AFTER_S + 1, self.out, {}, loader=lambda h: doc)
+        rows = {r["kind"]: r for r in self.lines()}
+        self.assertEqual(rows["dep"]["ga"], {"arr_t": T})
+        self.assertIsNone(rows["arr"]["ga"])
+
+
 class TestFiles(unittest.TestCase):
     def test_prune(self):
         with tempfile.TemporaryDirectory() as d:

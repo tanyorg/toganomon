@@ -90,12 +90,14 @@ unless the configuration gives them.
 
 Every movement's track can also be saved for the console's TRACK 3D view
 (save_tracks): [tracks] keep_days > 0 appends each arrival and departure,
-once trace_full covers its window, as one JSON line to
+once trace_full covers its window (or has the last position of an aircraft
+no longer received), as one JSON line to
 <tracks>/tracks-YYYY-MM-DD.jsonl (UTC day of the movement; [paths] tracks,
 default tracks/ next to the summary, "" turns it off). Points are in the
 frame of the runway used, "along" positive in the direction of travel, so
-no latitude or longitude is written. Day files older than keep_days are
-deleted.
+no latitude or longitude is written. The climb of a go-around carries
+"ga": {"arr_t"}, the time of its arrival. Day files older than keep_days
+are deleted.
 
 --check-runways measures every configured runway against the traffic in
 trace_full_*: the true track and the centreline offset of the passes
@@ -1476,6 +1478,11 @@ TRK_DEP_BEFORE_S, TRK_DEP_AFTER_S = 3 * 60, 15 * 60
 # readsb rewrites trace_full only every few minutes: wait for it to reach
 # the end of the window, but save what there is this long after the end.
 TRK_GIVE_UP_S = 60 * 60
+# An aircraft no longer received (often: an arrival on the ground, out of
+# the receiver's sight) gets no more points: once its last position is
+# TRK_LOST_S old and trace_full has it, save without waiting for the window.
+TRK_LOST_S = 5 * 60
+TRK_END_SLACK_S = 10
 TRK_VERSION = 1
 TRK_FILE_RE = re.compile(r"^tracks-(\d{4})-(\d{2})-(\d{2})\.jsonl$")
 
@@ -1548,8 +1555,9 @@ def cut_track(doc, m, alt_offset):
     return t0, pts
 
 
-def track_record(m, t0, pts, airframes, qnh):
-    """One line of a tracks day file (version 1)."""
+def track_record(m, t0, pts, airframes, qnh, ga_arr_t=None):
+    """One line of a tracks day file (version 1). ga_arr_t: the departure is
+    the climb of a go-around (find_go_arounds) whose arrival was at that time."""
     rw = runway_of(m[2])
     reg, typ = (list(airframes.get(m[3]) or []) + [None, None])[:2]
     return {
@@ -1562,6 +1570,7 @@ def track_record(m, t0, pts, airframes, qnh):
                   "true_track": (rw["true_track"] + (0.0 if rw["ends"][0] == m[2] else 180.0)) % 360.0,
                   "length_m": rw.get("length_m")},
         "t0": t0, "p": pts,
+        "ga": None if ga_arr_t is None else {"arr_t": ga_arr_t},
     }
 
 
@@ -1606,16 +1615,24 @@ def prune_track_files(out_dir, now, keep_days):
 
 
 def save_tracks(state, now, out_dir, qnh=None, loader=None):
-    """Append the track of each movement whose window trace_full now covers
-    (or that waited TRK_GIVE_UP_S) to its day file; returns (saved, dropped)
-    keys (dropped: no point in the window). state["tracks_done"] (key ->
-    movement time) remembers what is done for WINDOW_S."""
+    """Append the track of each movement whose window has ended to its day
+    file once it is complete: trace_full covers the window, or the aircraft
+    has not been received for TRK_LOST_S and trace_full has its last
+    position, or TRK_GIVE_UP_S has passed (what there is). Returns (saved,
+    dropped) keys (dropped: no point in the window). state["tracks_done"]
+    (key -> movement time) remembers what is done for WINDOW_S. The climb of
+    a go-around (state["go_arounds"]) is marked with its arrival's time."""
     loader = loader or (lambda hx: load_trace(trace_path(hx, "full")))
     done = state.get("tracks_done")
     if not isinstance(done, dict):
         done = state["tracks_done"] = {}
     alt_offset = qnh_offset_ft(qnh) - ELEVATION_FT
     airframes = state.get("airframes") if isinstance(state.get("airframes"), dict) else {}
+    heard = state.get("aircraft") if isinstance(state.get("aircraft"), dict) else {}
+    ga_climbs = {}
+    for g in state.get("go_arounds", []):
+        if isinstance(g, dict) and _isnum(g.get("t")) and _isnum(g.get("arr_t")) and not g.get("missed"):
+            ga_climbs[(g.get("hex"), int(g["t"]))] = g["arr_t"]
     saved, dropped, docs = [], [], {}
     for m in state.get("movements", []):
         if not (isinstance(m, list) and len(m) >= 4 and _isnum(m[0]) and m[1] in ("arr", "dep")
@@ -1631,11 +1648,15 @@ def save_tracks(state, now, out_dir, qnh=None, loader=None):
             docs[m[3]] = loader(m[3])
         doc = docs[m[3]]
         end = trace_end(doc)
-        if (end is None or end < t_to) and now < t_to + TRK_GIVE_UP_S:
+        last = (heard.get(m[3]) or {}).get("p") if isinstance(heard.get(m[3]), dict) else None
+        lost = (_isnum(last) and now - last >= TRK_LOST_S and end is not None
+                and end >= last - TRK_END_SLACK_S)
+        if (end is None or end < t_to) and not lost and now < t_to + TRK_GIVE_UP_S:
             continue
         t0, pts = cut_track(doc, m, alt_offset) if doc else (None, [])
         if pts:
-            append_line(track_day_file(out_dir, m[0]), track_record(m, t0, pts, airframes, qnh))
+            ga = ga_climbs.get((m[3], int(m[0]))) if m[1] == "dep" else None
+            append_line(track_day_file(out_dir, m[0]), track_record(m, t0, pts, airframes, qnh, ga))
             saved.append(key)
         else:
             dropped.append(key)

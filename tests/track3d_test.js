@@ -77,18 +77,20 @@ t('saveDoc / parseFile round trip; a day file also opens', () => {
     assert.strictEqual(T.saveName([r]), 'track-20261201T0440Z-ABC123-arr.json');
 });
 
-t('partnerOf: an arrival that did not land and the departure after it', () => {
-    const landed = T.validateRecord(rec());
-    const tgo = T.validateRecord(rec({ kind: 'dep', t: 1796100300 }));
-    assert.strictEqual(T.partnerOf(landed, [landed, tgo]), null);
-    assert.strictEqual(T.partnerOf(tgo, [landed, tgo]), null);
-    const arr = T.validateRecord(rec({ landed: false }));
-    const dep = T.validateRecord(rec({ kind: 'dep', t: 1796100300 }));
-    const late = T.validateRecord(rec({ kind: 'dep', t: 1796102000 }));
-    const other = T.validateRecord(rec({ kind: 'dep', t: 1796100200, hex: 'def456' }));
-    assert.strictEqual(T.partnerOf(arr, [arr, dep, late, other]), dep);
-    assert.strictEqual(T.partnerOf(dep, [arr, dep, late, other]), arr);
-    assert.strictEqual(T.partnerOf(late, [arr, late]), null);
+t('partnerOf: only the climb toganomon marked as a go-around, with its arrival', () => {
+    const arr = T.validateRecord(rec());
+    const dep = T.validateRecord(rec({ kind: 'dep', t: 1796100300, ga: { arr_t: 1796100000 } }));
+    const quick = T.validateRecord(rec({ kind: 'dep', t: 1796100200 }));              // not marked
+    const other = T.validateRecord(rec({ kind: 'dep', t: 1796100300, hex: 'def456', ga: { arr_t: 1796100000 } }));
+    assert.strictEqual(dep.gaArr, 1796100000);
+    assert.strictEqual(T.partnerOf(arr, [arr, quick, dep, other]), dep);
+    assert.strictEqual(T.partnerOf(dep, [arr, quick, dep, other]), arr);
+    assert.strictEqual(T.partnerOf(quick, [arr, quick]), null);
+    assert.strictEqual(T.partnerOf(arr, [arr, quick]), null);
+    assert.strictEqual(T.validateRecord(rec({ ga: { arr_t: 1 } })).gaArr, null);     // only on a departure
+    assert.strictEqual(T.validateRecord(rec({ kind: 'dep', ga: { arr_t: 'x' } })).gaArr, null);
+    const back = T.parseFile(JSON.stringify(T.saveDoc([arr, dep]))).records;
+    assert.strictEqual(T.partnerOf(back[0], back), back[1]);
 });
 
 t('reframe: same frame unchanged, other end flips, back and forth', () => {
@@ -106,14 +108,15 @@ t('buildSamples / phaseAt: arrival, departure, go-around', () => {
     const arr = T.validateRecord(rec());
     const gaArr = T.validateRecord(rec({ landed: false }));
     const s = T.buildSamples([arr]);
-    assert.deepStrictEqual(s.map(x => x.phase), ['app', 'app', 'ldg']);     // from the landing time on
+    assert.deepStrictEqual(s.map(x => x.phase), ['app', 'app', 'ldg']);     // from the arrival time on
+    assert.deepStrictEqual(T.buildSamples([T.validateRecord(rec({ landed: false }))]).map(x => x.phase), ['app', 'app', 'ldg']);
     assert.strictEqual(s[0].mcp, 3000 - 13);
     assert.ok(Math.abs(s[2].thr - 0) < 1e-9);         // at the threshold (-1.4 km = -length/2)
     assert.strictEqual(s[2].mlat, true);
     const dep = T.validateRecord(rec({ kind: 'dep', t: 1796100300, t0: 1796100100,
         p: [[0, -1.4, 0, 0, 0, 0, 0, null], [100, 2, 0, 0, 150, 0, 0, null], [200, 6, 0, 1500, 180, 2000, 0, null]] }));
     assert.deepStrictEqual(T.buildSamples([dep]).map(x => x.phase), ['dep', 'dep', 'dep']);
-    const ga = T.buildSamples([gaArr, dep]);
+    const ga = T.buildSamples([gaArr, dep]);      // the pair (partnerOf decides which)
     assert.deepStrictEqual(ga.map(x => x.t - 1796099100), [0, 450, 900, 1000, 1100, 1200]);
     assert.deepStrictEqual(ga.map(x => x.phase), ['app', 'app', 'ga', 'ga', 'ga', 'ga']);
 });

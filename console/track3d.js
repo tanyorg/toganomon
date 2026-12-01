@@ -51,7 +51,7 @@
         return s && (!re || re.test(s)) ? s : null;
     }
 
-    // A record as written by movement_tracks.py, checked field by field;
+    // A record as written by toganomon.py (save_tracks), checked field by field;
     // null when it cannot be drawn.
     function validateRecord(r) {
         if (!r || typeof r !== 'object' || r.v !== VERSION) return null;
@@ -80,6 +80,7 @@
             frame: { rwy: str(f.rwy) || rwy, center: [f.center[0], f.center[1]], true_track: f.true_track,
                      length_m: len && len > 0 && len < 6000 ? len : null },
             t0: r.t0, p,
+            gaArr: r.kind === 'dep' && r.ga && typeof r.ga === 'object' && isNum(r.ga.arr_t) ? r.ga.arr_t : null,
         };
     }
 
@@ -123,7 +124,7 @@
             records: records.map(r => ({
                 v: VERSION, t: r.t, kind: r.kind, rwy: r.rwy, hex: r.hex, flight: r.flight, reg: r.reg,
                 type: r.type, cat: r.cat, src: r.src, landed: r.landed, elev_ft: r.elev, qnh: r.qnh,
-                frame: r.frame, t0: r.t0, p: r.p,
+                frame: r.frame, t0: r.t0, p: r.p, ga: r.gaArr === null ? null : { arr_t: r.gaArr },
             })),
         };
     }
@@ -143,19 +144,16 @@
         return `tracks-${new Date(t * 1000).toISOString().slice(0, 10)}.jsonl`;
     }
 
-    // The other half of a go-around: an arrival that did not land followed
-    // within GA_PAIR_S by a departure of the same aircraft (or that arrival
-    // before a departure). A landing and a later take-off (touch-and-go, a
-    // quick turn-round) are not paired.
+    // The other half of a go-around, as toganomon judged it: the climb's
+    // record carries ga.arr_t, the time of its arrival (gaArr). Records
+    // without it (older files) are never paired.
     function partnerOf(rec, records) {
-        let best = null;
         for (const r of records) {
             if (r.hex !== rec.hex || r.kind === rec.kind) continue;
-            if ((rec.kind === 'arr' ? rec : r).landed) continue;
-            const dt = rec.kind === 'arr' ? r.t - rec.t : rec.t - r.t;
-            if (dt > 0 && dt <= GA_PAIR_S && (!best || Math.abs(r.t - rec.t) < Math.abs(best.t - rec.t))) best = r;
+            const [arr, dep] = rec.kind === 'arr' ? [rec, r] : [r, rec];
+            if (dep.gaArr !== null && Math.abs(dep.gaArr - arr.t) < 1) return r;
         }
-        return best;
+        return null;
     }
 
     // (along, cross) in frame `from` -> the same place in frame `to`
@@ -176,7 +174,7 @@
     function phaseAt(t, recs) {
         if (recs.length > 1) return t < recs[0].t ? 'app' : 'ga';
         if (recs[0].kind === 'dep') return 'dep';
-        return t < recs[0].t || !recs[0].landed ? 'app' : 'ldg';
+        return t < recs[0].t ? 'app' : 'ldg';
     }
 
     // Samples of one or two records (arrival first) in the first one's
