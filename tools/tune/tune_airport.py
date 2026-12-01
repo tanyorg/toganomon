@@ -288,7 +288,7 @@ def replay(tg, docs, series, missed=None):
         moves = state.setdefault("movements", [])
         for e in events:
             if not tg._same_pass(moves, doc["icao"], e[1], e[0]):
-                moves.append([e[0], e[1], e[2], doc["icao"]] + list(e[3:7]))
+                moves.append([e[0], e[1], e[2], doc["icao"]] + list(e[3:8]))
         if missed is not None:
             for t, rwy, flight, gs, cat, info in tg.detect_missed(doc, off):
                 if not any(m[2] == doc["icao"] and abs(m[0] - t) <= tg.MA_MERGE_S for m in missed):
@@ -435,7 +435,9 @@ def report(icao, entry, results, new, notes, days, totals, cmp_total, n_qnh, min
         per_end = ", ".join(f"{k} {v['arr']}/{v['dep']}" for k, v in sorted(d["counts"].items()))
         arr = sum(v["arr"] for v in d["counts"].values())
         dep = sum(v["dep"] for v in d["counts"].values())
-        lines.append(f"  {d['label']}: {arr} arr, {dep} dep, {len(d['go_arounds'])} go-around(s),"
+        ml = d.get("mlat") or {}
+        of_mlat = f" (MLAT {ml['arr']}/{ml['dep']})" if ml.get("arr") or ml.get("dep") else ""
+        lines.append(f"  {d['label']}: {arr} arr, {dep} dep{of_mlat}, {len(d['go_arounds'])} go-around(s),"
                      f" {len(d['low'])} low without a movement (arr/dep: {per_end or '-'})")
     gas = [g for d in days for g in d["go_arounds"]]
     lines += [f"    go-around {iso(g['t'])} {g.get('flight') or '-'} {g['hex']} RWY{g['rwy']}"
@@ -507,12 +509,14 @@ def tune(icao, traces, metar=None, airports=None, answer=None, min_passes=MIN_PA
         win = window(docs)
         missed = []
         moves = replay(tg, docs, series, missed)
-        counts = {}
+        counts, mlat = {}, {"arr": 0, "dep": 0}
         for m in moves:
             if win[0] <= m[0] <= win[1]:
                 for c in (counts.setdefault(m[2], {"arr": 0, "dep": 0}), totals.setdefault(m[2], {"arr": 0, "dep": 0})):
                     c[m[1]] += 1
-        day = {"dir": d, "label": iso(win[0])[:10], "window": win, "traces": len(docs), "counts": counts,
+                if tg.move_src(m) == "mlat":
+                    mlat[m[1]] += 1
+        day = {"dir": d, "label": iso(win[0])[:10], "window": win, "traces": len(docs), "counts": counts, "mlat": mlat,
                "go_arounds": [g for g in tg.find_go_arounds(moves, missed) if win[0] <= g["t"] <= win[1]],
                "low": low_without_movement(tg, docs, moves, win)}
         # a second approach is "found" when a go-around of the same aircraft is within 10 minutes of it

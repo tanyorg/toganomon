@@ -45,8 +45,8 @@ RJTT: 4 day(s), 5795 traces, QNH from 1117 METARs
   16L/34R: 1305 passes below 500 ft, track 150.0 (+0.0), offset -0.00 km, spread 0.01 km -> true_track 150.0, gate_cross_km 1.0
   04/22: 702 passes below 500 ft, track 35.0 (+0.1), offset +0.00 km, spread 0.00 km -> true_track 35.0, gate_cross_km 1.0
   ...
-  2026-11-16: 567 arr, 552 dep, 3 go-around(s), 10 low without a movement (arr/dep: 04 2/0, 05 0/307, 16L 0/2, 16R 0/1, 34L 361/4, 34R 204/238)
-  2026-11-19: 571 arr, 545 dep, 3 go-around(s), 7 low without a movement (arr/dep: 04 4/2, 16L 0/245, 16R 0/294, 22 370/3, 23 197/1)
+  2026-11-16: 577 arr, 553 dep (MLAT 11/1), 6 go-around(s), 4 low without a movement (arr/dep: 04 2/0, 05 0/307, 16L 1/2, 16R 0/1, 22 2/0, 34L 365/4, 34R 207/239)
+  2026-11-19: 573 arr, 545 dep (MLAT 2/0), 4 go-around(s), 6 low without a movement (arr/dep: 04 4/2, 16L 0/245, 16R 0/294, 22 371/3, 23 198/1)
   ...
     go-around 2026-11-16T02:47:40Z SFJ78 850fb6 RWY34L
   ...
@@ -79,6 +79,9 @@ With one day only (here 2026-11-16, north wind) it would also say:
 - **one line per day**: arrivals and departures per runway end (arr/dep)
   with the recommended entry, the go-arounds and the low aircraft without
   a movement. Arrivals and departures should roughly balance over a day.
+  The counts include the movements seen only by MLAT (how many: `MLAT
+  arr/dep`), as they show the gate's fit too; as in toganomon itself, MLAT
+  never makes a go-around.
 - **low near the airport without a movement**: aircraft within 8 km of the
   reference point and 1500 ft of its elevation that made no arrival or
   departure: helicopters, light aircraft beside the airport, or a gate
@@ -103,7 +106,7 @@ Look at the replay, not only at the recommendation. A gate can fit the
 traffic well and still count the wrong aircraft. For each airport:
 
 1. **Arrivals and departures balance.** Over a whole day the two counts
-   on the day's line should be close (RJTT: 567 / 552). A large gap means
+   on the day's line should be close (RJTT: 577 / 553). A large gap means
    the gate misses one kind, or counts something else as it.
 2. **Each runway end is used as expected.** In the `arr/dep` part of the
    day's line, arrival ends and departure ends should match the airport's

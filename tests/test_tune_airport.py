@@ -130,6 +130,20 @@ class Tune(unittest.TestCase):
         self.assertIn("1 go-around(s)", "\n".join(lines))
         self.assertIn("go-around ", "\n".join(lines))
 
+    def test_mlat_go_around_is_listed_not_found(self):
+        # as toganomon itself: MLAT movements count in the day's line (MLAT a/d),
+        # never as a go-around (RJTT 2026-11-20 JAL692 was one before the replay
+        # kept the source)
+        docs = day(n=31)
+        ga = arrival("9a0002", T0 + 10000)
+        later = departure("9a0002", T0 + 10200)
+        ga["trace"] += [[p[0] + 200] + p[1:] for p in later["trace"]]
+        for p in ga["trace"]:
+            p[9] = "mlat"
+        _, lines, res = self.run_tune(docs + [ga])
+        self.assertEqual(res["go_arounds"], [])
+        self.assertIn("(MLAT 1/1), 0 go-around(s)", "\n".join(lines))
+
     def test_several_directories(self):
         # two days, each in its own directory: passes add up, one line per day, one recommendation
         with tempfile.TemporaryDirectory() as d1, tempfile.TemporaryDirectory() as d2:
