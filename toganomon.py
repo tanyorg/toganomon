@@ -137,7 +137,8 @@ GROUND_ARR_S = 120
 # A point without a track (an MLAT position has none) gets the bearing from
 # the nearest earlier position at least TRACK_FILL_MIN_KM away and at most
 # TRACK_FILL_MAX_S back (fill_tracks): RJTT 2026-11-20 JAL692, an E190 seen
-# only by MLAT, went around at 675 ft and was never in a gate.
+# only by MLAT, went around at 675 ft and was never in a gate. (Since 2026-12
+# MLAT movements are only listed, never a go-around: [candidates] mlat.)
 TRACK_FILL_MIN_KM = 0.3
 TRACK_FILL_MAX_S = 60
 # Missed approach above the gate (detect_missed): on a final means beyond
@@ -206,12 +207,11 @@ DEFAULTS = {
                   "ma_within_s": 240, "ma_final_km": 15.0},
     # max_alt_ft well above the departure gate: a departure first heard in
     # the climb can be some 3000 ft higher at the next run.
-    # mlat: what MLAT positions (readsb type "mlat") are used for.
-    #   "all"       movements and go-arounds, as ADS-B (the default)
-    #   "movements" movements only, marked "mlat" and not counted in the
-    #               summary's arrivals / departures; never a go-around
-    #   "off"       not at all
-    "candidates": {"radius_km": 15.0, "max_alt_ft": 6000, "mlat": "all"},
+    # mlat: list movements seen by MLAT (readsb type "mlat"), marked "mlat".
+    # They are never counted in the summary's arrivals / departures and never
+    # make a go-around: MLAT positions are coarse, late and can jump at low
+    # height. false leaves MLAT out altogether.
+    "candidates": {"radius_km": 15.0, "max_alt_ft": 6000, "mlat": True},
     "paths": {
         "aircraft": "/run/readsb/aircraft.json",
         "traces": "/run/readsb/traces",
@@ -244,8 +244,7 @@ GA_WINDOW_S = GA_MIN_GS_KT = None
 MA_ENABLE, MA_MAX_FT, MA_CLIMB_FT, MA_WITHIN_S, MA_FINAL_KM = True, 2000, 500, 240, 15.0
 GA_EXCLUDE_CATEGORIES = set()
 CANDIDATE_KM = CANDIDATE_ALT_FT = None
-MLAT_MODE = "all"
-MLAT_MODES = ("all", "movements", "off")
+MLAT_ON = True
 AIRCRAFT_JSON = TRACES_DIR = STATE_PATH = GA_HISTORY = OUT_PATH = GA_OUT = METAR_PATH = GA_LOG = None
 MOVES_LOG = AIRCRAFT_DB = None
 
@@ -319,8 +318,8 @@ def parse_config(doc, airports=None):
     a = cfg["airport"]
     if not isinstance(a["icao"], str) or not a["icao"]:
         raise ConfigError("[airport] icao is required")
-    if cfg["candidates"]["mlat"] not in MLAT_MODES:
-        raise ConfigError(f"[candidates] mlat must be one of {', '.join(MLAT_MODES)}")
+    if not isinstance(cfg["candidates"]["mlat"], bool):
+        raise ConfigError("[candidates] mlat must be true or false")
     runways = doc.get("runway")
     if runways is not None and (not isinstance(runways, list) or not runways):
         raise ConfigError("[[runway]]: give at least one, or none to use airports.json")
@@ -385,7 +384,7 @@ def configure(cfg):
     global RATE_FPM, GA_WINDOW_S, GA_MIN_GS_KT, GA_EXCLUDE_CATEGORIES, CANDIDATE_KM, CANDIDATE_ALT_FT
     global MA_ENABLE, MA_MAX_FT, MA_CLIMB_FT, MA_WITHIN_S, MA_FINAL_KM
     global AIRCRAFT_JSON, TRACES_DIR, STATE_PATH, GA_HISTORY, OUT_PATH, GA_OUT, METAR_PATH, GA_LOG
-    global MOVES_LOG, MOVES_OUT, AIRCRAFT_DB, MLAT_MODE
+    global MOVES_LOG, MOVES_OUT, AIRCRAFT_DB, MLAT_ON
     ICAO = cfg["airport"]["icao"]
     ARP_LAT, ARP_LON = cfg["airport"]["arp"]
     ELEVATION_FT = cfg["airport"]["elevation_ft"]
@@ -402,7 +401,7 @@ def configure(cfg):
     MA_ENABLE, MA_MAX_FT, MA_CLIMB_FT = bool(ga["missed_approach"]), ga["ma_max_ft"], ga["ma_climb_ft"]
     MA_WITHIN_S, MA_FINAL_KM = ga["ma_within_s"], ga["ma_final_km"]
     CANDIDATE_KM, CANDIDATE_ALT_FT = c["radius_km"], c["max_alt_ft"]
-    MLAT_MODE = c.get("mlat", "all")
+    MLAT_ON = bool(c.get("mlat", True))
     AIRCRAFT_JSON, TRACES_DIR, STATE_PATH = p["aircraft"], p["traces"], p["state"]
     GA_HISTORY, OUT_PATH, GA_OUT = p["history"], p["summary"], p["go_arounds"]
     METAR_PATH, GA_LOG, MOVES_LOG = p["metar"], p["log"], p["movements_log"]
@@ -599,7 +598,7 @@ def detect_movements(doc, alt_offset=0.0, now=None):
     """readsb trace document -> [(time, kind, runway, callsign, ground speed kt,
     emitter category, landed, source)]; callsign, speed and category may be
     None; source is "mlat" when the point in the gate was an MLAT position,
-    else "adsb" (MLAT points are left out with MLAT_MODE "off").
+    else "adsb" (MLAT points are left out when MLAT_ON is false).
     landed (departures only, else False): the aircraft was on the ground
     slower than GA_MIN_GS_KT since its last arrival, so the departure is a
     new flight, not a go-around (KJFK 2026-11-15: a helicopter that sent
@@ -618,7 +617,7 @@ def detect_movements(doc, alt_offset=0.0, now=None):
         return out
     pts = [p for p in fill_tracks(doc.get("trace"))
            if isinstance(p, list) and p and isinstance(p[0], (int, float))
-           and not (MLAT_MODE == "off" and is_mlat(p))]
+           and not (not MLAT_ON and is_mlat(p))]
     last_ground = None
     landed = False
     for i, p in enumerate(pts):
@@ -694,8 +693,8 @@ def detect_missed(doc, alt_offset=0.0):
     for p in fill_tracks(doc.get("trace")):
         if not (isinstance(p, list) and p and isinstance(p[0], (int, float))):
             continue
-        if MLAT_MODE != "all" and is_mlat(p):
-            continue        # a go-around only from ADS-B unless MLAT_MODE is "all"
+        if is_mlat(p):
+            continue        # a go-around only from ADS-B
         flight = _flight(p) or flight
         cat = _category(p) or cat
         t = t0 + p[0]
@@ -910,7 +909,7 @@ def candidates(snapshot, alt_offset=0.0):
         hx, lat, lon, alt = a.get("hex"), a.get("lat"), a.get("lon"), a.get("alt_baro")
         if not isinstance(hx, str) or not isinstance(lat, (int, float)) or not isinstance(lon, (int, float)):
             continue
-        if MLAT_MODE == "off" and a.get("type") == "mlat":
+        if not MLAT_ON and a.get("type") == "mlat":
             continue
         if not (alt == "ground" or (isinstance(alt, (int, float)) and alt + alt_offset <= CANDIDATE_ALT_FT)):
             continue
@@ -966,8 +965,8 @@ def find_go_arounds(moves, missed=()):
     """
     out, last_arr = [], {}
     for m in sorted(moves, key=lambda m: m[0]):
-        if MLAT_MODE != "all" and move_src(m) == "mlat":
-            continue        # an MLAT movement is never part of a go-around then
+        if move_src(m) == "mlat":
+            continue        # an MLAT movement is never part of a go-around
         t, kind, rwy, hx = m[:4]
         flight = m[4] if len(m) > 4 else None
         if kind == "arr":
@@ -977,12 +976,9 @@ def find_go_arounds(moves, missed=()):
         landed = len(m) > 7 and m[7]
         if a and a[2] == rwy and 0 < t - a[0] <= GA_WINDOW_S and _ga_capable(a) and not landed:
             cat = (m[6] if len(m) > 6 else None) or (a[6] if len(a) > 6 else None)
-            ga = {"t": t, "arr_t": a[0], "hex": hx,
-                  "flight": flight or (a[4] if len(a) > 4 else None), "rwy": rwy,
-                  "gs": a[5] if len(a) > 5 else None, "category": cat}
-            if "mlat" in (move_src(a), move_src(m)):
-                ga["src"] = "mlat"      # only with MLAT_MODE "all"
-            out.append(ga)
+            out.append({"t": t, "arr_t": a[0], "hex": hx,
+                        "flight": flight or (a[4] if len(a) > 4 else None), "rwy": rwy,
+                        "gs": a[5] if len(a) > 5 else None, "category": cat})
     pairs = list(out)
     for t, rwy, hx, flight, gs, cat, info in missed:
         if not _ga_capable([None] * 5 + [gs, cat]):
@@ -1199,7 +1195,6 @@ def update_history(history, state, now, metar_text=None, trace_loader=None, qnh=
             "wind": wind, "wind_rwy": wind_components(wind, ga["rwy"]), "qnh": qnh,
             "gs": ga.get("gs"), "category": ga.get("category"), "missed": ga.get("missed"),
             "outcome": {"status": "pending"}, "track": [], "track_from": None, "done": False,
-            "src": ga.get("src") or "adsb",
         })
         ids.add(gid)
     moves = state.get("movements", [])
@@ -1358,7 +1353,7 @@ def write_track_files(files, state, out_dir):
 def public_history(history, now):
     """GA_OUT payload: newest first, without internal fields."""
     keep = ("id", "t", "arr_t", "hex", "flight", "reg", "type", "rwy", "climb_after_s", "wind",
-            "wind_rwy", "qnh", "gs", "category", "missed", "outcome", "track", "track_from", "done", "src")
+            "wind_rwy", "qnh", "gs", "category", "missed", "outcome", "track", "track_from", "done")
     nth = airframe_nth(history)
     return {"now": now, "airport": airport_info(),
             "go_arounds": [dict({k: h.get(k) for k in keep}, nth=nth[h.get("id")]) for h in reversed(history)]}
@@ -1428,7 +1423,7 @@ def public_movements(state, history, now):
         out.append({"t": g["t"], "kind": "ga", "rwy": g.get("rwy"), "hex": g.get("hex"), "flight": g.get("flight"),
                     "gs": g.get("gs"), "category": g.get("category"), "reg": g.get("reg") or reg,
                     "type": g.get("type") or typ, "ga": g.get("id"), "final": bool(g.get("missed")),
-                    "src": g.get("src") or "adsb"})
+                    "src": "adsb"})
     out.sort(key=lambda r: r["t"], reverse=True)
     return {"now": now, "window_s": WINDOW_S, "movements": out}
 
@@ -1457,10 +1452,9 @@ def summary(state, now):
     cutoff = now - WINDOW_S
     ac = state["aircraft"].values()
     moves = counted_movements(state, cutoff)
-    # with MLAT_MODE "movements" the counts are ADS-B only; MLAT ones apart
-    mlat = [m for m in moves if move_src(m) == "mlat"] if MLAT_MODE == "movements" else []
-    if mlat:
-        moves = [m for m in moves if move_src(m) != "mlat"]
+    # the counts are ADS-B only; MLAT ones apart
+    mlat = [m for m in moves if move_src(m) == "mlat"]
+    moves = [m for m in moves if move_src(m) != "mlat"]
     gas = sorted((g for g in state.get("go_arounds", []) if g["t"] >= cutoff), key=lambda g: g["t"])
     return {
         "now": now,

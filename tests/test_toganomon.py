@@ -516,11 +516,11 @@ def mlat(doc):
 
 
 class MlatMode(unittest.TestCase):
-    """[candidates] mlat: "all" (default), "movements", "off"."""
+    """[candidates] mlat: true (default) lists MLAT movements, false ignores MLAT."""
 
     def setUp(self):
-        saved = cs.MLAT_MODE
-        self.addCleanup(setattr, cs, "MLAT_MODE", saved)
+        saved = cs.MLAT_ON
+        self.addCleanup(setattr, cs, "MLAT_ON", saved)
 
     def doc(self, mlat=True):
         doc = pass_trace(T0, -5, -1, 900, 200, H16, -700)
@@ -538,19 +538,8 @@ class MlatMode(unittest.TestCase):
         cs.update_go_arounds(st, T0 + 300)
         return st
 
-    def test_all_uses_mlat_like_adsb(self):
-        cs.MLAT_MODE = "all"
-        st = self.run_doc(self.doc())
-        self.assertEqual([(m[1], m[8]) for m in st["movements"]], [("arr", "mlat"), ("dep", "mlat")])
-        self.assertEqual(len(st["go_arounds"]), 1)
-        self.assertEqual(st["go_arounds"][0]["src"], "mlat")
-        h = cs.update_history([], st, T0 + 300, None, lambda hx: None)
-        self.assertEqual(cs.public_history(h, T0 + 300)["go_arounds"][0]["src"], "mlat")
-        s = cs.summary(st, T0 + 300)
-        self.assertEqual((s["arrivals_mlat"], s["departures_mlat"]), (0, 0))
-
-    def test_movements_marks_them_and_keeps_them_out_of_go_arounds_and_counts(self):
-        cs.MLAT_MODE = "movements"
+    def test_on_lists_mlat_but_never_counts_it_or_makes_a_go_around(self):
+        cs.MLAT_ON = True
         st = self.run_doc(self.doc())
         self.assertEqual([(m[1], m[8]) for m in st["movements"]], [("arr", "mlat"), ("dep", "mlat")])
         self.assertEqual(st["go_arounds"], [])
@@ -563,15 +552,16 @@ class MlatMode(unittest.TestCase):
         st = self.run_doc(self.doc(mlat=False))
         self.assertEqual(len(st["go_arounds"]), 1)
         self.assertEqual(cs.summary(st, T0 + 300)["arrivals_mlat"], 0)
+        self.assertEqual(cs.public_movements(st, [], T0 + 300)["movements"][0]["src"], "adsb")
 
     def test_off_ignores_mlat(self):
-        cs.MLAT_MODE = "off"
+        cs.MLAT_ON = False
         self.assertEqual(cs.detect_movements(self.doc()), [])
         snap = {"now": T0, "aircraft": [
             {"hex": "86dd00", "type": "mlat", "lat": cs.ARP_LAT, "lon": cs.ARP_LON, "alt_baro": 1000},
             {"hex": "8681b7", "type": "adsb_icao", "lat": cs.ARP_LAT, "lon": cs.ARP_LON, "alt_baro": 1000}]}
         self.assertEqual(cs.candidates(snap), ["8681b7"])
-        cs.MLAT_MODE = "movements"
+        cs.MLAT_ON = True
         self.assertEqual(sorted(cs.candidates(snap)), ["8681b7", "86dd00"])
 
     def test_older_movements_read_as_adsb(self):
@@ -579,11 +569,12 @@ class MlatMode(unittest.TestCase):
         self.assertEqual(cs.move_src([T0, "arr", "16", "abcdef"]), "adsb")
 
     def test_config_value(self):
-        cfg = cs.parse_config({"airport": {"icao": "RJFF"}, "candidates": {"mlat": "movements"}})
-        self.assertEqual(cfg["candidates"]["mlat"], "movements")
-        self.assertEqual(cs.parse_config({"airport": {"icao": "RJFF"}})["candidates"]["mlat"], "all")
-        with self.assertRaises(cs.ConfigError):
-            cs.parse_config({"airport": {"icao": "RJFF"}, "candidates": {"mlat": "yes"}})
+        self.assertIs(cs.parse_config({"airport": {"icao": "RJFF"}})["candidates"]["mlat"], True)
+        cfg = cs.parse_config({"airport": {"icao": "RJFF"}, "candidates": {"mlat": False}})
+        self.assertIs(cfg["candidates"]["mlat"], False)
+        for bad in ("movements", "all", "on", 1):
+            with self.assertRaises(cs.ConfigError):
+                cs.parse_config({"airport": {"icao": "RJFF"}, "candidates": {"mlat": bad}})
 
 
 class MlatTrack(unittest.TestCase):
@@ -606,21 +597,20 @@ class MlatTrack(unittest.TestCase):
         self.assertEqual(cs.fill_tracks([[1, "x"], None]), [[1, "x"], None])
         self.assertEqual(cs.fill_tracks(None), [])
 
-    def test_mlat_go_around(self):
+    def test_mlat_go_around_is_listed_not_found(self):
         # RJTT 2026-11-20 JAL692 in RJFF's frame: MLAT only, down the 16 final to
-        # 300 ft 2.5 km out and climbing out over the runway
+        # 300 ft 2.5 km out and climbing out over the runway. The movements are
+        # found (filled tracks), but MLAT never makes a go-around (since 2026-12).
         doc = mlat(path(T0, [(0, -12.0, 2500), (150, -2.5, 300), (200, -1.0, 250), (260, 2.0, 1500)]))
-        moves = [[e[0], e[1], e[2], doc["icao"]] + list(e[3:7]) for e in cs.detect_movements(doc)]
-        self.assertEqual([m[1:3] for m in moves], [["arr", "16"], ["dep", "16"]])
         st = {}
+        cs.record_movements(st, doc["icao"], cs.detect_movements(doc), T0 + 300)
+        self.assertEqual([(m[1], m[2], m[8]) for m in st["movements"]], [("arr", "16", "mlat"), ("dep", "16", "mlat")])
         cs.record_missed(st, doc["icao"], cs.detect_missed(doc), T0 + 300)
-        ga, = cs.find_go_arounds(moves, st["missed"])
-        self.assertEqual((ga["rwy"], ga["flight"]), ("16", "AAR132"))
+        self.assertEqual(cs.find_go_arounds(st["movements"], st["missed"]), [])
 
-    def test_mlat_missed_approach(self):
+    def test_mlat_missed_approach_is_not_found(self):
         doc = mlat(path(T0, [(0, -15.0, 2500), (120, -7.5, 1050), (200, -5.0, 2700)]))
-        ev = cs.detect_missed(doc)
-        self.assertEqual([(e[1], e[5]["low_ft"], e[5]["km"]) for e in ev], [("16", 1050, 7.5)])
+        self.assertEqual(cs.detect_missed(doc), [])
 
 
 class MissedApproach(unittest.TestCase):
