@@ -9,6 +9,7 @@
     <link rel="stylesheet" href="stats.css?v=3e7ab781">
     <link rel="stylesheet" href="wind.css?v=d99efe32">
     <link rel="stylesheet" href="movements.css?v=4bc7b54b">
+    <link rel="stylesheet" href="track3d.css?v=c0224614">
     <link rel="stylesheet" href="console.css?v=8bf1a050">
 </head>
 <body>
@@ -30,6 +31,7 @@
             <button class="win-btn" id="statsBtn" title="LAST 24H" aria-label="LAST 24H">📊</button>
             <button class="win-btn" id="gaBtn" title="GO-AROUNDS" aria-label="GO-AROUNDS">🛫</button>
             <button class="win-btn" id="mvBtn" title="MOVEMENTS" aria-label="MOVEMENTS">📋</button>
+            <button class="win-btn" id="t3Btn" title="TRACK 3D" aria-label="TRACK 3D">🧭</button>
         </nav>
     </header>
     <main>
@@ -56,6 +58,11 @@
         <div class="float-body" id="mvBody"></div>
     </section>
 
+    <section class="float float-fill t3-window" id="t3Float" aria-label="TRACK 3D" hidden>
+        <div class="float-bar"><span>TRACK 3D</span><button class="float-close" aria-label="close">×</button></div>
+        <div class="float-body" id="t3Body"></div>
+    </section>
+
     <script src="/web/goaround.js?v=39466dad"></script>
     <script src="clock.js?v=4d61bac0"></script>
     <script src="wx.js?v=027c1cd6"></script>
@@ -63,6 +70,14 @@
     <script src="wind.js?v=c55758f3"></script>
     <script src="stats.js?v=551b8a11"></script>
     <script src="movements.js?v=cc67a230"></script>
-    <script src="console.js?v=4b9f588a"></script>
+    <script src="lib/three-0.147.0/three.min.js?v=f34446bf"></script>
+    <script src="lib/three-0.147.0/OrbitControls.js?v=b4c6e53f"></script>
+    <script src="lib/three-0.147.0/LineSegmentsGeometry.js?v=3d263747"></script>
+    <script src="lib/three-0.147.0/LineGeometry.js?v=b8597c1a"></script>
+    <script src="lib/three-0.147.0/LineMaterial.js?v=d8c893e2"></script>
+    <script src="lib/three-0.147.0/LineSegments2.js?v=281c6bc3"></script>
+    <script src="lib/three-0.147.0/Line2.js?v=69ea3ded"></script>
+    <script src="track3d.js?v=fd57aabc"></script>
+    <script src="console.js?v=94c12f76"></script>
 </body>
 </html>

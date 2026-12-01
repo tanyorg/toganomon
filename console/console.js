@@ -1,9 +1,12 @@
 // toganomon console: header (METAR / TAF / clocks), tar1090 map centred on
 // the airport, LAST 24H (Stats), WIND (Wind), GO-AROUNDS (GoAroundView) and
-// MOVEMENTS (Movements: a row shows that flight's trace on the map).
+// MOVEMENTS (Movements: a row shows that flight's trace on the map) and
+// TRACK 3D (Track3D: one movement in 3D; while it is open a MOVEMENTS row
+// shows that movement there too).
 // Data, all from the same origin (docker/nginx.conf):
 //   /toganomon/summary.json, /toganomon/go-arounds.json,
-//   /toganomon/movements.json                             (toganomon.py)
+//   /toganomon/movements.json, /toganomon/tracks/         (toganomon.py)
+//   /toganomon/track3d-map-<ICAO>.json and its images      (tools/make_track3d_map.py, optional)
 //   /toganomon/metar.txt, /toganomon/taf.txt              (fetch_wx.py)
 //   /tar1090/                                             (ultrafeeder)
 // Query: ?tz=<IANA zone> for the second clock and the list (default: browser);
@@ -159,6 +162,35 @@
         onOpen: () => view.fit(),
         onResize: () => view.fit(),
     });
+    // TRACK 3D: built when first opened (WebGL); opens today's list, or the
+    // movement a MOVEMENTS row asked for
+    const t3 = (() => {
+        const el = $('t3Float');
+        if (!el || typeof Track3D === 'undefined' || typeof THREE === 'undefined') return { show() {} };
+        let v = null, opened = false;
+        const ensure = () => v || (v = Track3D.mount($('t3Body'), {
+            base: DATA + 'tracks/', timeZone,
+            map: airport && airport.icao ? `${DATA}track3d-map-${airport.icao}.json` : null,
+        }));
+        const win = Float.make(el, {
+            key: 't3', button: $('t3Btn'), resizable: true,
+            at: w => ({ left: Math.max(Float.MARGIN, (window.innerWidth - w.offsetWidth) / 2), top: top() }),
+            onOpen: () => {
+                ensure();
+                if (!opened) v.openDay(new Date().toISOString().slice(0, 10));
+                opened = true;
+            },
+            onResize: () => { if (v) v.resize(); },
+        });
+        return {
+            show(m) {
+                if (!win.isOpen()) return;
+                ensure();
+                opened = true;
+                v.openMovement(m);
+            },
+        };
+    })();
     // MOVEMENTS: left of GO-AROUNDS when that is open, else at the right edge
     const gaFloat = $('gaFloat');
     Float.make($('mvFloat'), {
@@ -174,6 +206,7 @@
         onSelect: (m, v) => {
             if (m) $('map').src = traceUrl(v.params, airport);
             else if (airport) $('map').src = mapUrl(airport);
+            if (m) t3.show(m);
         },
         onGa: id => {
             ga.open();
