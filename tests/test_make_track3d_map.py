@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Tests for tools/make_track3d_map.py (skipped without Pillow, python3-pil)."""
+import contextlib
 import importlib.util
+import io
 import os
 import sys
 import unittest
@@ -48,6 +50,52 @@ class TestDraw(unittest.TestCase):
         doc = {"elements": [{"type": "way", "geometry": [{"lat": 1, "lon": 2}, {"lat": 3, "lon": 4}]},
                             {"type": "node", "lat": 1, "lon": 2}, {"type": "way", "geometry": [{"lat": 1}]}]}
         self.assertEqual(mm.ways_of(doc), [[(1, 2), (3, 4)]])
+
+
+class FetchRetry(unittest.TestCase):
+    class Resp:
+        def __init__(self, body):
+            self.body = body
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def read(self):
+            return self.body
+
+    def opener(self, *outcomes):
+        calls = []
+
+        def urlopen(req, timeout):
+            calls.append(req)
+            o = outcomes[len(calls) - 1]
+            if isinstance(o, Exception):
+                raise o
+            return self.Resp(o)
+        return urlopen, calls
+
+    def http(self, code):
+        return mm.urllib.error.HTTPError(mm.OVERPASS, code, "x", {}, None)
+
+    def test_busy_then_answer(self):
+        urlopen, calls = self.opener(self.http(502), mm.urllib.error.URLError("timed out"), b'{"elements": []}')
+        waits = []
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(mm.fetch(ARP, 10, urlopen, waits.append), {"elements": []})
+        self.assertEqual((len(calls), waits), (3, [30, 60]))
+
+    def test_gives_up_and_other_errors(self):
+        urlopen, calls = self.opener(*[self.http(504)] * 4)
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(mm.urllib.error.HTTPError):
+            mm.fetch(ARP, 10, urlopen, lambda s: None)
+        self.assertEqual(len(calls), 4)
+        urlopen, calls = self.opener(self.http(400))
+        with self.assertRaises(mm.urllib.error.HTTPError):
+            mm.fetch(ARP, 10, urlopen, lambda s: None)
+        self.assertEqual(len(calls), 1)
 
 
 if __name__ == "__main__":
