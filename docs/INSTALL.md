@@ -203,6 +203,20 @@ from them:
 
 Before 2026-12 MLAT was used like ADS-B, also for go-arounds.
 
+### `[tracks]` (defaults)
+
+```toml
+[tracks]
+keep_days = 7               # days of saved movement tracks (TRACK 3D); 0 = save none
+```
+
+Each arrival and departure is appended to `tracks/tracks-YYYY-MM-DD.jsonl`
+(next to `summary` unless `[paths] tracks` says otherwise; UTC day of the
+movement) once readsb's `trace_full` covers its window, so a few minutes
+late; a lost aircraft is saved with what there is after an hour. Day files
+older than `keep_days` are deleted. About 2 MB a day at an airport of some
+300 movements.
+
 ### `[paths]` (defaults)
 
 ```toml
@@ -219,6 +233,7 @@ go_arounds = "/var/www/html/toganomon/go-arounds.json"
 # movements = "/var/www/html/toganomon/movements.json" # default: next to summary; "" = off
 # aircraft_db = "/usr/local/share/tar1090/git-db/db"     # tar1090-db: registration and type
 # airports = "/usr/local/share/toganomon/airports.json"  # default: next to the script, then this
+# tracks = "/var/www/html/toganomon/tracks"             # default: tracks/ next to summary; "" = off
 ```
 
 Keep `state` and `history` on persistent storage (not `/run` or a tmpfs).
@@ -343,6 +358,26 @@ Open `http://<host>/toganomon/`. `?tz=Asia/Tokyo` sets the display time
 zone (default: the browser's), `?url=<json>` points to a JSON elsewhere.
 
 To embed the view in your own page, see "Web view" in the README.
+
+### Ground map for TRACK 3D (optional)
+
+Without a map, TRACK 3D draws a grid. `tools/make_track3d_map.py` draws a
+land/sea map from OpenStreetMap coastlines (one Overpass API query, about
+100 MB and a minute for 600 km around an airport by the sea; needs Pillow,
+`apt install python3-pil`):
+
+```sh
+tools/make_track3d_map.py --icao RJFF --arp 33.585899 130.451004 --fetch -o /var/www/html/toganomon
+```
+
+`--arp` is the aerodrome reference point (`[airport] arp`, or the airport's
+`arp` in `airports.json`). It writes `track3d-map-RJFF.json` and two images
+(600 km and 100 km square; `--layer HALF_KM:PIXELS` changes them) next to
+`summary.json`, where the console looks for them. The map data is ©
+OpenStreetMap contributors (ODbL); the view shows the attribution. In
+Docker, write them to a directory and copy them into the output volume:
+`docker cp track3d-map-RJFF.json toganomon:/srv/toganomon/` and the same
+for the two PNG files.
 
 ## 9. Upgrading and removing
 
