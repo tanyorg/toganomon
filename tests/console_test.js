@@ -160,6 +160,14 @@ const NOW = Date.UTC(2026, 10, 13, 7, 42, 0) / 1000;
 const SUM = { now: NOW, window_s: 86400, total: 187, with_pos: 162, started: NOW - 2 * 86400,
     arrivals: 212, departures: 193, runway: '16', runway_t: NOW - 120, go_arounds: 3 };
 
+t('Stats.view: MLAT-only movements as a row under the tiles, not in ARR / DEP', () => {
+    const v = S.view({ ...SUM, arrivals_mlat: 3, departures_mlat: 0 }, NOW + 30, 'UTC');
+    assert.strictEqual(v.arrivals, '212');
+    assert.deepStrictEqual(v.rows[0], { group: 'airport', key: 'mlat', label: 'MLAT ONLY', value: '+3 ARR +0 DEP',
+        level: null, sub: true });
+    assert.ok(!S.view({ ...SUM, arrivals_mlat: 0, departures_mlat: 0 }, NOW, 'UTC').rows.some(r => r.key === 'mlat'));
+});
+
 t('Stats.view: tiles and label/value rows, times in the given zone', () => {
     const v = S.view(SUM, NOW + 30, 'Asia/Tokyo');
     assert.deepStrictEqual([v.arrivals, v.departures, v.runway, v.goArounds, v.count, v.hot, v.gaLast],
@@ -310,9 +318,10 @@ t('Movements.lastEvent: the newest movement, a go-around too', () => {
 
 t('Movements.cells: local time, ARR/DEP, hex without a callsign', () => {
     assert.deepStrictEqual(M.cells(MV.movements[0], 'Asia/Tokyo'),
-        { time: '16:04', dir: 'ARR', rwy: '16', flight: 'HVN356', type: 'A321', reg: 'VN-A632' });
+        { time: '16:04', dir: 'ARR', rwy: '16', flight: 'HVN356', type: 'A321', reg: 'VN-A632', src: 'ADS-B' });
     assert.deepStrictEqual(M.cells(MV.movements[1], 'UTC'),
-        { time: '07:03', dir: 'DEP', rwy: '16', flight: '8681B7', type: '', reg: '' });
+        { time: '07:03', dir: 'DEP', rwy: '16', flight: '8681B7', type: '', reg: '', src: 'ADS-B' });
+    assert.strictEqual(M.cells({ ...MV.movements[1], src: 'mlat' }, 'UTC').src, 'MLAT');
 });
 
 t('Movements.traceParams: the approach or the climb, inside the UTC day', () => {

@@ -90,7 +90,7 @@
     }
 
     // The cells of one row: time, ARR/DEP/G/A and runway, callsign (hex
-    // without one), type, registration.
+    // without one), type, registration, position source (ADS-B / MLAT).
     function cells(m, timeZone) {
         return {
             time: hhmm(m.t, timeZone),
@@ -99,6 +99,7 @@
             flight: m.flight || (m.hex ? m.hex.toUpperCase() : '--'),
             type: m.type || '',
             reg: m.reg || '',
+            src: m.src === 'mlat' ? 'MLAT' : 'ADS-B',
         };
     }
 
@@ -218,10 +219,10 @@
         function row(m) {
             const c = cells(m, o.timeZone);
             const r = document.createElement('div');
-            r.className = `mv-row mv-${m.kind}` + (sameMovement(m, selected) ? ' selected' : '');
+            r.className = `mv-row mv-${m.kind}` + (m.src === 'mlat' ? ' mv-mlat' : '') + (sameMovement(m, selected) ? ' selected' : '');
             r.title = [m.hex && m.hex.toUpperCase(), m.gs != null && `${m.gs} kt`, m.category]
                 .filter(Boolean).join(' · ');
-            for (const k of ['time', 'dir', 'rwy', 'flight', 'type', 'reg']) {
+            for (const k of ['time', 'dir', 'rwy', 'flight', 'type', 'reg', 'src']) {
                 const s = document.createElement('span');
                 s.className = 'mv-' + k;
                 s.textContent = c[k];

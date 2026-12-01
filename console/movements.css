@@ -2,7 +2,7 @@
    .mv-window on the window (with float.css's .float .float-fill) sizes it;
    a page may override the size. */
 .mv-window {
-    width: 360px;
+    width: 410px;
     height: 60vh;
     min-width: 260px;
     min-height: 160px;
@@ -56,8 +56,9 @@
     /* widths in ch (the font's own character width), not em: the fallback
        fonts differ in width (Edge has no ui-monospace), and em-sized columns
        cut "17:22" and "B738" there. time, ARR/DEP/G/A badge (smaller, padded),
-       runway, callsign, type, registration, go-around button */
-    grid-template-columns: 5.2ch calc(3.2ch + 10px) 3.2ch minmax(7ch, 1fr) 4.4ch 8.2ch calc(3ch + 12px);
+       runway, callsign, type, registration, position source (smaller),
+       go-around button */
+    grid-template-columns: 5.2ch calc(3.2ch + 10px) 3.2ch minmax(7ch, 1fr) 4.4ch 8.2ch 5.4ch calc(3ch + 12px);
     gap: 4px;
     align-items: center;
     padding: 2px 2px;
@@ -88,5 +89,8 @@
 .mv-ga .mv-dir { background: #d29922; }
 .mv-flight { color: #c9d1d9; font-weight: bold; }
 .mv-type, .mv-reg { color: #8b949e; }
+/* where the position in the gate came from: MLAT is coarser, so it stands out */
+.mv-src { color: #6e7681; font-size: 0.85em; }
+.mv-mlat .mv-src { color: #bc8cff; }
 .mv-open button { color: #d29922; border-color: #d29922; padding: 0 3px; }
 .mv-empty { color: #8b949e; padding: 8px 2px; }

@@ -260,7 +260,9 @@ the Docker layout (`docker/nginx.conf`).
 - `summary.json`: aircraft received in the last 24 h, arrivals, departures,
   the runways in use (the last half hour, arrivals and departures apart),
   go-arounds in the window. A go-around's arrival and climb are not
-  counted as an arrival and a departure.
+  counted as an arrival and a departure. With `[candidates] mlat =
+  "movements"` the MLAT-only ones are apart in `arrivals_mlat` and
+  `departures_mlat`.
 - `go-arounds.json`: every go-around, newest first, with the airport and
   runway geometry for drawing the tracks. `done` turns true once the entry
   is settled: its outcome no longer changes (an arrival that looked like a
@@ -281,10 +283,12 @@ the Docker layout (`docker/nginx.conf`).
 - `movements.json`: the arrivals, departures and go-arounds of the last
   24 h, newest first, with registration and type (the MOVEMENTS window).
   A go-around is one row of `kind` `ga` at its time, with `ga` its id and
-  `final` true when it was given up above the gate.
+  `final` true when it was given up above the gate. `src` is `adsb` or
+  `mlat`: where the position in the gate came from.
 - `movements.log`: one tab-separated line per arrival or departure: UTC
   time, `arr`/`dep`, runway, hex, callsign, ground speed (kt), emitter
-  category. The long-term record of traffic, e.g. for go-arounds per 100
+  category, position source (`adsb`/`mlat`; lines from before 2026-12 have
+  no such field: read them as `adsb`). The long-term record of traffic, e.g. for go-arounds per 100
   arrivals. It keeps every gate pass: a go-around through the gate is an
   `arr` and a `dep` line here.
 - `events.log`: one line per go-around.
