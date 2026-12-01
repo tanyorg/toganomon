@@ -31,6 +31,28 @@ docker compose exec -u root toganomon chown toganomon:toganomon /var/lib/toganom
 
 The entries appear at the next run (within a minute).
 
+## MLAT results
+
+ultrafeeder here only reads your receiver's Beast, so aircraft that send
+Mode S but no ADS-B position are not on the map. If you have MLAT results
+as Beast (e.g. the mlathub of another ultrafeeder that runs mlat-clients,
+port 31005 when published), add them as a second input with a
+`compose.override.yaml` next to `compose.yaml` (docker compose reads it by
+itself; keep it out of git):
+
+```yaml
+services:
+  ultrafeeder:
+    environment:
+      ULTRAFEEDER_CONFIG: adsb,${BEAST_HOST},${BEAST_PORT:-30005},beast_in;adsb,192.0.2.10,31005,beast_in
+```
+
+then `docker compose up -d ultrafeeder`. readsb marks those aircraft
+`mlat`; toganomon lists their arrivals and departures as MLAT (MOVEMENTS,
+MLAT ONLY in LAST 24H) but never counts them or makes a go-around from
+them (`[candidates] mlat`, see [INSTALL](../docs/INSTALL.md)). Do not feed
+MLAT results back to an aggregator: this stack sends nothing out.
+
 ## Data
 
 | volume | holds |
