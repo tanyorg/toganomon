@@ -181,7 +181,7 @@ ma_final_km = 15.0          # a final reaches this far from the runway's centre
 [candidates]
 radius_km = 15.0            # only read the tracks of aircraft within this distance of the airport
 max_alt_ft = 6000           # ... and at or below this height above the airport (and for 5 minutes after)
-mlat = "all"                # what MLAT positions are used for: "all", "movements" or "off"
+mlat = true                 # list movements seen only by MLAT (never counted, never a go-around)
 ```
 
 Keep `max_alt_ft` well above the departure gate altitude. A departure first
@@ -190,15 +190,18 @@ minute later.
 
 `mlat` matters when readsb also gets MLAT results (an aircraft that sends
 Mode S but no ADS-B position). MLAT positions are coarser and come every
-few seconds, and at low height they can jump by kilometres:
+few seconds, and at low height they can be tens of seconds old or jump by
+kilometres (RJFF, 2026-12-01: a quarter of the MLAT positions below 3000 ft
+were over 10 s old). So toganomon never counts them or makes a go-around
+from them:
 
-- `"all"`: used like ADS-B, for movements and go-arounds. A go-around found
-  from MLAT has `"src": "mlat"`.
-- `"movements"`: such arrivals and departures are listed (`"src": "mlat"`,
+- `true` (default): such arrivals and departures are listed (`"src": "mlat"`,
   MLAT in the MOVEMENTS window) but not counted in the summary's arrivals
   and departures (`arrivals_mlat` / `departures_mlat` instead, MLAT ONLY in
-  LAST 24H), and never make a go-around.
-- `"off"`: left out altogether.
+  LAST 24H).
+- `false`: MLAT is left out altogether.
+
+Before 2026-12 MLAT was used like ADS-B, also for go-arounds.
 
 ### `[paths]` (defaults)
 

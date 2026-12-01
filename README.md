@@ -260,9 +260,9 @@ the Docker layout (`docker/nginx.conf`).
 - `summary.json`: aircraft received in the last 24 h, arrivals, departures,
   the runways in use (the last half hour, arrivals and departures apart),
   go-arounds in the window. A go-around's arrival and climb are not
-  counted as an arrival and a departure. With `[candidates] mlat =
-  "movements"` the MLAT-only ones are apart in `arrivals_mlat` and
-  `departures_mlat`.
+  counted as an arrival and a departure. Movements seen only by MLAT are
+  not counted either: they are apart in `arrivals_mlat` and
+  `departures_mlat` (`[candidates] mlat`).
 - `go-arounds.json`: every go-around, newest first, with the airport and
   runway geometry for drawing the tracks. `done` turns true once the entry
   is settled: its outcome no longer changes (an arrival that looked like a
