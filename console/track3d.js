@@ -23,6 +23,8 @@
 //   Track3D.addLayer({ id, rows: [{ key, label, color }],
 //       load(ctx) -> Promise<[{ t, dur, row, tag, title, text, action }]> })
 //   ctx: { hex, flight, reg, from, to } (unix seconds); action: { label, run(item) }.
+// A layer may return items outside [from, to] (e.g. around the movement):
+// they are listed (BEFORE / AFTER) but not marked on the strip or the track.
 //
 // Needs THREE, THREE.OrbitControls and the fat lines (Line2, LineSegments2,
 // LineGeometry, LineSegmentsGeometry, LineMaterial; three.js r147,
@@ -261,6 +263,15 @@
         return records.length ? records[0].frame : (fallback || null);
     }
 
+    // Where an item ({t, dur}) is against the track's time span [t0, t1]:
+    // -1 before it, 1 after it, 0 inside (or overlapping it). Items outside
+    // are listed only: no marker on the strip or the track.
+    function spanSide(it, t0, t1) {
+        if (it.t + (it.dur || 0) < t0 - 1) return -1;
+        if (it.t > t1 + 1) return 1;
+        return 0;
+    }
+
     // Items of the movements themselves (EVENT row).
     function movementItems(recs) {
         if (recs.length > 1) {
@@ -296,7 +307,7 @@
 
     const Track3D = {
         validateRecord, parseLines, parseFile, saveDoc, saveName, dayName, partnerOf, reframe,
-        phaseAt, buildSamples, segments, sampleAt, oppositeEnd, groundFrame, movementItems, clock, esc, addLayer,
+        phaseAt, buildSamples, segments, sampleAt, oppositeEnd, groundFrame, spanSide, movementItems, clock, esc, addLayer,
         GAP_S, MAX_POINTS,
     };
     if (typeof module !== 'undefined' && module.exports) {
@@ -630,7 +641,7 @@
             pickMarks = [];
             if (!S) return;
             for (const it of items) {
-                if (show[it.row] === false) continue;
+                if (show[it.row] === false || spanSide(it, T0(), T1())) continue;
                 const p = P(sampleAt(S, it.t)), col = rowColor(it.row);
                 const geo = it.row === 'event' ? new THREE.OctahedronGeometry(0.14) : new THREE.SphereGeometry(0.09, 14, 10);
                 const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: col }));
@@ -826,7 +837,7 @@
             cx.globalAlpha = 1;
             for (const it of items) {
                 const r = ROWY[it.row];
-                if (!r || show[it.row] === false || it.t < T0() - 1 || it.t > T1() + 1) continue;
+                if (!r || show[it.row] === false || spanSide(it, T0(), T1())) continue;
                 const x = X(it.t), y = r.y + r.h / 2;
                 cx.fillStyle = rowColor(it.row);
                 if (it.dur) cx.fillRect(x, y - 5, Math.max(3, X(it.t + it.dur) - x), 10);
@@ -857,7 +868,7 @@
                 if (key === 'alt' || key === 'src' || show[key] === false || y < r.y - 3 || y > r.y + r.h + 3) continue;
                 let best = null, bd = 9;
                 for (const it of items) {
-                    if (it.row !== key) continue;
+                    if (it.row !== key || spanSide(it, T0(), T1())) continue;
                     const x0 = X(it.t), x1 = it.dur ? X(it.t + it.dur) : x0;
                     const d = x < x0 ? x0 - x : x > x1 ? x - x1 : 0;
                     if (d < bd) { bd = d; best = it; }
@@ -915,6 +926,11 @@
             return `${fmtN(s.h)} ft · THR ${s.thr.toFixed(1)} km · ${fmtN(s.gs)} kt · ` +
                 `${vs === null || vs === undefined ? '—' : (vs > 0 ? '+' : '') + fmtN(Math.round(vs / 10) * 10)} fpm · ${s.gap ? 'NO POS' : s.mlat ? 'MLAT' : 'ADS-B'}`;
         }
+        function outside(it) {
+            const side = spanSide(it, T0(), T1());
+            const m = Math.max(1, Math.round((side < 0 ? T0() - (it.t + (it.dur || 0)) : it.t - T1()) / 60));
+            return `${m} min ${side < 0 ? 'before the track starts' : 'after the track ends'}`;
+        }
         function renderDetail() {
             if (!sel) {
                 detail.innerHTML = S ? '<p class="t3-hint">Pick a marker to see where the aircraft was at that moment.</p>' : '';
@@ -927,13 +943,16 @@
                 `<div class="t3-head"><span class="t3-tag" style="color:${esc(rowColor(sel.row))}">${esc(sel.tag)}</span>` +
                 `<time>${clock(sel.t, o.timeZone)}${sel.dur ? ' – ' + clock(sel.t + sel.dur, o.timeZone) : ''}</time></div>` +
                 `<h3>${esc(sel.title)}</h3>${sel.text ? `<p>${esc(sel.text)}</p>` : ''}` +
-                `<div class="t3-moment"><em>AT THAT MOMENT</em>${moment(sel.t)}</div>` +
+                (spanSide(sel, T0(), T1())
+                    ? `<div class="t3-moment"><em>OUTSIDE THE TRACK</em>${outside(sel)}</div>`
+                    : `<div class="t3-moment"><em>AT THAT MOMENT</em>${moment(sel.t)}</div>`) +
                 `<div class="t3-near">±60 s: ${nearTxt}</div>` +
                 `<div class="t3-actions">${sel.action ? `<button type="button" class="t3-act">${esc(sel.action.label)}</button>` : ''}` +
-                '<button type="button" class="t3-center">SHOW IN 3D</button></div>';
+                (spanSide(sel, T0(), T1()) ? '' : '<button type="button" class="t3-center">SHOW IN 3D</button>') + '</div>';
             const act = detail.querySelector('.t3-act');
             if (act) act.onclick = () => { try { sel.action.run(sel, api); } catch (e) { /* layer's own */ } };
-            detail.querySelector('.t3-center').onclick = () => flyTo(sel.t);
+            const center = detail.querySelector('.t3-center');
+            if (center) center.onclick = () => flyTo(sel.t);
         }
         function renderList() {
             list.innerHTML = '';
@@ -942,7 +961,12 @@
                 const li = document.createElement('li');
                 li.tabIndex = 0;
                 li.dataset.i = i;
-                li.innerHTML = `<time>${clock(it.t, o.timeZone)}</time><span class="t3-tag" style="color:${esc(rowColor(it.row))}">${esc(it.tag)}</span><span class="t3-t">${esc(it.title)}</span>`;
+                const side = S ? spanSide(it, T0(), T1()) : 0;
+                if (side) {
+                    li.classList.add('t3-out');
+                    li.title = side < 0 ? 'before the track' : 'after the track';
+                }
+                li.innerHTML = `<time>${clock(it.t, o.timeZone)}</time><span class="t3-tag" style="color:${esc(rowColor(it.row))}">${esc(it.tag)}</span><span class="t3-t">${side ? `<em>${side < 0 ? 'BEFORE' : 'AFTER'}</em> ` : ''}${esc(it.title)}</span>`;
                 li.onclick = () => select(it, true);
                 li.onkeydown = ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); select(it, true); } };
                 list.appendChild(li);
@@ -1009,7 +1033,8 @@
         }
         function select(it, fly) {
             sel = it;
-            setT(it.t);
+            if (spanSide(it, T0(), T1())) fly = false;      // outside the track: listed only
+            else setT(it.t);
             renderDetail(); buildSel(); updateList(); drawStrip();
             if (fly && !follow) flyTo(it.t);
         }
