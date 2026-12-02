@@ -175,6 +175,23 @@ t('spanSide: before, inside (or overlapping), after', () => {
     assert.strictEqual(T.spanSide({ t: 202 }, 100, 200), 1);
 });
 
+t('copyText: date and time in the zone, title, text', () => {
+    // 2026-12-02 01:12:27 UTC = 10:12:27 JST
+    const it = { t: 1796173947, title: 'ACARS H1 XX0001', text: '  line 1\nline 2 \n' };
+    assert.strictEqual(T.copyText(it, 'Asia/Tokyo'), '2026-12-02 10:12:27 ACARS H1 XX0001\n\nline 1\nline 2\n');
+    assert.strictEqual(T.copyText(it, 'UTC'), '2026-12-02 01:12:27 ACARS H1 XX0001\n\nline 1\nline 2\n');
+    // the date follows the zone: 23:00 UTC is the next day in JST
+    assert.strictEqual(T.day(1796166000, 'UTC'), '2026-12-01');
+    assert.strictEqual(T.day(1796166000, 'Asia/Tokyo'), '2026-12-02');
+});
+
+t('copyText: span, no title, no text', () => {
+    assert.strictEqual(T.copyText({ t: 1796173947, dur: 60, text: 'x' }, 'UTC'), '2026-12-02 01:12:27 - 01:13:27\n\nx\n');
+    assert.strictEqual(T.copyText({ t: 1796173947, title: 'a', text: '  ' }, 'UTC'), '');
+    assert.strictEqual(T.copyText({ t: 1796173947, title: 'a' }, 'UTC'), '');
+    assert.strictEqual(T.copyText(null, 'UTC'), '');
+});
+
 if (failed) {
     console.log(`${failed} failed`);
     process.exit(1);
