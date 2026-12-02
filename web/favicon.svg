@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- toganomon: an approach (blue) that climbs away again (amber) over the runway. Same file in console/ and web/. -->
+  <rect width="32" height="32" rx="7" fill="#0d1117"/>
+  <path d="M12 25.5H23" stroke="#8b949e" stroke-width="2.6" stroke-linecap="round"/>
+  <path d="M4.5 6.5L14.2 19.6Q16 22 17.8 19.6" fill="none" stroke="#58a6ff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M17.8 19.6L24.6 10.4" fill="none" stroke="#e3b341" stroke-width="3" stroke-linecap="round"/>
+  <path d="M27.8 5.6L21.4 8.6L26.4 12.4Z" fill="#e3b341"/>
+</svg>

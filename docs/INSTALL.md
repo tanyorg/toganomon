@@ -352,10 +352,10 @@ must be served over HTTP. Any static file server will do:
   `/var/www/html` as its document root; put the files below it.
 - Just to try it: `cd /var/www/html/toganomon && python3 -m http.server 8080`
 
-Put the three files of `web/` next to `go-arounds.json`:
+Put the four files of `web/` next to `go-arounds.json`:
 
 ```sh
-sudo install -m 0644 web/index.html web/goaround.js web/goaround.css /var/www/html/toganomon/
+sudo install -m 0644 web/index.html web/goaround.js web/goaround.css web/favicon.svg /var/www/html/toganomon/
 ```
 
 Open `http://<host>/toganomon/`. `?tz=Asia/Tokyo` sets the display time
