@@ -25,6 +25,7 @@
 //   ctx: { hex, flight, reg, from, to } (unix seconds); action: { label, run(item) }.
 // A layer may return items outside [from, to] (e.g. around the movement):
 // they are listed (BEFORE / AFTER) but not marked on the strip or the track.
+// An item with text gets a COPY button (date, time, title and text).
 //
 // Needs THREE, THREE.OrbitControls and the fat lines (Line2, LineSegments2,
 // LineGeometry, LineSegmentsGeometry, LineMaterial; three.js r147,
@@ -294,6 +295,47 @@
         }
     }
 
+    // YYYY-MM-DD in a time zone.
+    function day(t, timeZone) {
+        try {
+            const f = new Intl.DateTimeFormat('en-GB', { year: 'numeric', month: '2-digit', day: '2-digit', timeZone: timeZone || 'UTC' });
+            const p = {};
+            for (const x of f.formatToParts(new Date(t * 1000))) p[x.type] = x.value;
+            return `${p.year}-${p.month}-${p.day}`;
+        } catch (e) {
+            return new Date(t * 1000).toISOString().slice(0, 10);
+        }
+    }
+
+    // The clipboard text for an item: "date time[ - end] title", a blank
+    // line and the text. '' when the item has no text.
+    function copyText(it, timeZone) {
+        const text = it && it.text ? String(it.text).trim() : '';
+        if (!text) return '';
+        const when = `${day(it.t, timeZone)} ${clock(it.t, timeZone)}` + (it.dur ? ` - ${clock(it.t + it.dur, timeZone)}` : '');
+        return `${[when, it.title].filter(Boolean).join(' ')}\n\n${text}\n`;
+    }
+
+    // Copy to the clipboard. navigator.clipboard needs a secure context
+    // (HTTPS or localhost); on plain http fall back to execCommand('copy').
+    function toClipboard(text) {
+        if (typeof navigator !== 'undefined' && navigator.clipboard && window.isSecureContext) {
+            return navigator.clipboard.writeText(text);
+        }
+        return new Promise((resolve, reject) => {
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            ta.setAttribute('readonly', '');
+            ta.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0';
+            document.body.appendChild(ta);
+            ta.select();
+            let ok = false;
+            try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+            ta.remove();
+            if (ok) resolve(); else reject(new Error('copy failed'));
+        });
+    }
+
     function esc(s) {
         return String(s === null || s === undefined ? '' : s)
             .replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
@@ -307,7 +349,7 @@
 
     const Track3D = {
         validateRecord, parseLines, parseFile, saveDoc, saveName, dayName, partnerOf, reframe,
-        phaseAt, buildSamples, segments, sampleAt, oppositeEnd, groundFrame, spanSide, movementItems, clock, esc, addLayer,
+        phaseAt, buildSamples, segments, sampleAt, oppositeEnd, groundFrame, spanSide, movementItems, clock, day, copyText, esc, addLayer,
         GAP_S, MAX_POINTS,
     };
     if (typeof module !== 'undefined' && module.exports) {
@@ -947,8 +989,17 @@
                     ? `<div class="t3-moment"><em>OUTSIDE THE TRACK</em>${outside(sel)}</div>`
                     : `<div class="t3-moment"><em>AT THAT MOMENT</em>${moment(sel.t)}</div>`) +
                 `<div class="t3-near">±60 s: ${nearTxt}</div>` +
-                `<div class="t3-actions">${sel.action ? `<button type="button" class="t3-act">${esc(sel.action.label)}</button>` : ''}` +
+                `<div class="t3-actions">${sel.text ? '<button type="button" class="t3-copy">COPY</button>' : ''}` +
+                (sel.action ? `<button type="button" class="t3-act">${esc(sel.action.label)}</button>` : '') +
                 (spanSide(sel, T0(), T1()) ? '' : '<button type="button" class="t3-center">SHOW IN 3D</button>') + '</div>';
+            const copy = detail.querySelector('.t3-copy');
+            if (copy) copy.onclick = () => {
+                const done = label => {
+                    copy.textContent = label;
+                    setTimeout(() => { copy.textContent = 'COPY'; }, 1500);
+                };
+                toClipboard(copyText(sel, o.timeZone)).then(() => done('COPIED'), () => done('COPY FAILED'));
+            };
             const act = detail.querySelector('.t3-act');
             if (act) act.onclick = () => { try { sel.action.run(sel, api); } catch (e) { /* layer's own */ } };
             const center = detail.querySelector('.t3-center');
