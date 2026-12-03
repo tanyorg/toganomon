@@ -1658,18 +1658,20 @@ def prune_track_files(out_dir, now, keep_days):
 #   MLAT only  next to an MLAT position with no ADS-B position within
 #              COV_MLAT_S of it.
 # A track without any ADS-B position (an aircraft that sends none) is left out.
+# Each cell also counts the tracks that went through it: a fast aircraft
+# spends only seconds in a cell, so a time limit would hide the cells far out.
 # One summary per UTC day (coverage-YYYY-MM-DD.json, made again when its
 # tracks file changes) and their sum over the days kept (coverage.json, at
 # most every COV_EVERY_S), both in the tracks directory. No receiver position
 # is read or written, but the picture shows where the receiver is.
-COV_VERSION = 1
+COV_VERSION = 2
 COV_CELL_KM = 2.0
 COV_CELL_FT = 1000
 COV_GAP_S = 60
 COV_GAP_MAX_S = 600
 COV_MLAT_S = 30
 COV_STEP_S = 5
-COV_MIN_S = 120          # cells with less time (all kinds together) are left out
+COV_MIN_TRACKS = 3       # cells fewer tracks went through are left out
 COV_EVERY_S = 3600
 COV_DAYS_PER_RUN = 3     # day summaries made per run: the first runs catch up a few days at a time
 COV_FILE = "coverage.json"
@@ -1697,7 +1699,7 @@ def frame_to_en(a, c, frame):
 
 def coverage_of_track(rec, cells):
     """Add one saved track (a tracks day file record) to cells:
-    {(i east, j north, k height): [ADS-B s, gap s, MLAT-only s]}."""
+    {(i east, j north, k height): [ADS-B s, gap s, MLAT-only s, tracks]}."""
     fr = rec.get("frame") if isinstance(rec, dict) else None
     pts = rec.get("p") if isinstance(rec, dict) else None
     if not isinstance(fr, dict) or not isinstance(pts, list) or not _isnum(fr.get("true_track")):
@@ -1724,6 +1726,7 @@ def coverage_of_track(rec, cells):
         i = bisect.bisect_left(adsb, q[0] - COV_MLAT_S)
         return not (i < len(adsb) and adsb[i] <= q[0] + COV_MLAT_S)
 
+    seen = set()
     for p, q in zip(ps, ps[1:]):
         dt = q[0] - p[0]
         if dt <= 0 or dt > COV_GAP_MAX_S:
@@ -1736,7 +1739,11 @@ def coverage_of_track(rec, cells):
             key = (math.floor((p[1] + (q[1] - p[1]) * f) / COV_CELL_KM),
                    math.floor((p[2] + (q[2] - p[2]) * f) / COV_CELL_KM),
                    math.floor((p[3] + (q[3] - p[3]) * f) / COV_CELL_FT))
-            cells.setdefault(key, [0.0, 0.0, 0.0])[kind] += w
+            c = cells.setdefault(key, [0.0, 0.0, 0.0, 0])
+            c[kind] += w
+            if key not in seen:
+                seen.add(key)
+                c[3] += 1
 
 
 def coverage_of_day(path):
@@ -1752,8 +1759,9 @@ def coverage_of_day(path):
     return cells
 
 
-def _cov_rows(cells, min_s=0):
-    return [[i, j, k] + [round(v, 1) for v in vs] for (i, j, k), vs in sorted(cells.items()) if sum(vs) >= min_s]
+def _cov_rows(cells, min_tracks=0):
+    return [[i, j, k, round(a, 1), round(g, 1), round(m, 1), int(n)]
+            for (i, j, k), (a, g, m, n) in sorted(cells.items()) if n >= min_tracks]
 
 
 def _read_json(path):
@@ -1768,9 +1776,9 @@ def update_coverage(out_dir, now, force=False):
     """Make the day summaries that are missing or out of date (at most
     COV_DAYS_PER_RUN per run, newest day first) and, at most every
     COV_EVERY_S (at once while days are missing), coverage.json: the sum over
-    every tracks day file there, cells with at least COV_MIN_S only:
+    every tracks day file there, cells with at least COV_MIN_TRACKS only:
     {"v", "t", "params", "days": [first, last], "n_days", "complete",
-     "cells": [[i, j, k, adsb_s, gap_s, mlat_s], ...]}
+     "cells": [[i, j, k, adsb_s, gap_s, mlat_s, tracks], ...]}
     (cell i east, j north from the reference point; k height band above
     the airport). Returns True if coverage.json was written."""
     params = cov_params()
@@ -1813,13 +1821,13 @@ def update_coverage(out_dir, now, force=False):
             continue
         used.append(day)
         for r in rows:
-            if isinstance(r, list) and len(r) == 6 and all(_isnum(v) for v in r):
-                acc = total.setdefault((int(r[0]), int(r[1]), int(r[2])), [0.0, 0.0, 0.0])
-                for x in range(3):
+            if isinstance(r, list) and len(r) == 7 and all(_isnum(v) for v in r):
+                acc = total.setdefault((int(r[0]), int(r[1]), int(r[2])), [0.0, 0.0, 0.0, 0])
+                for x in range(4):
                     acc[x] += r[3 + x]
     doc = {"v": COV_VERSION, "t": now, "params": params,
            "days": [min(used), max(used)] if used else None, "n_days": len(used),
-           "complete": len(used) == len(days), "cells": _cov_rows(total, COV_MIN_S)}
+           "complete": len(used) == len(days), "cells": _cov_rows(total, COV_MIN_TRACKS)}
     write_atomic(out, json.dumps(doc, separators=(",", ":")))
     return True
 

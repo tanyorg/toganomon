@@ -226,7 +226,9 @@ older than `keep_days` are deleted. About 2 MB a day at an airport of some
 aircraft: cells of 2 km × 2 km (north-up, from the airport's reference
 point) × 1000 ft (above the airport), with the seconds of ADS-B positions,
 of gaps of 60 s or more (on the straight line between the two positions)
-and of MLAT-only positions. Tracks without any ADS-B position are left out.
+and of MLAT-only positions, and the number of tracks through each cell
+(cells fewer than 3 tracks went through are left out). Tracks without any
+ADS-B position are left out.
 Each UTC day gets `tracks/coverage-YYYY-MM-DD.json` (made again when its
 day file changes, a few days per run when catching up); their sum,
 `tracks/coverage.json`, is written at most once an hour and read by the
