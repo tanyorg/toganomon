@@ -10,8 +10,8 @@
 // SAVE writes the track shown as one HTML file that works offline (file://):
 // three.js, this file and track3d.css inline, the records (format
 // "toganomon-track", ADS-B positions only: MLAT results are the MLAT
-// network's, not to be passed on), the ground map as data: URLs and the
-// coverage cells. Layers (addLayer) are never saved. The file mounts with
+// network's, not to be passed on), the ground map as data: URLs and, when
+// COVERAGE is on, the coverage cells. Layers (addLayer) are never saved. The file mounts with
 // { offline: data }: no fetch, no day picker, no SAVE.
 //
 //   const v = Track3D.mount(element, {
@@ -427,7 +427,9 @@
         }
         const days = Array.isArray(doc.days) && doc.days.length === 2 ? doc.days.map(d => str(d, /^\d{4}-\d{2}-\d{2}$/)) : null;
         return { arp: [p.arp[0], p.arp[1]], cellKm: p.cell_km, cellFt: p.cell_ft, gapS: isNum(p.gap_s) ? p.gap_s : null,
-            days: days && days[0] && days[1] ? days : null, nDays: isNum(doc.n_days) ? doc.n_days : 0, cells };
+            days: days && days[0] && days[1] ? days : null, nDays: isNum(doc.n_days) ? doc.n_days : 0, cells,
+            // what the cells are when they are not this receiver's (tools/demo_coverage.py)
+            note: typeof doc.note === 'string' && doc.note.trim() ? doc.note.trim().slice(0, 60) : null };
     }
     // The cells to draw, below maxFt: { i, j, k, share of lost time,
     // level 0..3 (COV_LEVELS) }.
@@ -811,9 +813,12 @@
             } catch (e) { cov = null; }
             if (!cov) covDoc = null;
             covBtn.hidden = !cov;
-            if (cov) covBtn.title = `Where the receiver lost aircraft: ${cov.nDays} day(s) of saved tracks`
+            if (cov) covBtn.title = cov.note ? `Where the receiver lost aircraft: ${cov.note}`
+                : `Where the receiver lost aircraft: ${cov.nDays} day(s) of saved tracks`
                 + (cov.days ? ` (${cov.days[0]} – ${cov.days[1]} UTC)` : '');
-            if (!cov) setCoverage(false); else buildCoverage();
+            if (!cov) setCoverage(false);
+            else if (off && off.coverageOn === true && !covOn) setCoverage(true);
+            else buildCoverage();
         }
         function setCoverage(on) {
             covOn = on && !!cov;
@@ -1234,7 +1239,7 @@
             const phases = recs ? [...new Set(S.map(s => s.phase))] : [];
             $('.t3-legend').innerHTML = phases.map(p => sw(COL[p], PHASE_NAME[p])).join('') +
                 (S && S.some(x => x.mlat) ? sw(COL.mlat, 'MLAT', 't3-dash') : '') + sw(COL.gap, 'NO POS', 't3-dash') + sw(COL.mcp, 'SEL ALT', 't3-dash') +
-                (covOn ? sw(COL.cov, `LOST ≥${cov.gapS || 60}s`, 't3-box') : '') +
+                (covOn ? sw(COL.cov, `LOST ≥${cov.gapS || 60}s` + (cov.note ? ` · ${cov.note}` : ''), 't3-box') : '') +
                 rows.map(r => dot(r.color, r.label, r.key)).join('');
             $('.t3-legend').querySelectorAll('.t3-leg').forEach(b => {
                 b.onclick = () => {
@@ -1474,7 +1479,9 @@
                     for (const l of mapSrc.layers) layers.push({ half_km: l.half_km, image: await dataUrl(l.image) });
                     map = { arp: mapSrc.arp, attribution: mapSrc.attribution, layers };
                 }
-                const data = Object.assign(doc, { show: keep && keep.key, timeZone: o.timeZone, map, coverage: covDoc });
+                // coverage as on the screen: only when COVERAGE is on
+                const data = Object.assign(doc, { show: keep && keep.key, timeZone: o.timeZone, map,
+                    coverage: covOn ? covDoc : null, coverageOn: covOn });
                 const name = saveName(recs);
                 const html = offlineHtml({ title: `TRACK 3D · ${title.textContent}`, css, license, scripts, data });
                 const a = document.createElement('a');
