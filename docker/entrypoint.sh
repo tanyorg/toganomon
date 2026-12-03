@@ -8,6 +8,8 @@
 #
 # Environment:
 #   TOGANOMON_ICAO   airport, e.g. RJFF (needed without /etc/toganomon.toml)
+#   TOGANOMON_COVERAGE  1 = [tracks] coverage = true in that configuration
+#                    (TRACK 3D COVERAGE; default 0)
 #   AIRCRAFT_DB      tar1090-db directory (default: ultrafeeder's copy)
 #   FETCH_WX         0 = do not fetch METAR/TAF (default 1)
 set -u
@@ -29,11 +31,15 @@ else
         exit 2
     fi
     CONFIG=$STATE/toganomon.toml
+    if [ "${TOGANOMON_COVERAGE:-0}" = 1 ]; then COVERAGE=true; else COVERAGE=false; fi
     cat > "$CONFIG" <<EOF
 # Written by entrypoint.sh at container start; mount /etc/toganomon.toml to
 # use your own instead.
 [airport]
 icao = "$ICAO"
+
+[tracks]
+coverage = $COVERAGE
 
 [paths]
 aircraft = "/run/readsb/aircraft.json"
