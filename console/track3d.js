@@ -3,10 +3,16 @@
 // the view, the strip, the readout and the item list.
 //
 // Data: the day files of toganomon.py (save_tracks: tracks-YYYY-MM-DD.jsonl, one
-// movement per line, runway frame, no latitude/longitude), or a file saved
-// with SAVE (format "toganomon-track"). Every record read, from the server
-// or from a file, goes through validateRecord: bad points are dropped,
-// strings capped, sizes limited.
+// movement per line, runway frame, no latitude/longitude). Every record read
+// goes through validateRecord: bad points are dropped, strings capped, sizes
+// limited.
+//
+// SAVE writes the track shown as one HTML file that works offline (file://):
+// three.js, this file and track3d.css inline, the records (format
+// "toganomon-track", ADS-B positions only: MLAT results are the MLAT
+// network's, not to be passed on), the ground map as data: URLs and the
+// coverage cells. Layers (addLayer) are never saved. The file mounts with
+// { offline: data }: no fetch, no day picker, no SAVE.
 //
 //   const v = Track3D.mount(element, {
 //       base: 'tracks/',          // where the day files are
@@ -41,6 +47,11 @@
 
     const VERSION = 1;
     const FORMAT = 'toganomon-track';
+    // where this file was loaded from: SAVE fetches three.js and the CSS next to it
+    const SELF = typeof document !== 'undefined' && document.currentScript ? document.currentScript.src : '';
+    const LIB_DIR = 'lib/three-0.147.0/';
+    const LIB_FILES = ['three.min.js', 'OrbitControls.js', 'LineSegmentsGeometry.js', 'LineGeometry.js',
+        'LineMaterial.js', 'LineSegments2.js', 'Line2.js'];
     const MAX_POINTS = 5000;          // per record
     const MAX_RECORDS = 3000;         // per file
     const MAX_FILE_BYTES = 20e6;
@@ -131,16 +142,40 @@
         return parseLines(text);
     }
 
-    // The file SAVE writes: the records as they were read (lines of version 1).
+    // The records SAVE writes (lines of version 1): ADS-B positions only; a
+    // record left with fewer than 2 is dropped.
     function saveDoc(records) {
         return {
             format: FORMAT, version: VERSION,
             records: records.map(r => ({
                 v: VERSION, t: r.t, kind: r.kind, rwy: r.rwy, hex: r.hex, flight: r.flight, reg: r.reg,
                 type: r.type, cat: r.cat, src: r.src, landed: r.landed, elev_ft: r.elev, qnh: r.qnh,
-                frame: r.frame, t0: r.t0, p: r.p, ga: r.gaArr === null ? null : { arr_t: r.gaArr },
-            })),
+                frame: r.frame, t0: r.t0, p: r.p.filter(q => q[6] !== 1), ga: r.gaArr === null ? null : { arr_t: r.gaArr },
+            })).filter(r => r.p.length >= 2),
         };
+    }
+
+    // The offline page: { title, css, scripts: [text], license, data } -> HTML.
+    // Nothing in it may close its <script> or <style> early (in the scripts,
+    // "</script" and "<!--" occur in strings only, where "<\/" and "<\!" are
+    // the same).
+    function offlineHtml(page) {
+        const js = t => String(t).replace(/<(\/script|!--)/gi, '<\\$1');
+        const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+        const data = JSON.stringify(page.data).replace(/</g, '\\u003c');
+        return '<!doctype html>\n<html lang="en"><head><meta charset="utf-8">'
+            + '<meta name="viewport" content="width=device-width, initial-scale=1">'
+            + `<title>${esc(page.title)}</title>\n`
+            + `<!-- Saved from toganomon's Track 3D. Includes three.js r147:\n${String(page.license || '').replace(/--/g, '- -')}\n-->\n`
+            + `<style>${String(page.css).replace(/<\/(style)/gi, '<\\/$1')}\n`
+            + 'html, body { margin: 0; height: 100%; background: #0a0e13; }\n'
+            + '#t3 { height: 100%; box-sizing: border-box; padding: 6px 8px; }</style>\n'
+            + '</head><body><div id="t3"></div>\n'
+            + page.scripts.map(t => `<script>${js(t)}\n</script>\n`).join('')
+            + `<script type="application/json" id="t3-data">${data}</script>\n`
+            + '<script>Track3D.mount(document.getElementById(\'t3\'), '
+            + '{ offline: JSON.parse(document.getElementById(\'t3-data\').textContent) });</script>\n'
+            + '</body></html>\n';
     }
 
     function saveName(records) {
@@ -148,7 +183,7 @@
         const d = new Date(r.t * 1000).toISOString().replace(/[-:]/g, '').slice(0, 13);
         const kind = records.length > 1 ? 'ga' : r.kind;
         const who = (r.flight || r.hex).replace(/[^0-9A-Za-z]/g, '');
-        return `track-${d}Z-${who}-${kind}.json`;
+        return `track-${d}Z-${who}-${kind}.html`;
     }
 
     // ---------- geometry and time line ----------
@@ -429,7 +464,7 @@
     }
 
     const Track3D = {
-        validateRecord, parseLines, parseFile, saveDoc, saveName, dayName, partnerOf, chainOf, reframe,
+        validateRecord, parseLines, parseFile, saveDoc, saveName, offlineHtml, dayName, partnerOf, chainOf, reframe,
         phaseAt, buildSamples, segments, sampleAt, oppositeEnd, groundFrame, spanSide, movementItems, clock, day, copyText, esc, addLayer,
         parseCoverage, coverageBoxes, hasDay, GAP_S, MAX_POINTS, COV_LEVELS, COV_MIN_BAD,
     };
@@ -449,6 +484,12 @@
 
     Track3D.mount = function (el, options) {
         const o = Object.assign({ base: 'tracks/', timeZone: 'UTC', map: null }, options || {});
+        const off = o.offline && typeof o.offline === 'object' ? o.offline : null;
+        if (off) {
+            o.timeZone = typeof off.timeZone === 'string' ? off.timeZone : 'UTC';
+            o.map = off.map || null;
+            o.coverage = off.coverage || null;
+        }
         if (o.coverage === undefined) o.coverage = o.base + 'coverage.json';
         const THREE = root.THREE;
         el.classList.add('t3');
@@ -458,8 +499,7 @@
   <select class="t3-pick" aria-label="Movement"></select>
   <span class="t3-title"></span>
   <span class="t3-sp"></span>
-  <button type="button" class="t3-save" title="Save this track as a file">SAVE</button>
-  <label class="t3-openlbl" title="Open a saved track file">OPEN<input type="file" class="t3-file" accept=".json,.jsonl,application/json" hidden></label>
+  <button type="button" class="t3-save" hidden title="Save this track as one HTML file that opens offline (ADS-B positions only)">SAVE</button>
 </div>
 <div class="t3-main">
   <div class="t3-view">
@@ -697,17 +737,25 @@
         function loadTexture(href) {
             return new Promise((ok, fail) => new THREE.TextureLoader().load(href, ok, undefined, fail));
         }
+        // what SAVE puts in the file: the map with its images' URLs, coverage.json
+        let mapSrc = null, covDoc = null;
         async function loadMap(url) {
             try {
-                const res = await fetch(url, { cache: 'no-cache' });
-                const meta = res.ok ? await res.json() : null;
+                let meta = url, base = new URL(location.href);
+                if (typeof url === 'string') {
+                    const res = await fetch(url, { cache: 'no-cache' });
+                    meta = res.ok ? await res.json() : null;
+                    base = new URL(url, location.href);
+                }
                 if (!meta || !Array.isArray(meta.arp) || !isNum(meta.arp[0]) || !isNum(meta.arp[1])
                     || !Array.isArray(meta.layers)) return;
-                const base = new URL(url, location.href);
-                const layers = [];
+                const layers = [], src = [];
                 for (const l of meta.layers.slice(0, 4)) {
                     if (!l || !isNum(l.half_km) || l.half_km <= 0 || l.half_km > 1000 || typeof l.image !== 'string') continue;
-                    const tex = await loadTexture(new URL(l.image, base).href);
+                    const href = new URL(l.image, base).href;
+                    if (off && !href.startsWith('data:image/')) continue;
+                    const tex = await loadTexture(href);
+                    src.push({ half_km: l.half_km, image: href });
                     tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
                     // shared by the planes: kept when the ground is rebuilt
                     tex.userData.keep = true;
@@ -716,6 +764,7 @@
                 if (!layers.length) return;
                 layers.sort((x, y) => y.half_km - x.half_km);
                 mapInfo = { arp: meta.arp, layers };
+                mapSrc = { arp: meta.arp, attribution: typeof meta.attribution === 'string' ? meta.attribution.slice(0, 80) : '', layers: src };
                 const attr = $('.t3-attr');
                 attr.textContent = typeof meta.attribution === 'string' ? meta.attribution.slice(0, 80) : '';
                 attr.hidden = !attr.textContent;
@@ -754,9 +803,13 @@
             if (!o.coverage || Date.now() - covAt < 10 * 60 * 1000) return;
             covAt = Date.now();
             try {
-                const res = await fetch(o.coverage, { cache: 'no-cache' });
-                cov = res.ok ? parseCoverage(await res.json()) : null;
+                if (typeof o.coverage === 'string') {
+                    const res = await fetch(o.coverage, { cache: 'no-cache' });
+                    covDoc = res.ok ? await res.json() : null;
+                } else covDoc = o.coverage;
+                cov = parseCoverage(covDoc);
             } catch (e) { cov = null; }
+            if (!cov) covDoc = null;
             covBtn.hidden = !cov;
             if (cov) covBtn.title = `Where the receiver lost aircraft: ${cov.nDays} day(s) of saved tracks`
                 + (cov.days ? ` (${cov.days[0]} – ${cov.days[1]} UTC)` : '');
@@ -1180,7 +1233,7 @@
             const dot = (c, t, key) => `<button type="button" class="t3-leg" data-row="${esc(key)}" aria-pressed="${show[key] !== false}"><i class="t3-dot" style="background:${esc(c)}"></i>${esc(t)}</button>`;
             const phases = recs ? [...new Set(S.map(s => s.phase))] : [];
             $('.t3-legend').innerHTML = phases.map(p => sw(COL[p], PHASE_NAME[p])).join('') +
-                sw(COL.mlat, 'MLAT', 't3-dash') + sw(COL.gap, 'NO POS', 't3-dash') + sw(COL.mcp, 'SEL ALT', 't3-dash') +
+                (S && S.some(x => x.mlat) ? sw(COL.mlat, 'MLAT', 't3-dash') : '') + sw(COL.gap, 'NO POS', 't3-dash') + sw(COL.mcp, 'SEL ALT', 't3-dash') +
                 (covOn ? sw(COL.cov, `LOST ≥${cov.gapS || 60}s`, 't3-box') : '') +
                 rows.map(r => dot(r.color, r.label, r.key)).join('');
             $('.t3-legend').querySelectorAll('.t3-leg').forEach(b => {
@@ -1320,6 +1373,7 @@
 
         // show one record (with its go-around partner)
         function show1(r, pool) {
+            shown = r;
             const pair = chainOf(r, pool);
             const other = pair.length > 1;
             recs = pair;
@@ -1341,6 +1395,7 @@
             renderLegend(); renderList(); renderDetail(); resize();
             const ga = items.find(x => x.tag === 'G/A');
             setT(ga ? ga.t - 40 : a.kind === 'arr' ? a.t - 60 : T0());
+            saveBtn.hidden = !canSave();
             loadLayers(++loadSeq);
             loadCoverage();
         }
@@ -1351,6 +1406,7 @@
             ++loadSeq;
             setPlaying(false);
             recs = null; S = null; RUNS = null; items = []; sel = null;
+            saveBtn.hidden = true;
             frame0 = frame || null;
             dispose(trackG); dispose(markG); dispose(selG);
             pickTracks = []; pickMarks = [];
@@ -1380,35 +1436,60 @@
             }
         }
 
-        // SAVE / OPEN
-        $('.t3-save').onclick = () => {
-            if (!recs) return;
-            const blob = new Blob([JSON.stringify(saveDoc(recs))], { type: 'application/json' });
-            const a = document.createElement('a');
-            a.href = URL.createObjectURL(blob);
-            a.download = saveName(recs);
-            document.body.appendChild(a);
-            a.click();
-            a.remove();
-            setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-        };
-        $('.t3-file').onchange = ev => {
-            const f = ev.target.files && ev.target.files[0];
-            ev.target.value = '';
-            if (!f) return;
-            if (f.size > MAX_FILE_BYTES) { message('The file is too large.'); return; }
-            const rd = new FileReader();
-            rd.onload = () => {
-                const got = parseFile(String(rd.result));
-                if (!got.records.length) { message('No track could be read from this file.'); return; }
-                day = { name: f.name, records: got.records };
-                fillPick(got.records[got.records.length - 1].key);
-                show1(got.records[got.records.length - 1], got.records);
-                message(got.bad ? `${got.bad} line(s) of the file could not be read.` : '');
-                setTimeout(() => message(''), 4000);
-            };
-            rd.onerror = () => message('The file cannot be read.');
-            rd.readAsText(f);
+        // SAVE: one HTML file for offline use (see the top of this file)
+        const saveBtn = $('.t3-save');
+        let shown = null;        // the record show1 was given (the file opens it)
+        function canSave() {
+            return !off && !!SELF && !!recs && saveDoc(recs).records.length > 0;
+        }
+        async function text(url) {
+            const res = await fetch(url, { cache: 'no-cache' });
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            return res.text();
+        }
+        function dataUrl(href) {
+            return fetch(href, { cache: 'no-cache' }).then(r => {
+                if (!r.ok) throw new Error(`HTTP ${r.status}`);
+                return r.blob();
+            }).then(b => new Promise((ok, fail) => {
+                const rd = new FileReader();
+                rd.onload = () => ok(String(rd.result));
+                rd.onerror = () => fail(new Error('read'));
+                rd.readAsDataURL(b);
+            }));
+        }
+        saveBtn.onclick = async () => {
+            if (!canSave() || saveBtn.disabled) return;
+            const doc = saveDoc(recs), keep = shown;
+            saveBtn.disabled = true;
+            message('Saving…');
+            try {
+                const lib = new URL(LIB_DIR, SELF);
+                const [css, license, ...scripts] = await Promise.all([
+                    text(new URL('track3d.css', SELF)), text(new URL('LICENSE', lib)).catch(() => 'MIT License, three.js authors'),
+                    ...LIB_FILES.map(f => text(new URL(f, lib))), text(SELF)]);
+                let map = null;
+                if (mapSrc) {
+                    const layers = [];
+                    for (const l of mapSrc.layers) layers.push({ half_km: l.half_km, image: await dataUrl(l.image) });
+                    map = { arp: mapSrc.arp, attribution: mapSrc.attribution, layers };
+                }
+                const data = Object.assign(doc, { show: keep && keep.key, timeZone: o.timeZone, map, coverage: covDoc });
+                const name = saveName(recs);
+                const html = offlineHtml({ title: `TRACK 3D · ${title.textContent}`, css, license, scripts, data });
+                const a = document.createElement('a');
+                a.href = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
+                a.download = name;
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+                setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+                message('');
+            } catch (e) {
+                message(`Cannot save: ${e.message}`);
+            } finally {
+                saveBtn.disabled = false;
+            }
         };
 
         // compass: north projected on the screen from the view's centre
@@ -1485,6 +1566,16 @@
         dayIn.value = new Date().toISOString().slice(0, 10);
         fillPick();
         renderDetail();
+        if (off) {
+            dayIn.hidden = true;
+            const got = parseFile(JSON.stringify({ format: off.format, version: off.version, records: off.records }));
+            if (got.records.length) {
+                day = { name: 'saved', records: got.records };
+                const r = got.records.find(x => x.key === off.show) || got.records[got.records.length - 1];
+                fillPick(r.key);
+                show1(r, got.records);
+            } else message('No track could be read from this file.');
+        }
 
         const api = { openMovement, openDay, resize, setT, setMap, play: (from, sp) => { if (sp) setSpeed(sp); if (isNum(from)) setT(from); setPlaying(true); } };
         return api;

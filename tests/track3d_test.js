@@ -65,16 +65,37 @@ t('parseLines: one per movement (later line wins), bad lines counted', () => {
     assert.strictEqual(out.records[1].kind, 'dep');
 });
 
-t('saveDoc / parseFile round trip; a day file also opens', () => {
+t('saveDoc: ADS-B positions only, round trip through parseFile', () => {
     const r = T.validateRecord(rec());
     const text = JSON.stringify(T.saveDoc([r]));
     const back = T.parseFile(text);
     assert.strictEqual(back.records.length, 1);
-    assert.deepStrictEqual(back.records[0].p, r.p);
+    assert.deepStrictEqual(back.records[0].p, r.p.filter(q => q[6] === 0));      // the MLAT point left out
+    assert.ok(!text.includes(',1,null]'));
+    // a track with fewer than 2 ADS-B positions is not saved at all
+    const m = T.validateRecord(rec({ src: 'mlat', p: [[0, -30, 1, 6000, 230, -900, 1, null], [450, -15, 0, 3000, 180, -800, 1, null], [500, -14, 0, 2900, 180, -800, 0, null]] }));
+    assert.deepStrictEqual(T.saveDoc([m]).records, []);
+    assert.strictEqual(T.saveDoc([r, m]).records.length, 1);
     assert.strictEqual(T.parseFile(JSON.stringify(rec()) + '\n').records.length, 1);
     assert.strictEqual(T.parseFile('{"format":"other","version":1,"records":[]}').records.length, 0);
     assert.strictEqual(T.parseFile(null).records.length, 0);
-    assert.strictEqual(T.saveName([r]), 'track-20261201T0440Z-ABC123-arr.json');
+    assert.strictEqual(T.saveName([r]), 'track-20261201T0440Z-ABC123-arr.html');
+});
+
+t('offlineHtml: one page, nothing closes a script or the style early', () => {
+    const html = T.offlineHtml({
+        title: 'TRACK 3D · A<B', css: '.a{} </style><b>', license: 'MIT -- x',
+        scripts: ['var a = "</script><script>alert(1)</script>"; var b = "<!--";', 'var c = 1;'],
+        data: { records: [], note: '</script><!--' },
+    });
+    assert.strictEqual((html.match(/<\/script>/g) || []).length, 4);              // 2 scripts, data, boot
+    assert.strictEqual((html.match(/<\/style>/g) || []).length, 1);
+    assert.strictEqual((html.match(/<!--/g) || []).length, 1);                     // the licence comment only
+    assert.ok(html.includes('<title>TRACK 3D · A&lt;B</title>'));
+    assert.ok(html.includes('MIT - - x'));
+    const data = html.match(/<script type="application\/json" id="t3-data">(.*?)<\/script>/)[1];
+    assert.deepStrictEqual(JSON.parse(data), { records: [], note: '</script><!--' });
+    assert.ok(html.includes('{ offline: JSON.parse('));
 });
 
 t('partnerOf: only the climb toganomon marked as a go-around, with its arrival', () => {
