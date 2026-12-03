@@ -11,6 +11,10 @@
 //   url, pollMs (60000; 0 = no polling), timeZone,
 //   flightLink(g) -> { href, label } | null   (default: FlightAware for a callsign)
 //   extraLinks(g, element)    add more links to an open entry (may be async)
+//   open3d(movement)          a 3D button on an open entry that can have a
+//                             3D track (movementOf): show it (e.g. TRACK 3D)
+//   has3d(g) -> bool | Promise<bool>   show that button only if true
+//                             (default: always)
 //   storage: { load() -> object | null, save(object) }   which entries are open
 //            (default: localStorage key 'toganomon')
 // GoAroundView.unlockChime() / chime(ctx): a chime for a new go-around
@@ -441,6 +445,18 @@
             a.textContent = link.label;
             info.appendChild(a);
         }
+        const mv = o.open3d ? movementOf(g) : null;
+        if (mv) {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'ga-3d';
+            b.textContent = '3D ▸';
+            b.title = 'Show the whole go-around in TRACK 3D';
+            b.hidden = true;
+            b.addEventListener('click', () => o.open3d(mv));
+            info.appendChild(b);
+            Promise.resolve(o.has3d ? o.has3d(g) : true).then(ok => { b.hidden = !ok; }, () => {});
+        }
         if (o.extraLinks) {
             const extra = document.createElement('div');
             extra.className = 'ga-extra';
@@ -470,6 +486,14 @@
         return fig;
     }
 
+    // The movement to open in a 3D track view (Track3D openMovement): the
+    // go-around's climb, or null for a missed approach above the gate (no
+    // arrival or departure, so no saved track) or an entry without hex.
+    function movementOf(g) {
+        if (!g || g.missed || typeof g.hex !== 'string' || !/^[0-9a-f]{6}$/i.test(g.hex) || typeof g.t !== 'number') return null;
+        return { hex: g.hex.toLowerCase(), kind: 'ga', t: g.t, flight: g.flight || null, rwy: g.rwy || null };
+    }
+
     function fitPlot(fig) {
         const s = fig.querySelector('svg');
         const overlay = fig.querySelector('.ga-overlay');
@@ -482,7 +506,7 @@
     function mount(list, options) {
         const o = Object.assign({
             url: 'go-arounds.json', pollMs: 60000, timeZone: 'UTC', flightLink: flightAware,
-            extraLinks: null, storage: null, groups: true,
+            extraLinks: null, storage: null, groups: true, open3d: null, has3d: null,
         }, options || {});
         const store = o.storage || localStore('toganomon');
         list.classList.add('ga-view');
@@ -669,7 +693,7 @@
     const api = {
         mount, unlockChime, chime, clock, ordinal, whereText, title, typeText, climbText, outcomeText, windText, infoLines, legend,
         runwayOf, trackGeometry, trackAt, openIds, plotInset, flightAware,
-        dayNumber, groupOf, groupItems, groupSummary, attachTracks,
+        dayNumber, groupOf, groupItems, groupSummary, attachTracks, movementOf,
     };
     if (typeof module === 'object' && module.exports) module.exports = api;
     else root.GoAroundView = api;

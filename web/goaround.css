@@ -53,6 +53,10 @@
 .ga-link { display: inline-block; margin-top: 2px; color: #58a6ff; text-decoration: none; pointer-events: auto; }
 .ga-link:hover { text-decoration: underline; }
 .ga-extra .ga-link { margin-right: 8px; }
+.ga-3d { display: block; margin-top: 4px; font: inherit; font-size: 11px; color: #58a6ff; background: transparent;
+    border: 1px solid #30363d; border-radius: 4px; padding: 1px 6px; cursor: pointer; pointer-events: auto; }
+.ga-3d:hover { border-color: #58a6ff; }
+.ga-3d[hidden] { display: none; }
 .ga-fig {
     position: relative;
     margin-top: 4px;
