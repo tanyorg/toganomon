@@ -431,7 +431,7 @@
       <button type="button" class="t3-follow" aria-pressed="true">FOLLOW</button>
       <label>HEIGHT ×<select class="t3-exag">${EXAGS.map(x => `<option${x === 3 ? ' selected' : ''}>${x}</option>`).join('')}</select></label>
       <button type="button" class="t3-cov" aria-pressed="false" hidden title="Where the receiver lost aircraft (saved tracks)">COVERAGE</button>
-      <label class="t3-covlbl" hidden>BELOW<select class="t3-covmax">${COV_HEIGHTS.map(x => `<option value="${x}"${x === 5000 ? ' selected' : ''}>${x.toLocaleString('en-US')}</option>`).join('')}</select>FT</label>
+      <label class="t3-covlbl" hidden>BELOW<select class="t3-covmax">${COV_HEIGHTS.map(x => `<option value="${x}"${x === COV_HEIGHTS[COV_HEIGHTS.length - 1] ? ' selected' : ''}>${x.toLocaleString('en-US')}</option>`).join('')}</select>FT</label>
     </div>
     <div class="t3-legend"></div>
     <svg class="t3-compass" viewBox="-24 -24 48 48" aria-label="North" role="img"><circle r="22"></circle><g class="t3-needle"><path class="t3-n" d="M0 -17 L5 0 L-5 0 Z"></path><path class="t3-s" d="M0 17 L5 0 L-5 0 Z"></path><text class="t3-nt" y="-19" text-anchor="middle">N</text></g></svg>
@@ -687,7 +687,7 @@
 
         // Coverage cells: boxes in a north-up group at the reference point,
         // turned into the runway frame like the map; heights as the track's.
-        let cov = null, covOn = false, covMax = 5000, covAt = 0;
+        let cov = null, covOn = false, covMax = COV_HEIGHTS[COV_HEIGHTS.length - 1], covAt = 0;
         const covBtn = $('.t3-cov'), covLbl = $('.t3-covlbl');
         function buildCoverage() {
             dispose(covG);
