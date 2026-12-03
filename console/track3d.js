@@ -47,6 +47,7 @@
     const MAX_STR = 40;
     const GAP_S = 60;                 // longer without a point: drawn as a gap (as in goaround.js)
     const GA_PAIR_S = 900;            // arrival -> departure of one go-around, at most
+    const GA_LOOP_S = 3600;           // go-around climb -> the next arrival of the loop, at most
     const KM_PER_DEG = 111.2;
     const FT_KM = 0.0003048;
 
@@ -169,6 +170,24 @@
         return null;
     }
 
+    // The whole go-around loop a record belongs to, in time order: the
+    // approach, the go-around climb, the next arrival of the aircraft
+    // (within GA_LOOP_S; the landing, or the next go-around and so on).
+    // [rec] alone when it is not part of a go-around.
+    function chainOf(rec, records) {
+        const same = records.filter(r => r.hex === rec.hex).sort((x, y) => x.t - y.t);
+        const linked = (x, y) => (x.kind === 'arr' && y.kind === 'dep' && y.gaArr !== null && Math.abs(y.gaArr - x.t) < 1)
+            || (x.kind === 'dep' && x.gaArr !== null && y.kind === 'arr' && y.t > x.t && y.t - x.t <= GA_LOOP_S);
+        const i = same.indexOf(rec);
+        if (i < 0) return [rec];
+        let a = i, b = i;
+        while (a > 0 && linked(same[a - 1], same[a])) a--;
+        while (b + 1 < same.length && linked(same[b], same[b + 1])) b++;
+        const chain = same.slice(a, b + 1);
+        // an arrival followed by a departure that is not its go-around is not a loop
+        return chain.some(r => r.kind === 'dep') ? chain : [rec];
+    }
+
     // (along, cross) in frame `from` -> the same place in frame `to`
     // (local flat earth around the runways; fine within a few tens of km).
     function reframe(a, c, from, to) {
@@ -183,9 +202,14 @@
     }
 
     // Phase of a time: arrival "app" then "ldg"; departure "dep"; a
-    // go-around "app" until the arrival's time, then "ga".
+    // go-around (chainOf) "app" until the first arrival's time, then "ga"
+    // round the loop, then "ldg" from the arrival that ends it (if saved).
     function phaseAt(t, recs) {
-        if (recs.length > 1) return t < recs[0].t ? 'app' : 'ga';
+        if (recs.length > 1) {
+            const last = recs[recs.length - 1];
+            if (t < recs[0].t) return 'app';
+            return last.kind === 'arr' && t >= last.t ? 'ldg' : 'ga';
+        }
         if (recs[0].kind === 'dep') return 'dep';
         return t < recs[0].t ? 'app' : 'ldg';
     }
@@ -286,10 +310,11 @@
     // Items of the movements themselves (EVENT row).
     function movementItems(recs) {
         if (recs.length > 1) {
-            return [
-                { t: recs[0].t, row: 'event', tag: 'ARR', title: `Approach through the gate, RWY ${recs[0].rwy}` },
-                { t: recs[1].t, row: 'event', tag: 'G/A', title: `Go-around climb through the gate, RWY ${recs[1].rwy}` },
-            ];
+            return recs.map((r, i) => (r.kind === 'dep'
+                ? { t: r.t, row: 'event', tag: 'G/A', title: `Go-around climb through the gate, RWY ${r.rwy}` }
+                : i === recs.length - 1
+                    ? { t: r.t, row: 'event', tag: 'ARR', title: r.landed ? `Landing, RWY ${r.rwy}` : `Arrival through the gate, RWY ${r.rwy}` }
+                    : { t: r.t, row: 'event', tag: 'ARR', title: `Approach through the gate, RWY ${r.rwy}` }));
         }
         const r = recs[0];
         if (r.kind === 'dep') return [{ t: r.t, row: 'event', tag: 'DEP', title: `Departure, RWY ${r.rwy}` }];
@@ -391,7 +416,7 @@
     }
 
     const Track3D = {
-        validateRecord, parseLines, parseFile, saveDoc, saveName, dayName, partnerOf, reframe,
+        validateRecord, parseLines, parseFile, saveDoc, saveName, dayName, partnerOf, chainOf, reframe,
         phaseAt, buildSamples, segments, sampleAt, oppositeEnd, groundFrame, spanSide, movementItems, clock, day, copyText, esc, addLayer,
         parseCoverage, coverageBoxes, GAP_S, MAX_POINTS, COV_LEVELS, COV_MIN_BAD,
     };
@@ -1284,8 +1309,8 @@
 
         // show one record (with its go-around partner)
         function show1(r, pool) {
-            const other = partnerOf(r, pool);
-            const pair = other ? (r.kind === 'arr' ? [r, other] : [other, r]) : [r];
+            const pair = chainOf(r, pool);
+            const other = pair.length > 1;
             recs = pair;
             frame0 = recs[0].frame;
             S = buildSamples(recs);
@@ -1293,7 +1318,8 @@
             sel = null;
             setPlaying(false);
             const a = recs[0];
-            title.textContent = [a.flight || a.hex.toUpperCase(), a.reg, a.type, other ? `G/A RWY ${a.rwy}` : `${a.kind.toUpperCase()} RWY ${a.rwy}`]
+            title.textContent = [a.flight || a.hex.toUpperCase(), a.reg, a.type, other ? `G/A RWY ${a.rwy}` + (pair[pair.length - 1].kind === 'arr' ? ` → ARR RWY ${pair[pair.length - 1].rwy}` : '')
+                : `${a.kind.toUpperCase()} RWY ${a.rwy}`]
                 .filter(Boolean).join(' · ');
             items = movementItems(recs);
             rows = [{ key: 'event', label: 'EVENT', color: COL.event }];
