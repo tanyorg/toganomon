@@ -228,11 +228,25 @@ point) × 1000 ft (above the airport), with the seconds of ADS-B positions,
 of gaps of 60 s or more (on the straight line between the two positions)
 and of MLAT-only positions, and the number of tracks through each cell
 (cells fewer than 3 tracks went through are left out). Tracks without any
-ADS-B position are left out.
+ADS-B position are left out. The saved tracks are this airport's arrivals
+and departures only, 15 minutes of each: overflights and other airports'
+traffic are not counted, so the picture is good along the airport's
+routes and thin away from them.
 Each UTC day gets `tracks/coverage-YYYY-MM-DD.json` (made again when its
 day file changes, a few days per run when catching up); their sum,
 `tracks/coverage.json`, is written at most once an hour and read by the
-console. Turning it off deletes these files. No receiver position is read
+console, with `tracks/coverage.kml` (every height) and
+`tracks/coverage-low.kml` (below 5000 ft): each column of cells flattened
+to a square, from 15 % lost, for a map. tar1090 reads such a file with a
+line in its `config.js` (kept when tar1090 is updated):
+
+```js
+add_kml_overlay('/toganomon/tracks/coverage-low.kml', 'lost_low', 0.6);
+add_kml_overlay('/toganomon/tracks/coverage.kml', 'lost_all', 0.6);
+```
+
+The layers are then in tar1090's layer menu (custom_lost_low, ...); reload
+the page to see a newer file. Turning it off deletes these files. No receiver position is read
 or written, but the picture shows where the receiver is: do not share it
 if that matters to you.
 
