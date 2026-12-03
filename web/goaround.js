@@ -9,7 +9,9 @@
 //
 // Options (all optional):
 //   url, pollMs (60000; 0 = no polling), timeZone,
-//   flightLink(g) -> { href, label } | null   (default: FlightAware for a callsign)
+//   flightLink(g) -> { href, label } | null   one link of your own instead of
+//                             the file's "links" ([web] flight_links in
+//                             toganomon.toml; FlightAware when the file has none)
 //   extraLinks(g, element)    add more links to an open entry (may be async)
 //   open3d(movement)          a 3D button on an open entry that can have a
 //                             3D track (movementOf): show it (e.g. TRACK 3D)
@@ -327,6 +329,27 @@
         return figW - inset >= PLOT_MIN_W ? inset : 0;
     }
 
+    // The buttons of [web] flight_links (go-arounds.json "links") for g:
+    // [{ href, label }], {flight} {hex} {reg} {date} (UTC day) filled in,
+    // URL-encoded. A link that needs a field g has not, or that is not
+    // http(s), is left out.
+    function linksFor(g, templates) {
+        if (!g || !Array.isArray(templates)) return [];
+        const d = typeof g.t === 'number' ? new Date(g.t * 1000).toISOString().slice(0, 10) : '';
+        const val = { flight: String(g.flight || '').trim(), hex: String(g.hex || '').toLowerCase(), reg: String(g.reg || '').trim(), date: d };
+        const out = [];
+        for (const x of templates.slice(0, 10)) {
+            if (!x || typeof x.label !== 'string' || typeof x.url !== 'string' || !/^https?:\/\/\S+$/.test(x.url)) continue;
+            let ok = true;
+            const href = x.url.replace(/\{([^}]*)\}/g, (_, k) => {
+                if (!Object.prototype.hasOwnProperty.call(val, k) || !val[k]) { ok = false; return ''; }
+                return encodeURIComponent(val[k]);
+            });
+            if (ok) out.push({ href, label: x.label.slice(0, 40) });
+        }
+        return out;
+    }
+
     function flightAware(g) {
         return g.flight
             ? { href: 'https://www.flightaware.com/live/flight/' + encodeURIComponent(g.flight), label: 'FLIGHTAWARE ↗' }
@@ -451,8 +474,7 @@
             actions.appendChild(b);
             Promise.resolve(o.has3d ? o.has3d(g) : true).then(ok => { b.hidden = !ok; }, () => {});
         }
-        const link = o.flightLink ? o.flightLink(g) : null;
-        if (link) {
+        for (const link of o.linksOf(g)) {
             const a = document.createElement('a');
             a.className = 'ga-link';
             a.href = link.href;
@@ -510,12 +532,15 @@
 
     function mount(list, options) {
         const o = Object.assign({
-            url: 'go-arounds.json', pollMs: 60000, timeZone: 'UTC', flightLink: flightAware,
+            url: 'go-arounds.json', pollMs: 60000, timeZone: 'UTC', flightLink: null,
             extraLinks: null, storage: null, groups: true, open3d: null, has3d: null,
         }, options || {});
         const store = o.storage || localStore('toganomon');
         list.classList.add('ga-view');
-        let items = [], airport = null, open = new Set(), timer = null;
+        let items = [], airport = null, open = new Set(), timer = null, docLinks = null;
+        // the links of an entry: your flightLink, else the file's, else FlightAware
+        o.linksOf = g => (o.flightLink ? [o.flightLink(g)].filter(Boolean)
+            : docLinks ? linksFor(g, docLinks) : [flightAware(g)].filter(Boolean));
         // ids drawn since their heading was opened: render() rebuilds every
         // figure, and only a newly opened one is drawn again
         const drawn = new Set();
@@ -633,6 +658,7 @@
                 if (Array.isArray(data.go_arounds)) {
                     items = data.go_arounds;
                     airport = data.airport || null;
+                    docLinks = Array.isArray(data.links) ? data.links : null;
                     for (const [name, f] of Object.entries(trackFiles)) {
                         if (f.state === 'ok') attachTracks(items, name, f.tracks);
                     }
@@ -698,7 +724,7 @@
     const api = {
         mount, unlockChime, chime, clock, ordinal, whereText, title, typeText, climbText, outcomeText, windText, infoLines, legend,
         runwayOf, trackGeometry, trackAt, openIds, plotInset, flightAware,
-        dayNumber, groupOf, groupItems, groupSummary, attachTracks, movementOf,
+        dayNumber, groupOf, groupItems, groupSummary, attachTracks, movementOf, linksFor,
     };
     if (typeof module === 'object' && module.exports) module.exports = api;
     else root.GoAroundView = api;

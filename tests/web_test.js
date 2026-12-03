@@ -280,6 +280,23 @@ t('movementOf: the go-around climb for TRACK 3D, none for a missed approach', ()
     assert.strictEqual(v.movementOf(null), null);
 });
 
+t('linksFor: fields filled in and encoded, links needing a missing field left out', () => {
+    const tpl = [
+        { label: 'FA', url: 'https://www.flightaware.com/live/flight/{flight}' },
+        { label: 'ADSBX', url: 'https://globe.adsbexchange.com/?icao={hex}&showTrace={date}' },
+        { label: 'REG', url: 'https://www.jetphotos.com/registration/{reg}' },
+        { label: 'BAD', url: 'javascript:alert(1)' },
+        { label: 'ODD', url: 'https://x/{nope}' },
+    ];
+    const g = { t: 1796269165, flight: 'ABL453 ', hex: 'ABC123', reg: null };
+    assert.deepStrictEqual(v.linksFor(g, tpl), [
+        { href: 'https://www.flightaware.com/live/flight/ABL453', label: 'FA' },
+        { href: 'https://globe.adsbexchange.com/?icao=abc123&showTrace=2026-12-03', label: 'ADSBX' },
+    ]);
+    assert.strictEqual(v.linksFor({ flight: 'A/B?' }, tpl)[0].href, 'https://www.flightaware.com/live/flight/A%2FB%3F');
+    assert.deepStrictEqual(v.linksFor(g, null), []);
+});
+
 if (failed) {
     console.log(`${failed} failed`);
     process.exit(1);
