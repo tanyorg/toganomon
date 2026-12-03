@@ -169,7 +169,9 @@ This starts three containers:
   coloured by phase; MLAT parts are dashed, gaps of over 60 s with no
   position are a thin dotted line (NO POS). **SAVE** downloads the movement
   as one HTML file (about 1.4 MB) that opens offline in a browser, map and
-  COVERAGE included. It holds the ADS-B positions only: MLAT results are
+  COVERAGE included (on an iPhone or iPad, open it in an app that shows
+  local HTML files: the Files app and Safari do not run it). It holds the
+  ADS-B positions only: MLAT results are
   the MLAT network's and not yours to pass on. With COVERAGE on, the file
   shows where your receiver is, like the console does.
   Movements are saved by `toganomon.py` once readsb's `trace_full` covers
