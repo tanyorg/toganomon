@@ -435,6 +435,22 @@
             line.textContent = text;
             info.appendChild(line);
         });
+        // one row of small buttons: 3D, then the flight link; extraLinks
+        // (e.g. recordings) on the next row, in the same style (.ga-link)
+        const actions = document.createElement('div');
+        actions.className = 'ga-actions';
+        const mv = o.open3d ? movementOf(g) : null;
+        if (mv) {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'ga-link ga-3d';
+            b.textContent = '3D ▸';
+            b.title = 'Show the whole go-around in TRACK 3D';
+            b.hidden = true;
+            b.addEventListener('click', () => o.open3d(mv));
+            actions.appendChild(b);
+            Promise.resolve(o.has3d ? o.has3d(g) : true).then(ok => { b.hidden = !ok; }, () => {});
+        }
         const link = o.flightLink ? o.flightLink(g) : null;
         if (link) {
             const a = document.createElement('a');
@@ -443,20 +459,9 @@
             a.target = '_blank';
             a.rel = 'noopener noreferrer';
             a.textContent = link.label;
-            info.appendChild(a);
+            actions.appendChild(a);
         }
-        const mv = o.open3d ? movementOf(g) : null;
-        if (mv) {
-            const b = document.createElement('button');
-            b.type = 'button';
-            b.className = 'ga-3d';
-            b.textContent = '3D ▸';
-            b.title = 'Show the whole go-around in TRACK 3D';
-            b.hidden = true;
-            b.addEventListener('click', () => o.open3d(mv));
-            info.appendChild(b);
-            Promise.resolve(o.has3d ? o.has3d(g) : true).then(ok => { b.hidden = !ok; }, () => {});
-        }
+        if (actions.childNodes.length) info.appendChild(actions);
         if (o.extraLinks) {
             const extra = document.createElement('div');
             extra.className = 'ga-extra';
