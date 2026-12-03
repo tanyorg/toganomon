@@ -224,11 +224,13 @@ older than `keep_days` are deleted. About 2 MB a day at an airport of some
 
 `coverage = true` also sums, from the saved tracks, where the receiver lost
 aircraft: cells of 2 km × 2 km (north-up, from the airport's reference
-point) × 1000 ft (above the airport), with the seconds of ADS-B positions,
-of gaps of 60 s or more (on the straight line between the two positions)
-and of MLAT-only positions, and the number of tracks through each cell
-(cells fewer than 3 tracks went through are left out). Tracks without any
-ADS-B position are left out. The saved tracks are this airport's arrivals
+point) × 1000 ft (above the airport), with the seconds of ADS-B positions
+and of gaps of 60 s or more between them (on the straight line between the
+two positions), and the number of tracks through each cell (cells fewer
+than 3 tracks went through are left out). Only ADS-B positions are used:
+MLAT positions are skipped (they come from the MLAT network, whose terms
+do not allow passing them on), and tracks without any ADS-B position are
+left out. The saved tracks are this airport's arrivals
 and departures only, 15 minutes of each: overflights and other airports'
 traffic are not counted, so the picture is good along the airport's
 routes and thin away from them.

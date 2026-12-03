@@ -30,8 +30,8 @@
 //
 // Coverage (toganomon.py [tracks] coverage = true writes coverage.json):
 // a COVERAGE button over the view, shown only when the file is there, draws
-// the cells where the receiver lost aircraft (no position for GAP_S or more,
-// or MLAT only) as boxes, the more often the more opaque, up to a height.
+// the cells where the receiver lost aircraft (no ADS-B position for GAP_S or
+// more) as boxes, the more often the more opaque, up to a height.
 //
 // Needs THREE, THREE.OrbitControls and the fat lines (Line2, LineSegments2,
 // LineGeometry, LineSegmentsGeometry, LineMaterial; three.js r147,
@@ -384,27 +384,28 @@
             || !isNum(p.cell_ft) || p.cell_ft <= 0 || !Array.isArray(doc.cells)) return null;
         const cells = [];
         for (const r of doc.cells.slice(0, COV_MAX_CELLS)) {
-            if (!Array.isArray(r) || r.length < 6 || !r.slice(0, 6).every(isNum) || r[2] < 0) continue;
-            const [i, j, k, adsb, gap, mlat] = r;
-            if (adsb < 0 || gap < 0 || mlat < 0 || adsb + gap + mlat <= 0) continue;
-            cells.push({ i, j, k, adsb, gap, mlat });
+            // [i, j, k, ADS-B s, gap s, tracks]
+            if (!Array.isArray(r) || r.length < 5 || !r.slice(0, 5).every(isNum) || r[2] < 0) continue;
+            const [i, j, k, adsb, gap] = r;
+            if (adsb < 0 || gap < 0 || adsb + gap <= 0) continue;
+            cells.push({ i, j, k, adsb, gap });
         }
         const days = Array.isArray(doc.days) && doc.days.length === 2 ? doc.days.map(d => str(d, /^\d{4}-\d{2}-\d{2}$/)) : null;
         return { arp: [p.arp[0], p.arp[1]], cellKm: p.cell_km, cellFt: p.cell_ft, gapS: isNum(p.gap_s) ? p.gap_s : null,
             days: days && days[0] && days[1] ? days : null, nDays: isNum(doc.n_days) ? doc.n_days : 0, cells };
     }
-    // The cells to draw, below maxFt: { i, j, k, kind 'gap' | 'mlat' (the
-    // larger share), share of lost time, level 0..3 (COV_LEVELS) }.
+    // The cells to draw, below maxFt: { i, j, k, share of lost time,
+    // level 0..3 (COV_LEVELS) }.
     function coverageBoxes(cov, maxFt) {
         const out = [];
         if (!cov) return out;
         for (const c of cov.cells) {
             if (c.k * cov.cellFt >= maxFt) continue;
-            const bad = (c.gap + c.mlat) / (c.adsb + c.gap + c.mlat);
+            const bad = c.gap / (c.adsb + c.gap);
             if (bad < COV_MIN_BAD) continue;
             let level = 0;
             while (level + 1 < COV_LEVELS.length && bad >= COV_LEVELS[level + 1]) level++;
-            out.push({ i: c.i, j: c.j, k: c.k, kind: c.gap >= c.mlat ? 'gap' : 'mlat', bad, level });
+            out.push({ i: c.i, j: c.j, k: c.k, bad, level });
         }
         return out;
     }
@@ -735,21 +736,19 @@
             const boxes = coverageBoxes(cov, covMax);
             const hKm = cov.cellFt * FT_KM * exag, side = cov.cellKm * 0.94;
             const m = new THREE.Matrix4();
-            for (const kind of ['gap', 'mlat']) {
-                COV_LEVELS.forEach((_, level) => {
-                    const sel = boxes.filter(b => b.kind === kind && b.level === level);
-                    if (!sel.length) return;
-                    const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(side, hKm * 0.94, side),
-                        new THREE.MeshBasicMaterial({ color: kind === 'gap' ? COL.cov : COL.mlat, transparent: true,
-                            opacity: 0.1 + 0.12 * level, depthWrite: false }), sel.length);
-                    sel.forEach((b, n) => {
-                        m.makeTranslation((b.i + 0.5) * cov.cellKm, (b.k + 0.5) * hKm, -(b.j + 0.5) * cov.cellKm);
-                        mesh.setMatrixAt(n, m);
-                    });
-                    mesh.renderOrder = 1 + level;
-                    covG.add(mesh);
+            COV_LEVELS.forEach((_, level) => {
+                const sel = boxes.filter(b => b.level === level);
+                if (!sel.length) return;
+                const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(side, hKm * 0.94, side),
+                    new THREE.MeshBasicMaterial({ color: COL.cov, transparent: true,
+                        opacity: 0.1 + 0.12 * level, depthWrite: false }), sel.length);
+                sel.forEach((b, n) => {
+                    m.makeTranslation((b.i + 0.5) * cov.cellKm, (b.k + 0.5) * hKm, -(b.j + 0.5) * cov.cellKm);
+                    mesh.setMatrixAt(n, m);
                 });
-            }
+                mesh.renderOrder = 1 + level;
+                covG.add(mesh);
+            });
         }
         async function loadCoverage() {
             if (!o.coverage || Date.now() - covAt < 10 * 60 * 1000) return;
@@ -1182,7 +1181,7 @@
             const phases = recs ? [...new Set(S.map(s => s.phase))] : [];
             $('.t3-legend').innerHTML = phases.map(p => sw(COL[p], PHASE_NAME[p])).join('') +
                 sw(COL.mlat, 'MLAT', 't3-dash') + sw(COL.gap, 'NO POS', 't3-dash') + sw(COL.mcp, 'SEL ALT', 't3-dash') +
-                (covOn ? sw(COL.cov, `LOST ≥${cov.gapS || 60}s`, 't3-box') + (cov.cells.some(c => c.mlat > 0) ? sw(COL.mlat, 'MLAT ONLY', 't3-box') : '') : '') +
+                (covOn ? sw(COL.cov, `LOST ≥${cov.gapS || 60}s`, 't3-box') : '') +
                 rows.map(r => dot(r.color, r.label, r.key)).join('');
             $('.t3-legend').querySelectorAll('.t3-leg').forEach(b => {
                 b.onclick = () => {

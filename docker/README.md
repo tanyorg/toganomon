@@ -56,6 +56,11 @@ MLAT ONLY in LAST 24H) but never counts them or makes a go-around from
 them (`[candidates] mlat`, see [INSTALL](../docs/INSTALL.md)). Do not feed
 MLAT results back to an aggregator: this stack sends nothing out.
 
+MLAT results are the MLAT network's, given to you as a feeder for your own,
+non-commercial use; the networks' terms do not allow passing them on.
+toganomon keeps them on your screen: COVERAGE and the files Track 3D's
+SAVE writes use ADS-B positions only.
+
 ## Data
 
 | volume | holds |

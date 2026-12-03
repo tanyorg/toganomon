@@ -219,8 +219,9 @@ t('copyText: span, no title, no text', () => {
 const COV = {
     v: 1, t: 1796100000, n_days: 2, days: ['2026-12-01', '2026-12-02'], complete: true,
     params: { v: 1, cell_km: 2, cell_ft: 1000, gap_s: 60, arp: [33.5, 130.4] },
-    cells: [[0, 0, 0, 100, 0, 0], [1, -2, 1, 50, 50, 0], [-3, 4, 2, 10, 0, 90], [0, 1, 6, 80, 20, 0],
-        [2, 2, 0, 90, 10, 0], 'bad', [0, 0, -1, 1, 1, 1], [0, 0, 0, 0, 0, 0], [0, 0, 0, -1, 5, 0]],
+    // [i, j, k, ADS-B s, gap s, tracks]
+    cells: [[0, 0, 0, 100, 0, 3], [1, -2, 1, 50, 50, 3], [-3, 4, 2, 10, 90, 4], [0, 1, 6, 80, 20, 3],
+        [2, 2, 0, 90, 10, 3], 'bad', [0, 0, -1, 1, 1, 1], [0, 0, 0, 0, 0, 0], [0, 0, 0, -1, 5, 0], [0, 0]],
 };
 
 t('parseCoverage: good cells only, bad docs null', () => {
@@ -233,9 +234,10 @@ t('parseCoverage: good cells only, bad docs null', () => {
     assert.strictEqual(T.parseCoverage(null), null);
 });
 
-t('coverageBoxes: lost share, kind, level, height limit', () => {
+t('coverageBoxes: lost share, level, height limit', () => {
     const b = T.coverageBoxes(T.parseCoverage(COV), 5000);
-    assert.deepStrictEqual(b.map(x => [x.i, x.j, x.k, x.kind, x.level]), [[1, -2, 1, 'gap', 2], [-3, 4, 2, 'mlat', 3]]);
+    assert.deepStrictEqual(b.map(x => [x.i, x.j, x.k, x.level]), [[1, -2, 1, 2], [-3, 4, 2, 3]]);
+    assert.strictEqual(b[1].bad, 0.9);
     // 20 % lost at k 6: only when the limit is above 6000 ft
     assert.ok(T.coverageBoxes(T.parseCoverage(COV), 10000).some(x => x.k === 6 && x.level === 0));
     assert.deepStrictEqual(T.coverageBoxes(null, 5000), []);
