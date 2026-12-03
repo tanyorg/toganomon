@@ -208,6 +208,7 @@ Before 2026-12 MLAT was used like ADS-B, also for go-arounds.
 ```toml
 [tracks]
 keep_days = 7               # days of saved movement tracks (TRACK 3D); 0 = save none
+coverage = false            # TRACK 3D COVERAGE: where the receiver lost aircraft
 ```
 
 Each arrival and departure is appended to `tracks/tracks-YYYY-MM-DD.jsonl`
@@ -220,6 +221,18 @@ receiver's sight) is saved 5 minutes after its last position, from
 is saved after an hour. Day files
 older than `keep_days` are deleted. About 2 MB a day at an airport of some
 300 movements.
+
+`coverage = true` also sums, from the saved tracks, where the receiver lost
+aircraft: cells of 2 km × 2 km (north-up, from the airport's reference
+point) × 1000 ft (above the airport), with the seconds of ADS-B positions,
+of gaps of 60 s or more (on the straight line between the two positions)
+and of MLAT-only positions. Tracks without any ADS-B position are left out.
+Each UTC day gets `tracks/coverage-YYYY-MM-DD.json` (made again when its
+day file changes, a few days per run when catching up); their sum,
+`tracks/coverage.json`, is written at most once an hour and read by the
+console. Turning it off deletes these files. No receiver position is read
+or written, but the picture shows where the receiver is: do not share it
+if that matters to you.
 
 ### `[paths]` (defaults)
 
