@@ -30,6 +30,9 @@ services:
       TAR1090_ENABLE_AC_DB: "true"
       MLATHUB_DISABLE: "true"
       GRAPHS1090_DISABLE: "true"
+      # JavaScript added to tar1090's config.js, e.g. the COVERAGE layers
+      # (docs/INSTALL.md, "Turning on COVERAGE")
+      TAR1090_CONFIGJS_APPEND: ${TAR1090_CONFIGJS_APPEND:-}
     tmpfs:
       - /run:exec,size=256M
     volumes:
@@ -47,6 +50,7 @@ services:
     environment:
       TZ: ${FEEDER_TZ:-UTC}
       TOGANOMON_ICAO: ${TOGANOMON_ICAO:?set TOGANOMON_ICAO in .env}
+      TOGANOMON_COVERAGE: ${TOGANOMON_COVERAGE:-0}
     volumes:
       - readsb-run:/run/readsb:ro
       - globe-history:/var/globe_history:ro

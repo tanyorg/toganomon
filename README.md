@@ -180,11 +180,9 @@ This starts three containers:
   at this airport, 15 minutes of each. Overflights and traffic of other
   airports are not in them, so cells away from the airport's routes stay
   empty or thin; a cell is drawn only once 3 or more tracks went through
-  it. Only aircraft that send ADS-B count. The same, flat, is written as
-  `tracks/coverage.kml` (every height) and `tracks/coverage-low.kml`
-  (below 5000 ft) for a map: in tar1090, add to its `config.js`
-  `add_kml_overlay('/toganomon/tracks/coverage-low.kml', 'lost_low', 0.6);`
-  (your path) and pick it in the layer menu.
+  it. Only aircraft that send ADS-B count. The same, flat, can go on
+  tar1090's map. How to turn it on (installed or Docker, tar1090
+  included): [Turning on COVERAGE](docs/INSTALL.md#turning-on-coverage).
   **Keep these pictures to yourself:** the pattern of holes shows where
   the receiver is (terrain and buildings around it), even though no
   position is stored. If readsb gets MLAT results, also check the MLAT

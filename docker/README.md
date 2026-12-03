@@ -10,6 +10,9 @@ This page has what you need less often.
 | `Dockerfile`, `entrypoint.sh` | the worker: writes a minimal configuration from `TOGANOMON_ICAO` unless `/etc/toganomon.toml` is mounted, then runs `toganomon.py` every minute and `fetch_wx.py` for the METAR and TAF |
 | `nginx.conf` | one origin for the console (`../console`), the go-around view parts (`../web`), the worker's output and ultrafeeder's tar1090 |
 
+`TOGANOMON_COVERAGE=1` in `.env` turns on TRACK 3D COVERAGE in the
+written configuration, and `TAR1090_CONFIGJS_APPEND` adds its layers to
+tar1090 (see [Turning on COVERAGE](../docs/INSTALL.md#turning-on-coverage)).
 The worker takes `FETCH_WX=0` to skip NOAA (then there is no wind and no
 QNH correction of the gate altitudes) and `AIRCRAFT_DB` for another
 tar1090-db directory.

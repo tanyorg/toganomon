@@ -237,18 +237,10 @@ day file changes, a few days per run when catching up); their sum,
 `tracks/coverage.json`, is written at most once an hour and read by the
 console, with `tracks/coverage.kml` (every height) and
 `tracks/coverage-low.kml` (below 5000 ft): each column of cells flattened
-to a square, from 15 % lost, for a map. tar1090 reads such a file with a
-line in its `config.js` (kept when tar1090 is updated):
-
-```js
-add_kml_overlay('/toganomon/tracks/coverage-low.kml', 'lost_low', 0.6);
-add_kml_overlay('/toganomon/tracks/coverage.kml', 'lost_all', 0.6);
-```
-
-The layers are then in tar1090's layer menu (custom_lost_low, ...); reload
-the page to see a newer file. Turning it off deletes these files. No receiver position is read
-or written, but the picture shows where the receiver is: do not share it
-if that matters to you.
+to a square, from 15 % lost, for a map. Turning it off deletes these
+files. No receiver position is read or written, but the picture shows
+where the receiver is. Step by step, tar1090 included: [Turning on
+COVERAGE](#turning-on-coverage).
 
 ### `[paths]` (defaults)
 
@@ -414,6 +406,77 @@ OpenStreetMap contributors (ODbL); the view shows the attribution. In
 Docker, write them to a directory and copy them into the output volume:
 `docker cp track3d-map-RJFF.json toganomon:/srv/toganomon/` and the same
 for the two PNG files.
+
+### Turning on COVERAGE
+
+COVERAGE shows where your receiver loses aircraft, from the saved tracks
+(this airport's arrivals and departures, 15 minutes each), in TRACK 3D
+and, if you like, on tar1090's map. It is off by default because **its
+pictures show where the receiver is** (the holes come from the terrain and
+buildings around it): keep them to yourself. If readsb gets MLAT results,
+check the MLAT network's terms before you share anything that shows them.
+
+**1. Turn it on**
+
+- Installed: in `/etc/toganomon.toml` (tracks must be saved, `keep_days`
+  above 0; 30 days gives a fuller picture than the default 7)
+
+  ```toml
+  [tracks]
+  keep_days = 30
+  coverage = true
+  ```
+
+- Docker: in `.env`, then `docker compose up -d toganomon`
+
+  ```sh
+  TOGANOMON_COVERAGE=1
+  ```
+
+**2. Check the files.** Within a minute (catching up a few days per run)
+`coverage.json`, `coverage.kml` and `coverage-low.kml` appear in the
+tracks directory (`tracks/` next to `summary.json`; in Docker
+`http://<host>:<WEB_PORT>/toganomon/tracks/coverage.json`). They are made
+again at most once an hour.
+
+**3. TRACK 3D.** Reload the console and open a movement: **COVERAGE**
+appears over the view (it is not shown while there is no
+`coverage.json`). Press it; **BELOW** limits the height.
+
+**4. tar1090's map (optional).** tar1090 can lay a KML file over its map
+with `add_kml_overlay(url, name, opacity)` in its `config.js`. These three
+lines add both files and leave the low one off at first (each browser
+then remembers what you pick); the URL is where your web server serves
+the tracks directory, on the same host and port as tar1090:
+
+```js
+add_kml_overlay('/toganomon/tracks/coverage.kml', 'lost_all', 0.6);
+add_kml_overlay('/toganomon/tracks/coverage-low.kml', 'lost_low', 0.6);
+custom_layers.forEach(l => { if (l.get('name') === 'lost_low') l.setVisible(false); });
+```
+
+- Installed tar1090: append them to
+  `/usr/local/share/tar1090/html/config.js` (keep a copy first; tar1090's
+  updates keep this file):
+
+  ```sh
+  sudo cp -p /usr/local/share/tar1090/html/config.js /usr/local/share/tar1090/html/config.js.orig
+  sudo vi /usr/local/share/tar1090/html/config.js     # add the three lines at the end
+  ```
+
+  To undo, copy `config.js.orig` back.
+- Docker: ultrafeeder writes tar1090's `config.js` at every start, so an
+  edit inside the container is lost. Uncomment `TAR1090_CONFIGJS_APPEND`
+  in `.env` (`.env.example` has the three lines on one line, with the
+  `/toganomon/tracks/` URL of this compose), then
+  `docker compose up -d ultrafeeder` (this restarts readsb).
+
+Reload tar1090 and pick the layers in its layer menu under **Custom**
+(`custom_lost_all`, `custom_lost_low`). A newer file shows after a reload.
+
+**Turning it off:** `coverage = false` (Docker: `TOGANOMON_COVERAGE=0`)
+deletes the coverage files at the next run; take the lines out of
+tar1090's `config.js` (Docker: comment out `TAR1090_CONFIGJS_APPEND`).
 
 ## 9. Upgrading and removing
 
