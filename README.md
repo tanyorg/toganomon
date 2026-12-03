@@ -11,9 +11,10 @@ tar1090 map, with the METAR wind on the runways.
 
 **Demo:** [TRACK 3D of a go-around at RJFF](https://tanyorg.github.io/toganomon/demo/)
 (ABL453, 2026-12-03: the approach, the go-around and the circuit to the
-landing), the page **SAVE** writes, opened in your browser. The track is
-real ADS-B; its COVERAGE is made up, an imaginary receiver at the airport
-with two invented ridges (`tools/demo_coverage.py`), not a real receiver's.
+landing), the page **SAVE** writes, opened in your browser. Real data: the
+ADS-B track and the COVERAGE of the receiver here (2026-12-01 to 03),
+the latter cut to within 12 km of the track (`tools/demo_coverage.py`):
+the holes the approach went through over the sea to the north.
 
 Status: extracted from a home receiver setup at Fukuoka (RJFF), where it has
 run since November 2026.
