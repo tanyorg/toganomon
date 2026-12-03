@@ -175,12 +175,13 @@ This starts three containers:
   track to move the time cursor, **▶** plays it (×1 to ×50). The track is
   coloured by phase; MLAT parts are dashed, gaps of over 60 s with no
   position are a thin dotted line (NO POS). **SAVE** downloads the movement
-  as one HTML file (about 1.4 MB) that opens offline in a browser, map and
-  COVERAGE included (on an iPhone or iPad, open it in an app that shows
-  local HTML files: the Files app and Safari do not run it). It holds the
-  ADS-B positions only: MLAT results are
-  the MLAT network's and not yours to pass on. With COVERAGE on, the file
-  shows where your receiver is, like the console does.
+  as one HTML file (about 1.3 MB) that opens offline in a browser (on an
+  iPhone or iPad, in an app that shows local HTML files: the Files app and
+  Safari do not run it). It holds the map, the ADS-B positions only (MLAT
+  results are the MLAT network's and not yours to pass on) and, if
+  COVERAGE is on, the coverage: that shows where your receiver is, so to
+  share a file, save it with COVERAGE off or cut the coverage to the track
+  with `tools/demo_coverage.py`, as the demo does.
   Movements are saved by `toganomon.py` once readsb's `trace_full` covers
   them, a few minutes after the window ends, or 5 minutes after the
   aircraft was last received (an arrival on the ground out of sight)
