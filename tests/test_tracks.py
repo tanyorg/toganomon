@@ -264,6 +264,7 @@ class TestCoverage(Base):
     def test_adsb_gap_and_cells(self):
         # true_track 0: along = north. 10 s steps, then a 90 s gap
         c = self.cells(rec([(0, 0.5, 0.5, 500, 0), (10, 0.5, 0.5, 500, 0), (100, 0.5, 0.5, 1500, 0)]))
+        self.assertEqual((c[(0, 0, 0)][3], c[(0, 0, 1)][3]), (1, 1))    # one track, counted once per cell
         self.assertEqual(c[(0, 0, 0)][0], 10)
         gap = sum(v[1] for v in c.values())
         self.assertAlmostEqual(gap, 90)
@@ -276,7 +277,7 @@ class TestCoverage(Base):
 
     def test_mlat_only_and_mlat_next_to_adsb(self):
         c = self.cells(rec([(0, 0.5, 0.5, 500, 0), (10, 0.5, 0.5, 500, 1)]))
-        self.assertEqual(c[(0, 0, 0)], [10, 0, 0])          # ADS-B within COV_MLAT_S
+        self.assertEqual(c[(0, 0, 0)], [10, 0, 0, 1])       # ADS-B within COV_MLAT_S
         c = self.cells(rec([(0, 0.5, 0.5, 500, 1), (10, 0.5, 0.5, 500, 1), (100, 0.5, 0.5, 500, 0)]))
         self.assertEqual(c[(0, 0, 0)][2], 10)
         self.assertEqual(c[(0, 0, 0)][1], 90)
@@ -289,7 +290,7 @@ class TestCoverage(Base):
         r = rec([(0, 0.5, 0.5, 500, 0), (5, 0.5, 0.5, 500, 0)])
         r["p"].insert(1, [3, "x", 0, 0, None, None, 0, None])
         r["p"].append("bad")
-        self.assertEqual(self.cells(r)[(0, 0, 0)], [5, 0, 0])
+        self.assertEqual(self.cells(r)[(0, 0, 0)], [5, 0, 0, 1])
         self.assertEqual(self.cells({"frame": None}, {"p": []}, None), {})
 
     def write_day(self, day, *recs):
@@ -303,15 +304,20 @@ class TestCoverage(Base):
         with open(os.path.join(self.out, cs.COV_FILE)) as f:
             return json.load(f)
 
-    def test_update_sums_days_and_filters_small_cells(self):
+    def test_update_sums_days_and_filters_cells_with_few_tracks(self):
         long = rec([(t, 0.5, 0.5, 500, 0) for t in range(0, 101, 10)])          # 100 s
         short = rec([(0, 4.5, 0.5, 500, 0), (5, 4.5, 0.5, 500, 0)])                # 5 s
-        self.write_day("2026-11-30", long, short)
+        self.write_day("2026-11-30", long, short, short)
         self.write_day("2026-12-01", long)
         self.assertTrue(cs.update_coverage(self.out, T))
         d = self.cov()
         self.assertEqual((d["days"], d["n_days"], d["complete"]), (["2026-11-30", "2026-12-01"], 2, True))
-        self.assertEqual(d["cells"], [[0, 0, 0, 200.0, 0.0, 0.0]])
+        # 3 tracks however short pass; 2 tracks however long do not
+        self.assertEqual(cs.COV_MIN_TRACKS, 3)
+        self.assertEqual(d["cells"], [])
+        self.write_day("2026-12-01", long, short)
+        cs.update_coverage(self.out, T, force=True)
+        self.assertEqual(self.cov()["cells"], [[0, 2, 0, 15.0, 0.0, 0.0, 3]])   # along = north
         self.assertEqual(d["params"]["arp"], [LAT0, LON0])
         self.assertTrue(os.path.exists(os.path.join(self.out, "coverage-2026-11-30.json")))
         # within COV_EVERY_S: nothing; later or forced: again
@@ -322,10 +328,11 @@ class TestCoverage(Base):
         one = rec([(t, 0.5, 0.5, 500, 0) for t in range(0, 151, 10)])
         self.write_day("2026-12-01", one)
         cs.update_coverage(self.out, T)
-        self.write_day("2026-12-01", one, one)
+        self.assertEqual(self.cov()["cells"], [])
+        self.write_day("2026-12-01", one, one, one)
         os.utime(os.path.join(self.out, "tracks-2026-12-01.jsonl"), (T + 5, T + 5))
         cs.update_coverage(self.out, T, force=True)
-        self.assertEqual(self.cov()["cells"][0][3], 300.0)
+        self.assertEqual(self.cov()["cells"], [[0, 0, 0, 450.0, 0.0, 0.0, 3]])
         os.unlink(os.path.join(self.out, "tracks-2026-12-01.jsonl"))
         cs.update_coverage(self.out, T, force=True)
         self.assertNotIn("coverage-2026-12-01.json", os.listdir(self.out))
