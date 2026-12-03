@@ -23,6 +23,7 @@
     --t3-grid: #1f2a37; --t3-grid2: #151d27; --t3-runway: #9aa4b1; --t3-cursor: #ffffff;
     --t3-app: #58a6ff; --t3-ldg: #3fb950; --t3-dep: #3fb950; --t3-ga: #e3b341;
     --t3-mlat: #bc8cff; --t3-gap: #6e7681; --t3-event: #e3b341; --t3-mcp: #8b949e; --t3-north: #f85149;
+    --t3-cov: #ff7b72;
     --t3-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
     display: flex; flex-direction: column; gap: 6px; height: 100%; min-height: 0;
     color: var(--t3-fg); font-size: 12px; outline: none;
@@ -51,6 +52,8 @@
 .t3-legend > * { pointer-events: auto; }
 .t3-legend i { display: inline-block; width: 14px; height: 0; border-top: 3px solid; vertical-align: middle; margin-right: 4px; }
 .t3-legend i.t3-dash { border-top-style: dashed; }
+.t3-legend i.t3-box { width: 0; height: 0; border: 5px solid; opacity: 0.7; }
+.t3-tools [hidden] { display: none; }
 .t3-legend .t3-leg { background: transparent; border: 0; padding: 0; color: var(--t3-dim); font-size: 10px; }
 .t3-legend .t3-leg[aria-pressed="false"] { opacity: 0.4; }
 .t3-legend .t3-dot { width: 8px; height: 8px; border: 0; border-radius: 50%; }
