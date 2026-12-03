@@ -348,6 +348,33 @@ class TestCoverage(Base):
         self.assertTrue(cs.update_coverage(self.out, T + 60))     # incomplete: not held for an hour
         self.assertTrue(self.cov()["complete"])
 
+    def test_kml(self):
+        import xml.etree.ElementTree as ET
+        rows = [[0, 0, 0, 80.0, 20.0, 0.0, 3],      # column (0, 0): 20 % + 0 % above 5000 ft
+                [0, 0, 6, 100.0, 0.0, 0.0, 3],
+                [-1, 2, 1, 10.0, 0.0, 90.0, 4],     # MLAT only, 90 %
+                [3, 3, 2, 95.0, 5.0, 0.0, 3]]       # 5 %: not drawn
+        ns = {"k": "http://www.opengis.net/kml/2.2"}
+        low = ET.fromstring(cs.coverage_kml(rows, 5000))
+        marks = low.findall(".//k:Placemark", ns)
+        self.assertEqual([m.find("k:styleUrl", ns).text for m in marks], ["#m3", "#g0"])
+        ring = marks[1].find(".//k:coordinates", ns).text.split()
+        self.assertEqual(len(ring), 5)
+        lon, lat = map(float, ring[2].split(","))   # north-east corner of cell (0, 0)
+        self.assertAlmostEqual(lat, LAT0 + 2 / cs.KM_PER_DEG, places=5)
+        self.assertAlmostEqual(lon, LON0 + 2 / (cs.KM_PER_DEG * math.cos(math.radians(LAT0))), places=5)
+        # all heights: column (0, 0) is 20 / 200 = 10 %, not drawn
+        every = ET.fromstring(cs.coverage_kml(rows))
+        self.assertEqual(len(every.findall(".//k:Placemark", ns)), 1)
+
+    def test_update_writes_kml_and_remove_deletes_it(self):
+        self.write_day("2026-12-01", rec([(0, 0.5, 0.5, 500, 0), (5, 0.5, 0.5, 500, 0)]))
+        cs.update_coverage(self.out, T)
+        for name in ("coverage.kml", "coverage-low.kml"):
+            self.assertTrue(os.path.exists(os.path.join(self.out, name)))
+        cs.remove_coverage(self.out)
+        self.assertEqual(os.listdir(self.out), ["tracks-2026-12-01.jsonl"])
+
     def test_remove(self):
         self.write_day("2026-12-01", rec([(0, 0.5, 0.5, 500, 0), (5, 0.5, 0.5, 500, 0)]))
         cs.update_coverage(self.out, T)

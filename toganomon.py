@@ -1662,7 +1662,8 @@ def prune_track_files(out_dir, now, keep_days):
 # spends only seconds in a cell, so a time limit would hide the cells far out.
 # One summary per UTC day (coverage-YYYY-MM-DD.json, made again when its
 # tracks file changes) and their sum over the days kept (coverage.json, at
-# most every COV_EVERY_S), both in the tracks directory. No receiver position
+# most every COV_EVERY_S, with coverage.kml and coverage-low.kml for a map),
+# all in the tracks directory. No receiver position
 # is read or written, but the picture shows where the receiver is.
 COV_VERSION = 2
 COV_CELL_KM = 2.0
@@ -1675,6 +1676,12 @@ COV_MIN_TRACKS = 3       # cells fewer tracks went through are left out
 COV_EVERY_S = 3600
 COV_DAYS_PER_RUN = 3     # day summaries made per run: the first runs catch up a few days at a time
 COV_FILE = "coverage.json"
+# The same as 2D polygons for a map (tar1090: add_kml_overlay in config.js):
+# every height, and below COV_LOW_FT. A column of cells is summed; drawn from
+# COV_KML_MIN lost, more opaque at each of COV_KML_LEVELS.
+COV_KML = (("coverage.kml", None), ("coverage-low.kml", 5000))
+COV_KML_MIN = 0.15
+COV_KML_LEVELS = (0.15, 0.3, 0.5, 0.75)
 COV_DAY_RE = re.compile(r"^coverage-(\d{4})-(\d{2})-(\d{2})\.json$")
 
 
@@ -1829,7 +1836,49 @@ def update_coverage(out_dir, now, force=False):
            "days": [min(used), max(used)] if used else None, "n_days": len(used),
            "complete": len(used) == len(days), "cells": _cov_rows(total, COV_MIN_TRACKS)}
     write_atomic(out, json.dumps(doc, separators=(",", ":")))
+    for name, max_ft in COV_KML:
+        write_atomic(os.path.join(out_dir, name), coverage_kml(doc["cells"], max_ft))
     return True
+
+
+def coverage_kml(cells, max_ft=None):
+    """KML text: one square per column of cells (rows of coverage.json,
+    bands below max_ft) whose lost share (gap and MLAT only over all time)
+    is COV_KML_MIN or more; red for gaps, purple for MLAT only."""
+    cols = {}
+    for i, j, k, a, g, m, _n in cells:
+        if max_ft is not None and k * COV_CELL_FT >= max_ft:
+            continue
+        c = cols.setdefault((i, j), [0.0, 0.0, 0.0])
+        c[0] += a
+        c[1] += g
+        c[2] += m
+    kx = KM_PER_DEG * math.cos(math.radians(ARP_LAT))
+
+    def ll(e, n):
+        return f"{ARP_LON + e / kx:.5f},{ARP_LAT + n / KM_PER_DEG:.5f}"
+
+    alpha = ("30", "50", "78", "a0")
+    styles = "".join(
+        f'<Style id="{kind}{lv}"><LineStyle><width>0</width></LineStyle>'
+        f'<PolyStyle><color>{alpha[lv]}{bgr}</color><outline>0</outline></PolyStyle></Style>'
+        for kind, bgr in (("g", "727bff"), ("m", "ff8cbc")) for lv in range(len(COV_KML_LEVELS)))
+    marks = []
+    for (i, j), (a, g, m) in sorted(cols.items()):
+        tot = a + g + m
+        if tot <= 0 or (g + m) / tot < COV_KML_MIN:
+            continue
+        lost = (g + m) / tot
+        lv = sum(1 for x in COV_KML_LEVELS[1:] if lost >= x)
+        e0, n0, e1, n1 = i * COV_CELL_KM, j * COV_CELL_KM, (i + 1) * COV_CELL_KM, (j + 1) * COV_CELL_KM
+        ring = " ".join(ll(e, n) for e, n in ((e0, n0), (e1, n0), (e1, n1), (e0, n1), (e0, n0)))
+        marks.append(f'<Placemark><description>lost {lost:.0%}</description>'
+                     f'<styleUrl>#{"g" if g >= m else "m"}{lv}</styleUrl>'
+                     f'<Polygon><outerBoundaryIs><LinearRing><coordinates>{ring}</coordinates>'
+                     f'</LinearRing></outerBoundaryIs></Polygon></Placemark>')
+    name = "lost" + ("" if max_ft is None else f" below {max_ft} ft")
+    return ('<?xml version="1.0" encoding="UTF-8"?>\n<kml xmlns="http://www.opengis.net/kml/2.2"><Document>'
+            f'<name>toganomon coverage: {name}</name>{styles}{"".join(marks)}</Document></kml>\n')
 
 
 def remove_coverage(out_dir):
@@ -1840,7 +1889,7 @@ def remove_coverage(out_dir):
     except OSError:
         return
     for name in names:
-        if name == COV_FILE or COV_DAY_RE.match(name):
+        if name == COV_FILE or COV_DAY_RE.match(name) or name in dict(COV_KML):
             try:
                 os.unlink(os.path.join(out_dir, name))
             except OSError:
