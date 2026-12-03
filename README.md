@@ -168,7 +168,10 @@ This starts three containers:
   track to move the time cursor, **▶** plays it (×1 to ×50). The track is
   coloured by phase; MLAT parts are dashed, gaps of over 60 s with no
   position are a thin dotted line (NO POS). **SAVE** downloads the movement
-  as JSON, **OPEN** reads such a file (or a day file) back.
+  as one HTML file (about 1.4 MB) that opens offline in a browser, map and
+  COVERAGE included. It holds the ADS-B positions only: MLAT results are
+  the MLAT network's and not yours to pass on. With COVERAGE on, the file
+  shows where your receiver is, like the console does.
   Movements are saved by `toganomon.py` once readsb's `trace_full` covers
   them, a few minutes after the window ends, or 5 minutes after the
   aircraft was last received (an arrival on the ground out of sight)
@@ -177,8 +180,8 @@ This starts three containers:
   no arrival or departure, so no track.
   With `[tracks] coverage = true` (off by default), **COVERAGE** draws
   where your receiver lost aircraft: boxes of 2 km × 2 km × 1000 ft
-  around the airport where the saved tracks had no position for 60 s or
-  more (red; MLAT only: purple), the more often the more opaque, below the
+  around the airport where the saved tracks had no ADS-B position for 60 s
+  or more, the more often the more opaque, below the
   height you pick. Only the saved tracks count: arrivals and departures
   at this airport, 15 minutes of each. Overflights and traffic of other
   airports are not in them, so cells away from the airport's routes stay
@@ -188,8 +191,7 @@ This starts three containers:
   included): [Turning on COVERAGE](docs/INSTALL.md#turning-on-coverage).
   **Keep these pictures to yourself:** the pattern of holes shows where
   the receiver is (terrain and buildings around it), even though no
-  position is stored. If readsb gets MLAT results, also check the MLAT
-  network's terms before you share anything that shows them.
+  position is stored. MLAT positions are not used for it.
 - **The map is tar1090.** toganomon only tells it which aircraft, day,
   time span and zoom to show; tar1090 draws the rest:
   - The track colour is the barometric altitude, as in the ALTITUDE bar at

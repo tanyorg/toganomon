@@ -65,16 +65,37 @@ t('parseLines: one per movement (later line wins), bad lines counted', () => {
     assert.strictEqual(out.records[1].kind, 'dep');
 });
 
-t('saveDoc / parseFile round trip; a day file also opens', () => {
+t('saveDoc: ADS-B positions only, round trip through parseFile', () => {
     const r = T.validateRecord(rec());
     const text = JSON.stringify(T.saveDoc([r]));
     const back = T.parseFile(text);
     assert.strictEqual(back.records.length, 1);
-    assert.deepStrictEqual(back.records[0].p, r.p);
+    assert.deepStrictEqual(back.records[0].p, r.p.filter(q => q[6] === 0));      // the MLAT point left out
+    assert.ok(!text.includes(',1,null]'));
+    // a track with fewer than 2 ADS-B positions is not saved at all
+    const m = T.validateRecord(rec({ src: 'mlat', p: [[0, -30, 1, 6000, 230, -900, 1, null], [450, -15, 0, 3000, 180, -800, 1, null], [500, -14, 0, 2900, 180, -800, 0, null]] }));
+    assert.deepStrictEqual(T.saveDoc([m]).records, []);
+    assert.strictEqual(T.saveDoc([r, m]).records.length, 1);
     assert.strictEqual(T.parseFile(JSON.stringify(rec()) + '\n').records.length, 1);
     assert.strictEqual(T.parseFile('{"format":"other","version":1,"records":[]}').records.length, 0);
     assert.strictEqual(T.parseFile(null).records.length, 0);
-    assert.strictEqual(T.saveName([r]), 'track-20261201T0440Z-ABC123-arr.json');
+    assert.strictEqual(T.saveName([r]), 'track-20261201T0440Z-ABC123-arr.html');
+});
+
+t('offlineHtml: one page, nothing closes a script or the style early', () => {
+    const html = T.offlineHtml({
+        title: 'TRACK 3D · A<B', css: '.a{} </style><b>', license: 'MIT -- x',
+        scripts: ['var a = "</script><script>alert(1)</script>"; var b = "<!--";', 'var c = 1;'],
+        data: { records: [], note: '</script><!--' },
+    });
+    assert.strictEqual((html.match(/<\/script>/g) || []).length, 4);              // 2 scripts, data, boot
+    assert.strictEqual((html.match(/<\/style>/g) || []).length, 1);
+    assert.strictEqual((html.match(/<!--/g) || []).length, 1);                     // the licence comment only
+    assert.ok(html.includes('<title>TRACK 3D · A&lt;B</title>'));
+    assert.ok(html.includes('MIT - - x'));
+    const data = html.match(/<script type="application\/json" id="t3-data">(.*?)<\/script>/)[1];
+    assert.deepStrictEqual(JSON.parse(data), { records: [], note: '</script><!--' });
+    assert.ok(html.includes('{ offline: JSON.parse('));
 });
 
 t('partnerOf: only the climb toganomon marked as a go-around, with its arrival', () => {
@@ -219,8 +240,9 @@ t('copyText: span, no title, no text', () => {
 const COV = {
     v: 1, t: 1796100000, n_days: 2, days: ['2026-12-01', '2026-12-02'], complete: true,
     params: { v: 1, cell_km: 2, cell_ft: 1000, gap_s: 60, arp: [33.5, 130.4] },
-    cells: [[0, 0, 0, 100, 0, 0], [1, -2, 1, 50, 50, 0], [-3, 4, 2, 10, 0, 90], [0, 1, 6, 80, 20, 0],
-        [2, 2, 0, 90, 10, 0], 'bad', [0, 0, -1, 1, 1, 1], [0, 0, 0, 0, 0, 0], [0, 0, 0, -1, 5, 0]],
+    // [i, j, k, ADS-B s, gap s, tracks]
+    cells: [[0, 0, 0, 100, 0, 3], [1, -2, 1, 50, 50, 3], [-3, 4, 2, 10, 90, 4], [0, 1, 6, 80, 20, 3],
+        [2, 2, 0, 90, 10, 3], 'bad', [0, 0, -1, 1, 1, 1], [0, 0, 0, 0, 0, 0], [0, 0, 0, -1, 5, 0], [0, 0]],
 };
 
 t('parseCoverage: good cells only, bad docs null', () => {
@@ -233,9 +255,10 @@ t('parseCoverage: good cells only, bad docs null', () => {
     assert.strictEqual(T.parseCoverage(null), null);
 });
 
-t('coverageBoxes: lost share, kind, level, height limit', () => {
+t('coverageBoxes: lost share, level, height limit', () => {
     const b = T.coverageBoxes(T.parseCoverage(COV), 5000);
-    assert.deepStrictEqual(b.map(x => [x.i, x.j, x.k, x.kind, x.level]), [[1, -2, 1, 'gap', 2], [-3, 4, 2, 'mlat', 3]]);
+    assert.deepStrictEqual(b.map(x => [x.i, x.j, x.k, x.level]), [[1, -2, 1, 2], [-3, 4, 2, 3]]);
+    assert.strictEqual(b[1].bad, 0.9);
     // 20 % lost at k 6: only when the limit is above 6000 ft
     assert.ok(T.coverageBoxes(T.parseCoverage(COV), 10000).some(x => x.k === 6 && x.level === 0));
     assert.deepStrictEqual(T.coverageBoxes(null, 5000), []);

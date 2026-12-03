@@ -107,7 +107,6 @@ through its gate, low and straight. Use it to check a new airports.json
 entry or a hand-written [[runway]].
 """
 import argparse
-import bisect
 import glob
 import gzip
 import hashlib
@@ -1682,12 +1681,11 @@ def prune_track_files(out_dir, now, keep_days):
 # Where the receiver loses aircraft, from the saved tracks. Each track is cut
 # into pieces of at most COV_STEP_S, each counted in a cell: COV_CELL_KM
 # square, north-up from the airport's reference point, COV_CELL_FT high
-# above the airport. A piece is
-#   ADS-B      between two positions less than COV_GAP_S apart,
-#   gap        between two positions COV_GAP_S or more apart (on the straight
-#              line between them; up to COV_GAP_MAX_S),
-#   MLAT only  next to an MLAT position with no ADS-B position within
-#              COV_MLAT_S of it.
+# above the airport. Only the ADS-B positions are used (MLAT results belong
+# to the MLAT networks: personal use, no redistribution). A piece is
+#   ADS-B  between two positions less than COV_GAP_S apart,
+#   gap    between two positions COV_GAP_S or more apart (on the straight
+#          line between them; up to COV_GAP_MAX_S).
 # A track without any ADS-B position (an aircraft that sends none) is left out.
 # Each cell also counts the tracks that went through it: a fast aircraft
 # spends only seconds in a cell, so a time limit would hide the cells far out.
@@ -1696,12 +1694,11 @@ def prune_track_files(out_dir, now, keep_days):
 # most every COV_EVERY_S, with coverage.kml and coverage-low.kml for a map),
 # all in the tracks directory. No receiver position
 # is read or written, but the picture shows where the receiver is.
-COV_VERSION = 2
+COV_VERSION = 3
 COV_CELL_KM = 2.0
 COV_CELL_FT = 1000
 COV_GAP_S = 60
 COV_GAP_MAX_S = 600
-COV_MLAT_S = 30
 COV_STEP_S = 5
 COV_MIN_TRACKS = 3       # cells fewer tracks went through are left out
 COV_EVERY_S = 3600
@@ -1719,7 +1716,7 @@ COV_DAY_RE = re.compile(r"^coverage-(\d{4})-(\d{2})-(\d{2})\.json$")
 def cov_params():
     """What a summary was made with; another value makes it again."""
     return {"v": COV_VERSION, "cell_km": COV_CELL_KM, "cell_ft": COV_CELL_FT, "gap_s": COV_GAP_S,
-            "gap_max_s": COV_GAP_MAX_S, "mlat_s": COV_MLAT_S, "step_s": COV_STEP_S,
+            "gap_max_s": COV_GAP_MAX_S, "step_s": COV_STEP_S,
             "arp": [ARP_LAT, ARP_LON]}
 
 
@@ -1737,7 +1734,8 @@ def frame_to_en(a, c, frame):
 
 def coverage_of_track(rec, cells):
     """Add one saved track (a tracks day file record) to cells:
-    {(i east, j north, k height): [ADS-B s, gap s, MLAT-only s, tracks]}."""
+    {(i east, j north, k height): [ADS-B s, gap s, tracks]}; its ADS-B
+    positions only."""
     fr = rec.get("frame") if isinstance(rec, dict) else None
     pts = rec.get("p") if isinstance(rec, dict) else None
     if not isinstance(fr, dict) or not isinstance(pts, list) or not _isnum(fr.get("true_track")):
@@ -1749,27 +1747,19 @@ def coverage_of_track(rec, cells):
     for p in pts:
         if not isinstance(p, list) or len(p) < 7 or not all(_isnum(v) for v in p[:4]):
             continue
+        if p[6] == 1:
+            continue
         e, n = frame_to_en(p[1], p[2], fr)
-        ps.append((p[0], e, n, max(0.0, p[3]), p[6] == 1))
+        ps.append((p[0], e, n, max(0.0, p[3])))
+    # an aircraft without ADS-B (MLAT only all the way) says nothing about
+    # the receiver: no positions, nothing added
     ps.sort(key=lambda x: x[0])
-    adsb = [x[0] for x in ps if not x[4]]
-    if not adsb:
-        # an aircraft without ADS-B (MLAT only all the way) says nothing
-        # about the receiver
-        return
-
-    def mlat_only(q):
-        if not q[4]:
-            return False
-        i = bisect.bisect_left(adsb, q[0] - COV_MLAT_S)
-        return not (i < len(adsb) and adsb[i] <= q[0] + COV_MLAT_S)
-
     seen = set()
     for p, q in zip(ps, ps[1:]):
         dt = q[0] - p[0]
         if dt <= 0 or dt > COV_GAP_MAX_S:
             continue
-        kind = 1 if dt >= COV_GAP_S else 2 if mlat_only(p) or mlat_only(q) else 0
+        kind = 1 if dt >= COV_GAP_S else 0
         steps = max(1, math.ceil(dt / COV_STEP_S))
         w = dt / steps
         for s in range(steps):
@@ -1777,11 +1767,11 @@ def coverage_of_track(rec, cells):
             key = (math.floor((p[1] + (q[1] - p[1]) * f) / COV_CELL_KM),
                    math.floor((p[2] + (q[2] - p[2]) * f) / COV_CELL_KM),
                    math.floor((p[3] + (q[3] - p[3]) * f) / COV_CELL_FT))
-            c = cells.setdefault(key, [0.0, 0.0, 0.0, 0])
+            c = cells.setdefault(key, [0.0, 0.0, 0])
             c[kind] += w
             if key not in seen:
                 seen.add(key)
-                c[3] += 1
+                c[2] += 1
 
 
 def coverage_of_day(path):
@@ -1798,8 +1788,8 @@ def coverage_of_day(path):
 
 
 def _cov_rows(cells, min_tracks=0):
-    return [[i, j, k, round(a, 1), round(g, 1), round(m, 1), int(n)]
-            for (i, j, k), (a, g, m, n) in sorted(cells.items()) if n >= min_tracks]
+    return [[i, j, k, round(a, 1), round(g, 1), int(n)]
+            for (i, j, k), (a, g, n) in sorted(cells.items()) if n >= min_tracks]
 
 
 def _read_json(path):
@@ -1816,7 +1806,7 @@ def update_coverage(out_dir, now, force=False):
     COV_EVERY_S (at once while days are missing), coverage.json: the sum over
     every tracks day file there, cells with at least COV_MIN_TRACKS only:
     {"v", "t", "params", "days": [first, last], "n_days", "complete",
-     "cells": [[i, j, k, adsb_s, gap_s, mlat_s, tracks], ...]}
+     "cells": [[i, j, k, adsb_s, gap_s, tracks], ...]}
     (cell i east, j north from the reference point; k height band above
     the airport). Returns True if coverage.json was written."""
     params = cov_params()
@@ -1859,9 +1849,9 @@ def update_coverage(out_dir, now, force=False):
             continue
         used.append(day)
         for r in rows:
-            if isinstance(r, list) and len(r) == 7 and all(_isnum(v) for v in r):
-                acc = total.setdefault((int(r[0]), int(r[1]), int(r[2])), [0.0, 0.0, 0.0, 0])
-                for x in range(4):
+            if isinstance(r, list) and len(r) == 6 and all(_isnum(v) for v in r):
+                acc = total.setdefault((int(r[0]), int(r[1]), int(r[2])), [0.0, 0.0, 0])
+                for x in range(3):
                     acc[x] += r[3 + x]
     doc = {"v": COV_VERSION, "t": now, "params": params,
            "days": [min(used), max(used)] if used else None, "n_days": len(used),
@@ -1874,16 +1864,15 @@ def update_coverage(out_dir, now, force=False):
 
 def coverage_kml(cells, max_ft=None):
     """KML text: one square per column of cells (rows of coverage.json,
-    bands below max_ft) whose lost share (gap and MLAT only over all time)
-    is COV_KML_MIN or more; red for gaps, purple for MLAT only."""
+    bands below max_ft) whose lost share (gap over all time) is
+    COV_KML_MIN or more."""
     cols = {}
-    for i, j, k, a, g, m, _n in cells:
+    for i, j, k, a, g, _n in cells:
         if max_ft is not None and k * COV_CELL_FT >= max_ft:
             continue
-        c = cols.setdefault((i, j), [0.0, 0.0, 0.0])
+        c = cols.setdefault((i, j), [0.0, 0.0])
         c[0] += a
         c[1] += g
-        c[2] += m
     kx = KM_PER_DEG * math.cos(math.radians(ARP_LAT))
 
     def ll(e, n):
@@ -1891,20 +1880,20 @@ def coverage_kml(cells, max_ft=None):
 
     alpha = ("30", "50", "78", "a0")
     styles = "".join(
-        f'<Style id="{kind}{lv}"><LineStyle><width>0</width></LineStyle>'
-        f'<PolyStyle><color>{alpha[lv]}{bgr}</color><outline>0</outline></PolyStyle></Style>'
-        for kind, bgr in (("g", "727bff"), ("m", "ff8cbc")) for lv in range(len(COV_KML_LEVELS)))
+        f'<Style id="g{lv}"><LineStyle><width>0</width></LineStyle>'
+        f'<PolyStyle><color>{alpha[lv]}727bff</color><outline>0</outline></PolyStyle></Style>'
+        for lv in range(len(COV_KML_LEVELS)))
     marks = []
-    for (i, j), (a, g, m) in sorted(cols.items()):
-        tot = a + g + m
-        if tot <= 0 or (g + m) / tot < COV_KML_MIN:
+    for (i, j), (a, g) in sorted(cols.items()):
+        tot = a + g
+        if tot <= 0 or g / tot < COV_KML_MIN:
             continue
-        lost = (g + m) / tot
+        lost = g / tot
         lv = sum(1 for x in COV_KML_LEVELS[1:] if lost >= x)
         e0, n0, e1, n1 = i * COV_CELL_KM, j * COV_CELL_KM, (i + 1) * COV_CELL_KM, (j + 1) * COV_CELL_KM
         ring = " ".join(ll(e, n) for e, n in ((e0, n0), (e1, n0), (e1, n1), (e0, n1), (e0, n0)))
         marks.append(f'<Placemark><description>lost {lost:.0%}</description>'
-                     f'<styleUrl>#{"g" if g >= m else "m"}{lv}</styleUrl>'
+                     f'<styleUrl>#g{lv}</styleUrl>'
                      f'<Polygon><outerBoundaryIs><LinearRing><coordinates>{ring}</coordinates>'
                      f'</LinearRing></outerBoundaryIs></Polygon></Placemark>')
     name = "lost" + ("" if max_ft is None else f" below {max_ft} ft")

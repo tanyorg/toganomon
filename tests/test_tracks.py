@@ -264,7 +264,7 @@ class TestCoverage(Base):
     def test_adsb_gap_and_cells(self):
         # true_track 0: along = north. 10 s steps, then a 90 s gap
         c = self.cells(rec([(0, 0.5, 0.5, 500, 0), (10, 0.5, 0.5, 500, 0), (100, 0.5, 0.5, 1500, 0)]))
-        self.assertEqual((c[(0, 0, 0)][3], c[(0, 0, 1)][3]), (1, 1))    # one track, counted once per cell
+        self.assertEqual((c[(0, 0, 0)][2], c[(0, 0, 1)][2]), (1, 1))    # one track, counted once per cell
         self.assertEqual(c[(0, 0, 0)][0], 10)
         gap = sum(v[1] for v in c.values())
         self.assertAlmostEqual(gap, 90)
@@ -275,12 +275,13 @@ class TestCoverage(Base):
         c = self.cells(rec([(0, -0.5, -0.5, -40, 0), (4, -0.5, -0.5, 0, 0)]))
         self.assertEqual(list(c), [(-1, -1, 0)])
 
-    def test_mlat_only_and_mlat_next_to_adsb(self):
-        c = self.cells(rec([(0, 0.5, 0.5, 500, 0), (10, 0.5, 0.5, 500, 1)]))
-        self.assertEqual(c[(0, 0, 0)], [10, 0, 0, 1])       # ADS-B within COV_MLAT_S
-        c = self.cells(rec([(0, 0.5, 0.5, 500, 1), (10, 0.5, 0.5, 500, 1), (100, 0.5, 0.5, 500, 0)]))
-        self.assertEqual(c[(0, 0, 0)][2], 10)
-        self.assertEqual(c[(0, 0, 0)][1], 90)
+    def test_mlat_points_are_not_used(self):
+        # MLAT between two ADS-B positions 80 s apart: still a gap
+        c = self.cells(rec([(0, 0.5, 0.5, 500, 0), (40, 0.5, 0.5, 500, 1), (80, 0.5, 0.5, 500, 0)]))
+        self.assertEqual(c, {(0, 0, 0): [0, 80, 1]})
+        # MLAT after the last ADS-B position: nothing more
+        c = self.cells(rec([(0, 0.5, 0.5, 500, 0), (10, 0.5, 0.5, 500, 0), (20, 4.5, 0.5, 500, 1)]))
+        self.assertEqual(c, {(0, 0, 0): [10, 0, 1]})
         # no ADS-B at all: not the receiver's doing
         self.assertEqual(self.cells(rec([(0, 0.5, 0.5, 500, 1), (10, 0.5, 0.5, 500, 1)])), {})
 
@@ -290,7 +291,7 @@ class TestCoverage(Base):
         r = rec([(0, 0.5, 0.5, 500, 0), (5, 0.5, 0.5, 500, 0)])
         r["p"].insert(1, [3, "x", 0, 0, None, None, 0, None])
         r["p"].append("bad")
-        self.assertEqual(self.cells(r)[(0, 0, 0)], [5, 0, 0, 1])
+        self.assertEqual(self.cells(r)[(0, 0, 0)], [5, 0, 1])
         self.assertEqual(self.cells({"frame": None}, {"p": []}, None), {})
 
     def write_day(self, day, *recs):
@@ -317,7 +318,7 @@ class TestCoverage(Base):
         self.assertEqual(d["cells"], [])
         self.write_day("2026-12-01", long, short)
         cs.update_coverage(self.out, T, force=True)
-        self.assertEqual(self.cov()["cells"], [[0, 2, 0, 15.0, 0.0, 0.0, 3]])   # along = north
+        self.assertEqual(self.cov()["cells"], [[0, 2, 0, 15.0, 0.0, 3]])   # along = north
         self.assertEqual(d["params"]["arp"], [LAT0, LON0])
         self.assertTrue(os.path.exists(os.path.join(self.out, "coverage-2026-11-30.json")))
         # within COV_EVERY_S: nothing; later or forced: again
@@ -332,7 +333,7 @@ class TestCoverage(Base):
         self.write_day("2026-12-01", one, one, one)
         os.utime(os.path.join(self.out, "tracks-2026-12-01.jsonl"), (T + 5, T + 5))
         cs.update_coverage(self.out, T, force=True)
-        self.assertEqual(self.cov()["cells"], [[0, 0, 0, 450.0, 0.0, 0.0, 3]])
+        self.assertEqual(self.cov()["cells"], [[0, 0, 0, 450.0, 0.0, 3]])
         os.unlink(os.path.join(self.out, "tracks-2026-12-01.jsonl"))
         cs.update_coverage(self.out, T, force=True)
         self.assertNotIn("coverage-2026-12-01.json", os.listdir(self.out))
@@ -350,14 +351,14 @@ class TestCoverage(Base):
 
     def test_kml(self):
         import xml.etree.ElementTree as ET
-        rows = [[0, 0, 0, 80.0, 20.0, 0.0, 3],      # column (0, 0): 20 % + 0 % above 5000 ft
-                [0, 0, 6, 100.0, 0.0, 0.0, 3],
-                [-1, 2, 1, 10.0, 0.0, 90.0, 4],     # MLAT only, 90 %
-                [3, 3, 2, 95.0, 5.0, 0.0, 3]]       # 5 %: not drawn
+        rows = [[0, 0, 0, 80.0, 20.0, 3],      # column (0, 0): 20 % + 0 % above 5000 ft
+                [0, 0, 6, 100.0, 0.0, 3],
+                [-1, 2, 1, 10.0, 90.0, 4],     # 90 %
+                [3, 3, 2, 95.0, 5.0, 3]]       # 5 %: not drawn
         ns = {"k": "http://www.opengis.net/kml/2.2"}
         low = ET.fromstring(cs.coverage_kml(rows, 5000))
         marks = low.findall(".//k:Placemark", ns)
-        self.assertEqual([m.find("k:styleUrl", ns).text for m in marks], ["#m3", "#g0"])
+        self.assertEqual([m.find("k:styleUrl", ns).text for m in marks], ["#g3", "#g0"])
         ring = marks[1].find(".//k:coordinates", ns).text.split()
         self.assertEqual(len(ring), 5)
         lon, lat = map(float, ring[2].split(","))   # north-east corner of cell (0, 0)
