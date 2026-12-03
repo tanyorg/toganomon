@@ -230,6 +230,10 @@ DEFAULTS = {
     # coverage: also sum where the receiver loses aircraft (update_coverage).
     # Off by default: the picture shows where the receiver is.
     "tracks": {"keep_days": 7, "coverage": False},
+    # flight_links: buttons on an open go-around (go-arounds.json "links"):
+    # {label, url}, the url with {flight} {hex} {reg} {date} filled in.
+    "web": {"flight_links": [{"label": "FLIGHTAWARE ↗",
+                              "url": "https://www.flightaware.com/live/flight/{flight}"}]},
     "paths": {
         "aircraft": "/run/readsb/aircraft.json",
         "traces": "/run/readsb/traces",
@@ -268,6 +272,7 @@ AIRCRAFT_JSON = TRACES_DIR = STATE_PATH = GA_HISTORY = OUT_PATH = GA_OUT = METAR
 MOVES_LOG = AIRCRAFT_DB = None
 TRACKS_DIR, TRACKS_KEEP_DAYS = None, 0
 COVERAGE_ON = False
+FLIGHT_LINKS = DEFAULTS["web"]["flight_links"]
 
 
 class ConfigError(ValueError):
@@ -319,6 +324,30 @@ def _runway(r, i, arp):
     }
 
 
+LINK_FIELDS = ("flight", "hex", "reg", "date")
+LINK_MAX = 10
+
+
+def _flight_links(links):
+    """[web] flight_links checked: a list of {label, url} (at most LINK_MAX),
+    url http(s) with only {flight} {hex} {reg} {date} in braces."""
+    if not isinstance(links, list) or len(links) > LINK_MAX:
+        raise ConfigError(f"[web] flight_links must be a list of at most {LINK_MAX} {{label, url}} tables")
+    out = []
+    for i, x in enumerate(links):
+        if not isinstance(x, dict) or set(x) != {"label", "url"} \
+                or not all(isinstance(x[k], str) and x[k] for k in ("label", "url")):
+            raise ConfigError(f"[web] flight_links #{i + 1}: give label and url (text), nothing else")
+        if len(x["label"]) > 40 or not re.match(r"https?://[^\s]+$", x["url"]):
+            raise ConfigError(f"[web] flight_links #{i + 1}: label up to 40 characters, url http(s)://...")
+        bad = set(re.findall(r"\{([^}]*)\}", x["url"])) - set(LINK_FIELDS)
+        if bad:
+            raise ConfigError(f"[web] flight_links #{i + 1}: unknown {{{', '.join(sorted(bad))}}} "
+                              f"(use {', '.join('{' + f + '}' for f in LINK_FIELDS)})")
+        out.append({"label": x["label"], "url": x["url"]})
+    return out
+
+
 def parse_config(doc, airports=None):
     """TOML document (dict) -> complete configuration; raises ConfigError.
 
@@ -346,6 +375,7 @@ def parse_config(doc, airports=None):
         raise ConfigError("[tracks] keep_days must be a whole number of days (0 = save no tracks)")
     if not isinstance(cfg["tracks"]["coverage"], bool):
         raise ConfigError("[tracks] coverage must be true or false")
+    cfg["web"]["flight_links"] = _flight_links(cfg["web"]["flight_links"])
     runways = doc.get("runway")
     if runways is not None and (not isinstance(runways, list) or not runways):
         raise ConfigError("[[runway]]: give at least one, or none to use airports.json")
@@ -414,7 +444,7 @@ def configure(cfg):
     global RATE_FPM, GA_WINDOW_S, GA_MIN_GS_KT, GA_EXCLUDE_CATEGORIES, CANDIDATE_KM, CANDIDATE_ALT_FT
     global MA_ENABLE, MA_MAX_FT, MA_CLIMB_FT, MA_WITHIN_S, MA_FINAL_KM
     global AIRCRAFT_JSON, TRACES_DIR, STATE_PATH, GA_HISTORY, OUT_PATH, GA_OUT, METAR_PATH, GA_LOG
-    global MOVES_LOG, MOVES_OUT, AIRCRAFT_DB, MLAT_ON, TRACKS_DIR, TRACKS_KEEP_DAYS, COVERAGE_ON
+    global MOVES_LOG, MOVES_OUT, AIRCRAFT_DB, MLAT_ON, TRACKS_DIR, TRACKS_KEEP_DAYS, COVERAGE_ON, FLIGHT_LINKS
     ICAO = cfg["airport"]["icao"]
     ARP_LAT, ARP_LON = cfg["airport"]["arp"]
     ELEVATION_FT = cfg["airport"]["elevation_ft"]
@@ -438,6 +468,7 @@ def configure(cfg):
     AIRCRAFT_DB, MOVES_OUT = p["aircraft_db"], p["movements"]
     TRACKS_DIR, TRACKS_KEEP_DAYS = p["tracks"], cfg["tracks"]["keep_days"]
     COVERAGE_ON = cfg["tracks"]["coverage"]
+    FLIGHT_LINKS = cfg["web"]["flight_links"]
 
 
 def write_atomic(path, text, mode=0o644):
@@ -1387,7 +1418,7 @@ def public_history(history, now):
     keep = ("id", "t", "arr_t", "hex", "flight", "reg", "type", "rwy", "climb_after_s", "wind",
             "wind_rwy", "qnh", "gs", "category", "missed", "outcome", "track", "track_from", "done")
     nth = airframe_nth(history)
-    return {"now": now, "airport": airport_info(),
+    return {"now": now, "airport": airport_info(), "links": FLIGHT_LINKS,
             "go_arounds": [dict({k: h.get(k) for k in keep}, nth=nth[h.get("id")]) for h in reversed(history)]}
 
 

@@ -50,6 +50,23 @@ max_alt_ft = 6000
 # keep_days = 7                       # 0 = save none
 # coverage = false                    # true: TRACK 3D COVERAGE (shows where the receiver is)
 
+# Buttons on an open go-around (console GO-AROUNDS and the web view), in
+# this order after 3D. {flight} (callsign), {hex} (ICAO address), {reg}
+# (registration, with aircraft_db) and {date} (UTC day, YYYY-MM-DD) are
+# filled in; a button whose field is unknown for that go-around is left
+# out. At most 10; [] = none. Default: FlightAware only.
+# [web]
+# flight_links = [
+#   { label = "FLIGHTAWARE ↗", url = "https://www.flightaware.com/live/flight/{flight}" },
+#   # more examples (URLs as of 2026-12; check them before use):
+#   # { label = "ADSBX ↗", url = "https://globe.adsbexchange.com/?icao={hex}&showTrace={date}" },
+#   # { label = "AIRPLANES.LIVE ↗", url = "https://globe.airplanes.live/?icao={hex}&showTrace={date}" },
+#   # { label = "ADSB.FI ↗", url = "https://globe.adsb.fi/?icao={hex}&showTrace={date}" },
+#   # { label = "ADSB.LOL ↗", url = "https://adsb.lol/?icao={hex}&showTrace={date}" },
+#   # { label = "FR24 ↗", url = "https://www.flightradar24.com/data/aircraft/{reg}" },
+#   # { label = "JETPHOTOS ↗", url = "https://www.jetphotos.com/registration/{reg}" },
+# ]
+
 [paths]
 aircraft = "/run/readsb/aircraft.json"
 traces = "/run/readsb/traces"

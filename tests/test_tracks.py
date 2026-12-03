@@ -383,6 +383,11 @@ class TestCoverage(Base):
         cs.remove_coverage(os.path.join(self.out, "none"))
 
 
+class TestLinksOut(Base):
+    def test_public_history_has_the_links(self):
+        self.assertEqual(cs.public_history([], 0)["links"], cs.DEFAULTS["web"]["flight_links"])
+
+
 class TestFiles(unittest.TestCase):
     def test_prune(self):
         with tempfile.TemporaryDirectory() as d:
@@ -420,6 +425,17 @@ class TestConfig(unittest.TestCase):
                 self.parse(f"[tracks]\nkeep_days = {v}\n")
         with self.assertRaises(cs.ConfigError):
             self.parse("[tracks]\nkeep = 7\n")
+
+    def test_flight_links(self):
+        self.assertEqual(self.parse()["web"]["flight_links"][0]["label"], "FLIGHTAWARE ↗")
+        cfg = self.parse('[web]\nflight_links = [{ label = "ADSBX", url = "https://globe.adsbexchange.com/?icao={hex}&showTrace={date}" }]\n')
+        self.assertEqual(cfg["web"]["flight_links"], [{"label": "ADSBX", "url": "https://globe.adsbexchange.com/?icao={hex}&showTrace={date}"}])
+        self.assertEqual(self.parse("[web]\nflight_links = []\n")["web"]["flight_links"], [])
+        for bad in ('[{ label = "X", url = "ftp://x/{flight}" }]', '[{ label = "X", url = "https://x/{callsign}" }]',
+                    '[{ label = "X" }]', '[{ label = "X", url = "https://x/", extra = 1 }]', '"https://x/"',
+                    '[{ label = "' + "L" * 41 + '", url = "https://x/" }]'):
+            with self.assertRaises(cs.ConfigError, msg=bad):
+                self.parse(f"[web]\nflight_links = {bad}\n")
 
     def test_coverage_flag(self):
         self.assertIs(self.parse("[tracks]\ncoverage = true\n")["tracks"]["coverage"], True)

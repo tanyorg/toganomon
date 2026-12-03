@@ -242,6 +242,33 @@ files. No receiver position is read or written, but the picture shows
 where the receiver is. Step by step, tar1090 included: [Turning on
 COVERAGE](#turning-on-coverage).
 
+### `[web]` (defaults)
+
+```toml
+[web]
+flight_links = [
+  { label = "FLIGHTAWARE ↗", url = "https://www.flightaware.com/live/flight/{flight}" },
+]
+```
+
+The buttons on an open go-around in the console's GO-AROUNDS and the web
+view, after **3D ▸**, in this order (at most 10; `[]` for none). In `url`,
+`{flight}` (callsign), `{hex}` (ICAO address), `{reg}` (registration;
+needs `aircraft_db`) and `{date}` (UTC day of the go-around,
+`YYYY-MM-DD`) are filled in, URL-encoded; a button whose field is not
+known for that go-around is left out. Only `http(s)://` URLs. They reach
+the browser in `go-arounds.json` (`"links"`), so the console, the web view
+and Docker all follow this one setting. Other sites, for example (check
+the URLs before use):
+
+```toml
+{ label = "ADSBX ↗", url = "https://globe.adsbexchange.com/?icao={hex}&showTrace={date}" },
+{ label = "AIRPLANES.LIVE ↗", url = "https://globe.airplanes.live/?icao={hex}&showTrace={date}" },
+{ label = "JETPHOTOS ↗", url = "https://www.jetphotos.com/registration/{reg}" },
+```
+
+`examples/rjff.toml` has more.
+
 ### `[paths]` (defaults)
 
 ```toml
