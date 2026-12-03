@@ -240,6 +240,115 @@ class TestLostAndGoAround(Base):
         self.assertIsNone(rows["arr"]["ga"])
 
 
+def rec(points, center=(LAT0, LON0), true_track=0.0):
+    """A tracks day file record; points (t, along, cross, h, mlat)."""
+    return {"frame": {"rwy": "15", "center": list(center), "true_track": true_track, "length_m": 3000},
+            "p": [[t, a, c, h, None, None, 1 if m else 0, None] for t, a, c, h, m in points]}
+
+
+class TestCoverage(Base):
+    def cells(self, *recs):
+        cells = {}
+        for r in recs:
+            cs.coverage_of_track(r, cells)
+        return cells
+
+    def test_frame_to_en(self):
+        fr = {"center": [LAT0, LON0], "true_track": 90.0}
+        e, n = cs.frame_to_en(1.0, 0.5, fr)              # along east, cross (right) south
+        self.assertAlmostEqual(e, 1.0)
+        self.assertAlmostEqual(n, -0.5)
+        e, n = cs.frame_to_en(0, 0, {"center": [LAT0 + 1 / cs.KM_PER_DEG, LON0], "true_track": 0.0})
+        self.assertAlmostEqual(n, 1.0)
+
+    def test_adsb_gap_and_cells(self):
+        # true_track 0: along = north. 10 s steps, then a 90 s gap
+        c = self.cells(rec([(0, 0.5, 0.5, 500, 0), (10, 0.5, 0.5, 500, 0), (100, 0.5, 0.5, 1500, 0)]))
+        self.assertEqual(c[(0, 0, 0)][0], 10)
+        gap = sum(v[1] for v in c.values())
+        self.assertAlmostEqual(gap, 90)
+        self.assertAlmostEqual(c[(0, 0, 0)][1], 45)       # the lower half of the climb
+        self.assertAlmostEqual(c[(0, 0, 1)][1], 45)
+
+    def test_negative_cells_and_ground(self):
+        c = self.cells(rec([(0, -0.5, -0.5, -40, 0), (4, -0.5, -0.5, 0, 0)]))
+        self.assertEqual(list(c), [(-1, -1, 0)])
+
+    def test_mlat_only_and_mlat_next_to_adsb(self):
+        c = self.cells(rec([(0, 0.5, 0.5, 500, 0), (10, 0.5, 0.5, 500, 1)]))
+        self.assertEqual(c[(0, 0, 0)], [10, 0, 0])          # ADS-B within COV_MLAT_S
+        c = self.cells(rec([(0, 0.5, 0.5, 500, 1), (10, 0.5, 0.5, 500, 1), (100, 0.5, 0.5, 500, 0)]))
+        self.assertEqual(c[(0, 0, 0)][2], 10)
+        self.assertEqual(c[(0, 0, 0)][1], 90)
+        # no ADS-B at all: not the receiver's doing
+        self.assertEqual(self.cells(rec([(0, 0.5, 0.5, 500, 1), (10, 0.5, 0.5, 500, 1)])), {})
+
+    def test_too_long_gap_and_bad_points(self):
+        c = self.cells(rec([(0, 0.5, 0.5, 500, 0), (cs.COV_GAP_MAX_S + 1, 0.5, 0.5, 500, 0)]))
+        self.assertEqual(c, {})
+        r = rec([(0, 0.5, 0.5, 500, 0), (5, 0.5, 0.5, 500, 0)])
+        r["p"].insert(1, [3, "x", 0, 0, None, None, 0, None])
+        r["p"].append("bad")
+        self.assertEqual(self.cells(r)[(0, 0, 0)], [5, 0, 0])
+        self.assertEqual(self.cells({"frame": None}, {"p": []}, None), {})
+
+    def write_day(self, day, *recs):
+        os.makedirs(self.out, exist_ok=True)
+        with open(os.path.join(self.out, f"tracks-{day}.jsonl"), "w") as f:
+            for r in recs:
+                f.write(json.dumps(r) + "\n")
+            f.write("not json\n")
+
+    def cov(self):
+        with open(os.path.join(self.out, cs.COV_FILE)) as f:
+            return json.load(f)
+
+    def test_update_sums_days_and_filters_small_cells(self):
+        long = rec([(t, 0.5, 0.5, 500, 0) for t in range(0, 101, 10)])          # 100 s
+        short = rec([(0, 4.5, 0.5, 500, 0), (5, 4.5, 0.5, 500, 0)])                # 5 s
+        self.write_day("2026-11-30", long, short)
+        self.write_day("2026-12-01", long)
+        self.assertTrue(cs.update_coverage(self.out, T))
+        d = self.cov()
+        self.assertEqual((d["days"], d["n_days"], d["complete"]), (["2026-11-30", "2026-12-01"], 2, True))
+        self.assertEqual(d["cells"], [[0, 0, 0, 200.0, 0.0, 0.0]])
+        self.assertEqual(d["params"]["arp"], [LAT0, LON0])
+        self.assertTrue(os.path.exists(os.path.join(self.out, "coverage-2026-11-30.json")))
+        # within COV_EVERY_S: nothing; later or forced: again
+        self.assertFalse(cs.update_coverage(self.out, T + 60))
+        self.assertTrue(cs.update_coverage(self.out, T + cs.COV_EVERY_S))
+
+    def test_day_made_again_when_its_file_changes_and_dropped_with_it(self):
+        one = rec([(t, 0.5, 0.5, 500, 0) for t in range(0, 151, 10)])
+        self.write_day("2026-12-01", one)
+        cs.update_coverage(self.out, T)
+        self.write_day("2026-12-01", one, one)
+        os.utime(os.path.join(self.out, "tracks-2026-12-01.jsonl"), (T + 5, T + 5))
+        cs.update_coverage(self.out, T, force=True)
+        self.assertEqual(self.cov()["cells"][0][3], 300.0)
+        os.unlink(os.path.join(self.out, "tracks-2026-12-01.jsonl"))
+        cs.update_coverage(self.out, T, force=True)
+        self.assertNotIn("coverage-2026-12-01.json", os.listdir(self.out))
+        self.assertEqual((self.cov()["cells"], self.cov()["days"]), ([], None))
+
+    def test_catches_up_a_few_days_per_run(self):
+        one = rec([(t, 0.5, 0.5, 500, 0) for t in range(0, 151, 10)])
+        for d in range(1, 6):
+            self.write_day(f"2026-11-0{d}", one)
+        cs.update_coverage(self.out, T)
+        d = self.cov()
+        self.assertEqual((d["n_days"], d["complete"], d["days"][1]), (cs.COV_DAYS_PER_RUN, False, "2026-11-05"))
+        self.assertTrue(cs.update_coverage(self.out, T + 60))     # incomplete: not held for an hour
+        self.assertTrue(self.cov()["complete"])
+
+    def test_remove(self):
+        self.write_day("2026-12-01", rec([(0, 0.5, 0.5, 500, 0), (5, 0.5, 0.5, 500, 0)]))
+        cs.update_coverage(self.out, T)
+        cs.remove_coverage(self.out)
+        self.assertEqual(os.listdir(self.out), ["tracks-2026-12-01.jsonl"])
+        cs.remove_coverage(os.path.join(self.out, "none"))
+
+
 class TestFiles(unittest.TestCase):
     def test_prune(self):
         with tempfile.TemporaryDirectory() as d:
@@ -263,6 +372,7 @@ class TestConfig(unittest.TestCase):
     def test_defaults(self):
         cfg = self.parse("[paths]\nsummary = \"/srv/x/summary.json\"\n")
         self.assertEqual(cfg["tracks"]["keep_days"], 7)
+        self.assertIs(cfg["tracks"]["coverage"], False)
         self.assertEqual(cfg["paths"]["tracks"], "/srv/x/tracks")
 
     def test_off_and_own_dir(self):
@@ -276,6 +386,11 @@ class TestConfig(unittest.TestCase):
                 self.parse(f"[tracks]\nkeep_days = {v}\n")
         with self.assertRaises(cs.ConfigError):
             self.parse("[tracks]\nkeep = 7\n")
+
+    def test_coverage_flag(self):
+        self.assertIs(self.parse("[tracks]\ncoverage = true\n")["tracks"]["coverage"], True)
+        with self.assertRaises(cs.ConfigError):
+            self.parse("[tracks]\ncoverage = 1\n")
 
 
 class TestUnknownRunway(Base):
