@@ -42,7 +42,9 @@ Part of the same family as [gnomon](https://github.com/tanyorg/gnomon)
     last go-around when there was none in 24 hours, and the aircraft the
     receiver saw. Movements seen only by MLAT are not counted: they show
     as MLAT ONLY under the tiles.
-  - **GO-AROUNDS**: every go-around; each opens to a north-up track figure.
+  - **GO-AROUNDS**: every go-around; each opens to a north-up track figure
+    (kept for all of them), with **3D ▸** while its day of saved tracks is
+    there: the whole go-around in TRACK 3D.
     Older ones are grouped by age (TODAY, YESTERDAY, 2-7 and 8-30 DAYS AGO,
     then by month), each group headed by its count, runways and outcomes.
   - **MOVEMENTS**: the arrivals, departures and go-arounds of the last 24
@@ -155,8 +157,9 @@ This starts three containers:
   go-around in GO-AROUNDS. While TRACK 3D is open, a row also shows that
   movement there.
 - **TRACK 3D** (🧭) shows one movement in 3D, in the frame of its runway:
-  the approach or the climb (15 minutes of it, as in TRACE), both halves of
-  a go-around, the runway, a compass and, if you made one, a land/sea map.
+  the approach or the climb (15 minutes of it, as in TRACE); for a
+  go-around the whole loop (the approach, the climb and the aircraft's
+  next arrival within an hour, the go-around part in amber), the runway, a compass and, if you made one, a land/sea map.
   Pick a UTC day and a movement, or click a MOVEMENTS row. Drag to turn the
   view, wheel to zoom; **3D / SIDE / TOP** reset it (3D and TOP north up),
   **FOLLOW** keeps the aircraft in the middle, **HEIGHT ×** stretches

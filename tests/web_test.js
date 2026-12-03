@@ -271,6 +271,15 @@ t('attachTracks: only that file, only entries without a track', () => {
     assert.strictEqual(v.attachTracks(items, 'f1.json', null), 0);
 });
 
+t('movementOf: the go-around climb for TRACK 3D, none for a missed approach', () => {
+    assert.deepStrictEqual(v.movementOf({ t: 1796269165, hex: 'ABC123', flight: 'ABL453', rwy: '16', missed: false }),
+        { hex: 'abc123', kind: 'ga', t: 1796269165, flight: 'ABL453', rwy: '16' });
+    assert.strictEqual(v.movementOf({ t: 1, hex: 'abc123', missed: { km: 3 } }), null);
+    assert.strictEqual(v.movementOf({ t: 1, hex: 'xyz' }), null);
+    assert.strictEqual(v.movementOf({ hex: 'abc123' }), null);
+    assert.strictEqual(v.movementOf(null), null);
+});
+
 if (failed) {
     console.log(`${failed} failed`);
     process.exit(1);

@@ -157,7 +157,12 @@
             top: windFloat.hidden ? top() : windFloat.getBoundingClientRect().bottom + Float.MARGIN,
         }),
     });
-    const view = GoAroundView.mount($('gaList'), { url: DATA + 'go-arounds.json', timeZone });
+    const view = GoAroundView.mount($('gaList'), {
+        url: DATA + 'go-arounds.json', timeZone,
+        // 3D ▸ on an entry whose day of tracks is saved: TRACK 3D (t3, below)
+        open3d: m => t3.open(m),
+        has3d: g => typeof Track3D !== 'undefined' && Track3D.hasDay(DATA + 'tracks/', g.t),
+    });
     const ga = Float.make($('gaFloat'), {
         key: 'ga', button: $('gaBtn'), resizable: true,
         at: el => ({ left: window.innerWidth - el.offsetWidth - Float.MARGIN, top: top() }),
@@ -170,7 +175,7 @@
     // page): setAirport then hands it over.
     t3 = (() => {
         const el = $('t3Float');
-        if (!el || typeof Track3D === 'undefined' || typeof THREE === 'undefined') return { show() {}, setAirport() {} };
+        if (!el || typeof Track3D === 'undefined' || typeof THREE === 'undefined') return { show() {}, open() {}, setAirport() {} };
         let v = null, opened = false;
         const mapOf = a => (a && a.icao ? `${DATA}track3d-map-${a.icao}.json` : null);
         const ensure = () => v || (v = Track3D.mount($('t3Body'), { base: DATA + 'tracks/', timeZone, map: mapOf(airport) }));
@@ -189,6 +194,13 @@
                 if (!win.isOpen()) return;
                 ensure();
                 opened = true;
+                v.openMovement(m);
+            },
+            // a movement, opening the window if needed (GO-AROUNDS 3D ▸)
+            open(m) {
+                opened = true;          // not today's list on opening
+                win.open();
+                ensure();
                 v.openMovement(m);
             },
             setAirport(a) {

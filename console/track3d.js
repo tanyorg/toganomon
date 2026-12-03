@@ -415,10 +415,22 @@
             && !layers.some(l => l.id === layer.id)) layers.push(layer);
     }
 
+    // Whether the day file of time t is there under base (a HEAD request,
+    // remembered for a few minutes): the go-around list asks before it
+    // offers a 3D button.
+    const dayKnown = {};
+    function hasDay(base, t) {
+        const url = base + dayName(t), k = dayKnown[url];
+        if (k && Date.now() - k.at < 5 * 60 * 1000) return k.p;
+        const p = fetch(url, { method: 'HEAD', cache: 'no-cache' }).then(r => r.ok, () => false);
+        dayKnown[url] = { at: Date.now(), p };
+        return p;
+    }
+
     const Track3D = {
         validateRecord, parseLines, parseFile, saveDoc, saveName, dayName, partnerOf, chainOf, reframe,
         phaseAt, buildSamples, segments, sampleAt, oppositeEnd, groundFrame, spanSide, movementItems, clock, day, copyText, esc, addLayer,
-        parseCoverage, coverageBoxes, GAP_S, MAX_POINTS, COV_LEVELS, COV_MIN_BAD,
+        parseCoverage, coverageBoxes, hasDay, GAP_S, MAX_POINTS, COV_LEVELS, COV_MIN_BAD,
     };
     if (typeof module !== 'undefined' && module.exports) {
         module.exports = Track3D;
