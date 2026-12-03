@@ -98,7 +98,8 @@ default tracks/ next to the summary, "" turns it off). Points are in the
 frame of the runway used, "along" positive in the direction of travel, so
 no latitude or longitude is written. The climb of a go-around carries
 "ga": {"arr_t"}, the time of its arrival. Day files older than keep_days
-are deleted.
+are deleted. With [tracks] coverage = true, update_coverage also sums from
+those files where the receiver lost aircraft (tracks/coverage.json).
 
 --check-runways measures every configured runway against the traffic in
 trace_full_*: the true track and the centreline offset of the passes
@@ -106,6 +107,7 @@ through its gate, low and straight. Use it to check a new airports.json
 entry or a hand-written [[runway]].
 """
 import argparse
+import bisect
 import glob
 import gzip
 import hashlib
@@ -225,7 +227,9 @@ DEFAULTS = {
     # height. false leaves MLAT out altogether.
     "candidates": {"radius_km": 15.0, "max_alt_ft": 6000, "mlat": True},
     # keep_days: days of saved movement tracks (save_tracks); 0 saves none.
-    "tracks": {"keep_days": 7},
+    # coverage: also sum where the receiver loses aircraft (update_coverage).
+    # Off by default: the picture shows where the receiver is.
+    "tracks": {"keep_days": 7, "coverage": False},
     "paths": {
         "aircraft": "/run/readsb/aircraft.json",
         "traces": "/run/readsb/traces",
@@ -263,6 +267,7 @@ MLAT_ON = True
 AIRCRAFT_JSON = TRACES_DIR = STATE_PATH = GA_HISTORY = OUT_PATH = GA_OUT = METAR_PATH = GA_LOG = None
 MOVES_LOG = AIRCRAFT_DB = None
 TRACKS_DIR, TRACKS_KEEP_DAYS = None, 0
+COVERAGE_ON = False
 
 
 class ConfigError(ValueError):
@@ -339,6 +344,8 @@ def parse_config(doc, airports=None):
     kd = cfg["tracks"]["keep_days"]
     if not isinstance(kd, int) or isinstance(kd, bool) or not 0 <= kd <= 3660:
         raise ConfigError("[tracks] keep_days must be a whole number of days (0 = save no tracks)")
+    if not isinstance(cfg["tracks"]["coverage"], bool):
+        raise ConfigError("[tracks] coverage must be true or false")
     runways = doc.get("runway")
     if runways is not None and (not isinstance(runways, list) or not runways):
         raise ConfigError("[[runway]]: give at least one, or none to use airports.json")
@@ -407,7 +414,7 @@ def configure(cfg):
     global RATE_FPM, GA_WINDOW_S, GA_MIN_GS_KT, GA_EXCLUDE_CATEGORIES, CANDIDATE_KM, CANDIDATE_ALT_FT
     global MA_ENABLE, MA_MAX_FT, MA_CLIMB_FT, MA_WITHIN_S, MA_FINAL_KM
     global AIRCRAFT_JSON, TRACES_DIR, STATE_PATH, GA_HISTORY, OUT_PATH, GA_OUT, METAR_PATH, GA_LOG
-    global MOVES_LOG, MOVES_OUT, AIRCRAFT_DB, MLAT_ON, TRACKS_DIR, TRACKS_KEEP_DAYS
+    global MOVES_LOG, MOVES_OUT, AIRCRAFT_DB, MLAT_ON, TRACKS_DIR, TRACKS_KEEP_DAYS, COVERAGE_ON
     ICAO = cfg["airport"]["icao"]
     ARP_LAT, ARP_LON = cfg["airport"]["arp"]
     ELEVATION_FT = cfg["airport"]["elevation_ft"]
@@ -430,6 +437,7 @@ def configure(cfg):
     METAR_PATH, GA_LOG, MOVES_LOG = p["metar"], p["log"], p["movements_log"]
     AIRCRAFT_DB, MOVES_OUT = p["aircraft_db"], p["movements"]
     TRACKS_DIR, TRACKS_KEEP_DAYS = p["tracks"], cfg["tracks"]["keep_days"]
+    COVERAGE_ON = cfg["tracks"]["coverage"]
 
 
 def write_atomic(path, text, mode=0o644):
@@ -1639,6 +1647,198 @@ def prune_track_files(out_dir, now, keep_days):
     return removed
 
 
+# ---------- coverage ([tracks] coverage = true) ----------
+# Where the receiver loses aircraft, from the saved tracks. Each track is cut
+# into pieces of at most COV_STEP_S, each counted in a cell: COV_CELL_KM
+# square, north-up from the airport's reference point, COV_CELL_FT high
+# above the airport. A piece is
+#   ADS-B      between two positions less than COV_GAP_S apart,
+#   gap        between two positions COV_GAP_S or more apart (on the straight
+#              line between them; up to COV_GAP_MAX_S),
+#   MLAT only  next to an MLAT position with no ADS-B position within
+#              COV_MLAT_S of it.
+# A track without any ADS-B position (an aircraft that sends none) is left out.
+# One summary per UTC day (coverage-YYYY-MM-DD.json, made again when its
+# tracks file changes) and their sum over the days kept (coverage.json, at
+# most every COV_EVERY_S), both in the tracks directory. No receiver position
+# is read or written, but the picture shows where the receiver is.
+COV_VERSION = 1
+COV_CELL_KM = 2.0
+COV_CELL_FT = 1000
+COV_GAP_S = 60
+COV_GAP_MAX_S = 600
+COV_MLAT_S = 30
+COV_STEP_S = 5
+COV_MIN_S = 120          # cells with less time (all kinds together) are left out
+COV_EVERY_S = 3600
+COV_DAYS_PER_RUN = 3     # day summaries made per run: the first runs catch up a few days at a time
+COV_FILE = "coverage.json"
+COV_DAY_RE = re.compile(r"^coverage-(\d{4})-(\d{2})-(\d{2})\.json$")
+
+
+def cov_params():
+    """What a summary was made with; another value makes it again."""
+    return {"v": COV_VERSION, "cell_km": COV_CELL_KM, "cell_ft": COV_CELL_FT, "gap_s": COV_GAP_S,
+            "gap_max_s": COV_GAP_MAX_S, "mlat_s": COV_MLAT_S, "step_s": COV_STEP_S,
+            "arp": [ARP_LAT, ARP_LON]}
+
+
+def frame_to_en(a, c, frame):
+    """(along, cross) km in a track's runway frame -> (east, north) km from
+    the airport's reference point (flat earth, as the console's reframe)."""
+    t = math.radians(frame["true_track"])
+    x = a * math.sin(t) + c * math.cos(t)
+    y = a * math.cos(t) - c * math.sin(t)
+    lat, lon = frame["center"]
+    x += (lon - ARP_LON) * KM_PER_DEG * math.cos(math.radians((lat + ARP_LAT) / 2))
+    y += (lat - ARP_LAT) * KM_PER_DEG
+    return x, y
+
+
+def coverage_of_track(rec, cells):
+    """Add one saved track (a tracks day file record) to cells:
+    {(i east, j north, k height): [ADS-B s, gap s, MLAT-only s]}."""
+    fr = rec.get("frame") if isinstance(rec, dict) else None
+    pts = rec.get("p") if isinstance(rec, dict) else None
+    if not isinstance(fr, dict) or not isinstance(pts, list) or not _isnum(fr.get("true_track")):
+        return
+    ctr = fr.get("center")
+    if not isinstance(ctr, list) or len(ctr) != 2 or not all(_isnum(v) for v in ctr):
+        return
+    ps = []
+    for p in pts:
+        if not isinstance(p, list) or len(p) < 7 or not all(_isnum(v) for v in p[:4]):
+            continue
+        e, n = frame_to_en(p[1], p[2], fr)
+        ps.append((p[0], e, n, max(0.0, p[3]), p[6] == 1))
+    ps.sort(key=lambda x: x[0])
+    adsb = [x[0] for x in ps if not x[4]]
+    if not adsb:
+        # an aircraft without ADS-B (MLAT only all the way) says nothing
+        # about the receiver
+        return
+
+    def mlat_only(q):
+        if not q[4]:
+            return False
+        i = bisect.bisect_left(adsb, q[0] - COV_MLAT_S)
+        return not (i < len(adsb) and adsb[i] <= q[0] + COV_MLAT_S)
+
+    for p, q in zip(ps, ps[1:]):
+        dt = q[0] - p[0]
+        if dt <= 0 or dt > COV_GAP_MAX_S:
+            continue
+        kind = 1 if dt >= COV_GAP_S else 2 if mlat_only(p) or mlat_only(q) else 0
+        steps = max(1, math.ceil(dt / COV_STEP_S))
+        w = dt / steps
+        for s in range(steps):
+            f = (s + 0.5) / steps
+            key = (math.floor((p[1] + (q[1] - p[1]) * f) / COV_CELL_KM),
+                   math.floor((p[2] + (q[2] - p[2]) * f) / COV_CELL_KM),
+                   math.floor((p[3] + (q[3] - p[3]) * f) / COV_CELL_FT))
+            cells.setdefault(key, [0.0, 0.0, 0.0])[kind] += w
+
+
+def coverage_of_day(path):
+    """cells of one tracks day file (bad lines skipped)."""
+    cells = {}
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            try:
+                rec = json.loads(line)
+            except ValueError:
+                continue
+            coverage_of_track(rec, cells)
+    return cells
+
+
+def _cov_rows(cells, min_s=0):
+    return [[i, j, k] + [round(v, 1) for v in vs] for (i, j, k), vs in sorted(cells.items()) if sum(vs) >= min_s]
+
+
+def _read_json(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
+def update_coverage(out_dir, now, force=False):
+    """Make the day summaries that are missing or out of date (at most
+    COV_DAYS_PER_RUN per run, newest day first) and, at most every
+    COV_EVERY_S (at once while days are missing), coverage.json: the sum over
+    every tracks day file there, cells with at least COV_MIN_S only:
+    {"v", "t", "params", "days": [first, last], "n_days", "complete",
+     "cells": [[i, j, k, adsb_s, gap_s, mlat_s], ...]}
+    (cell i east, j north from the reference point; k height band above
+    the airport). Returns True if coverage.json was written."""
+    params = cov_params()
+    out = os.path.join(out_dir, COV_FILE)
+    old = _read_json(out)
+    if (not force and isinstance(old, dict) and old.get("params") == params and old.get("complete")
+            and _isnum(old.get("t")) and 0 <= now - old["t"] < COV_EVERY_S):
+        return False
+    names = set(os.listdir(out_dir))
+    days = sorted((f"{m[1]}-{m[2]}-{m[3]}" for m in map(TRK_FILE_RE.match, names) if m), reverse=True)
+    for name in names:
+        m = COV_DAY_RE.match(name)
+        if m and f"tracks-{m[1]}-{m[2]}-{m[3]}.jsonl" not in names:
+            try:
+                os.unlink(os.path.join(out_dir, name))
+            except OSError:
+                pass
+    total, used, made = {}, [], 0
+    for day in days:
+        src = os.path.join(out_dir, f"tracks-{day}.jsonl")
+        dst = os.path.join(out_dir, f"coverage-{day}.json")
+        try:
+            st = os.stat(src)
+        except OSError:
+            continue
+        sig = [st.st_size, int(st.st_mtime)]
+        doc = _read_json(dst)
+        if isinstance(doc, dict) and doc.get("params") == params and doc.get("src") == sig \
+                and isinstance(doc.get("cells"), list):
+            rows = doc["cells"]
+        elif made < COV_DAYS_PER_RUN:
+            made += 1
+            try:
+                rows = _cov_rows(coverage_of_day(src))
+            except OSError:
+                continue
+            write_atomic(dst, json.dumps({"day": day, "params": params, "src": sig, "cells": rows},
+                                         separators=(",", ":")))
+        else:
+            continue
+        used.append(day)
+        for r in rows:
+            if isinstance(r, list) and len(r) == 6 and all(_isnum(v) for v in r):
+                acc = total.setdefault((int(r[0]), int(r[1]), int(r[2])), [0.0, 0.0, 0.0])
+                for x in range(3):
+                    acc[x] += r[3 + x]
+    doc = {"v": COV_VERSION, "t": now, "params": params,
+           "days": [min(used), max(used)] if used else None, "n_days": len(used),
+           "complete": len(used) == len(days), "cells": _cov_rows(total, COV_MIN_S)}
+    write_atomic(out, json.dumps(doc, separators=(",", ":")))
+    return True
+
+
+def remove_coverage(out_dir):
+    """Coverage off: delete what update_coverage wrote, so the console
+    shows no coverage."""
+    try:
+        names = os.listdir(out_dir)
+    except OSError:
+        return
+    for name in names:
+        if name == COV_FILE or COV_DAY_RE.match(name):
+            try:
+                os.unlink(os.path.join(out_dir, name))
+            except OSError:
+                pass
+
+
 def save_tracks(state, now, out_dir, qnh=None, loader=None, recent_loader=None):
     """Append the track of each movement whose window has ended to its day
     file once it is complete: trace_full covers the window, or the aircraft
@@ -1801,6 +2001,14 @@ def main(argv=None):
             prune_track_files(TRACKS_DIR, now, TRACKS_KEEP_DAYS)
         except OSError as e:
             print(f"[{stamp}] cannot write under {TRACKS_DIR}: {e}", file=sys.stderr)
+    if TRACKS_DIR:
+        try:
+            if COVERAGE_ON and TRACKS_KEEP_DAYS > 0:
+                update_coverage(TRACKS_DIR, now)
+            else:
+                remove_coverage(TRACKS_DIR)
+        except OSError as e:
+            print(f"[{stamp}] cannot write the coverage under {TRACKS_DIR}: {e}", file=sys.stderr)
     write_atomic(STATE_PATH, json.dumps(state, separators=(",", ":")), 0o600)
     if history is not None:
         text = json.dumps(history, separators=(",", ":"), ensure_ascii=False)

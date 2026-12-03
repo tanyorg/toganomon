@@ -172,6 +172,15 @@ This starts three containers:
   (`[tracks]`). A go-around shows its approach and climb together exactly
   when toganomon counted it as one; a missed approach above the gate has
   no arrival or departure, so no track.
+  With `[tracks] coverage = true` (off by default), **COVERAGE** draws
+  where your receiver lost aircraft: boxes of 2 km × 2 km × 1000 ft
+  around the airport where the saved tracks had no position for 60 s or
+  more (red; MLAT only: purple), the more often the more opaque, below the
+  height you pick. Only aircraft that send ADS-B count.
+  **Keep these pictures to yourself:** the pattern of holes shows where
+  the receiver is (terrain and buildings around it), even though no
+  position is stored. If readsb gets MLAT results, also check the MLAT
+  network's terms before you share anything that shows them.
 - **The map is tar1090.** toganomon only tells it which aircraft, day,
   time span and zoom to show; tar1090 draws the rest:
   - The track colour is the barometric altitude, as in the ALTITUDE bar at

@@ -48,6 +48,7 @@ max_alt_ft = 6000
 # Saved movement tracks for TRACK 3D (tracks/ next to the summary).
 # [tracks]
 # keep_days = 7                       # 0 = save none
+# coverage = false                    # true: TRACK 3D COVERAGE (shows where the receiver is)
 
 [paths]
 aircraft = "/run/readsb/aircraft.json"

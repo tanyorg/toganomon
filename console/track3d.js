@@ -12,6 +12,7 @@
 //       base: 'tracks/',          // where the day files are
 //       timeZone: 'Asia/Tokyo',   // times shown (default UTC)
 //       map: 'track3d-map-ZZZZ.json', // ground map layers (tools/make_track3d_map.py), optional
+//       coverage: 'tracks/coverage.json', // default base + 'coverage.json'; null: none
 //   });
 //   v.openMovement({ hex, kind, t })   // load its day, show it (with the
 //                                      // other half of a go-around)
@@ -26,6 +27,11 @@
 // A layer may return items outside [from, to] (e.g. around the movement):
 // they are listed (BEFORE / AFTER) but not marked on the strip or the track.
 // An item with text gets a COPY button (date, time, title and text).
+//
+// Coverage (toganomon.py [tracks] coverage = true writes coverage.json):
+// a COVERAGE button over the view, shown only when the file is there, draws
+// the cells where the receiver lost aircraft (no position for GAP_S or more,
+// or MLAT only) as boxes, the more often the more opaque, up to a height.
 //
 // Needs THREE, THREE.OrbitControls and the fat lines (Line2, LineSegments2,
 // LineGeometry, LineSegmentsGeometry, LineMaterial; three.js r147,
@@ -47,6 +53,10 @@
     // ---------- validation ----------
 
     const isNum = v => typeof v === 'number' && Number.isFinite(v);
+    const COV_MAX_CELLS = 50000;
+    const COV_MIN_BAD = 0.15;         // share of lost time from which a cell is drawn
+    const COV_LEVELS = [0.15, 0.3, 0.5, 0.75];
+    const COV_HEIGHTS = [1000, 2000, 3000, 5000, 10000, 20000, 45000];
     const numOrNull = v => (isNum(v) ? v : null);
     function str(v, re) {
         if (typeof v !== 'string') return null;
@@ -341,6 +351,39 @@
             .replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
     }
 
+    // coverage.json (toganomon.py update_coverage) -> { arp, cellKm, cellFt,
+    // days, nDays, cells: [{ i, j, k, adsb, gap, mlat }] } or null.
+    function parseCoverage(doc) {
+        const p = doc && doc.params;
+        if (!p || !Array.isArray(p.arp) || !isNum(p.arp[0]) || !isNum(p.arp[1]) || !isNum(p.cell_km) || p.cell_km <= 0
+            || !isNum(p.cell_ft) || p.cell_ft <= 0 || !Array.isArray(doc.cells)) return null;
+        const cells = [];
+        for (const r of doc.cells.slice(0, COV_MAX_CELLS)) {
+            if (!Array.isArray(r) || r.length < 6 || !r.slice(0, 6).every(isNum) || r[2] < 0) continue;
+            const [i, j, k, adsb, gap, mlat] = r;
+            if (adsb < 0 || gap < 0 || mlat < 0 || adsb + gap + mlat <= 0) continue;
+            cells.push({ i, j, k, adsb, gap, mlat });
+        }
+        const days = Array.isArray(doc.days) && doc.days.length === 2 ? doc.days.map(d => str(d, /^\d{4}-\d{2}-\d{2}$/)) : null;
+        return { arp: [p.arp[0], p.arp[1]], cellKm: p.cell_km, cellFt: p.cell_ft, gapS: isNum(p.gap_s) ? p.gap_s : null,
+            days: days && days[0] && days[1] ? days : null, nDays: isNum(doc.n_days) ? doc.n_days : 0, cells };
+    }
+    // The cells to draw, below maxFt: { i, j, k, kind 'gap' | 'mlat' (the
+    // larger share), share of lost time, level 0..3 (COV_LEVELS) }.
+    function coverageBoxes(cov, maxFt) {
+        const out = [];
+        if (!cov) return out;
+        for (const c of cov.cells) {
+            if (c.k * cov.cellFt >= maxFt) continue;
+            const bad = (c.gap + c.mlat) / (c.adsb + c.gap + c.mlat);
+            if (bad < COV_MIN_BAD) continue;
+            let level = 0;
+            while (level + 1 < COV_LEVELS.length && bad >= COV_LEVELS[level + 1]) level++;
+            out.push({ i: c.i, j: c.j, k: c.k, kind: c.gap >= c.mlat ? 'gap' : 'mlat', bad, level });
+        }
+        return out;
+    }
+
     const layers = [];
     function addLayer(layer) {
         if (layer && layer.id && Array.isArray(layer.rows) && typeof layer.load === 'function'
@@ -350,7 +393,7 @@
     const Track3D = {
         validateRecord, parseLines, parseFile, saveDoc, saveName, dayName, partnerOf, reframe,
         phaseAt, buildSamples, segments, sampleAt, oppositeEnd, groundFrame, spanSide, movementItems, clock, day, copyText, esc, addLayer,
-        GAP_S, MAX_POINTS,
+        parseCoverage, coverageBoxes, GAP_S, MAX_POINTS, COV_LEVELS, COV_MIN_BAD,
     };
     if (typeof module !== 'undefined' && module.exports) {
         module.exports = Track3D;
@@ -368,6 +411,7 @@
 
     Track3D.mount = function (el, options) {
         const o = Object.assign({ base: 'tracks/', timeZone: 'UTC', map: null }, options || {});
+        if (o.coverage === undefined) o.coverage = o.base + 'coverage.json';
         const THREE = root.THREE;
         el.classList.add('t3');
         el.innerHTML = `
@@ -386,6 +430,8 @@
       <button type="button" data-view="3d">3D</button><button type="button" data-view="side">SIDE</button><button type="button" data-view="top">TOP</button>
       <button type="button" class="t3-follow" aria-pressed="true">FOLLOW</button>
       <label>HEIGHT ×<select class="t3-exag">${EXAGS.map(x => `<option${x === 3 ? ' selected' : ''}>${x}</option>`).join('')}</select></label>
+      <button type="button" class="t3-cov" aria-pressed="false" hidden title="Where the receiver lost aircraft (saved tracks)">COVERAGE</button>
+      <label class="t3-covlbl" hidden>BELOW<select class="t3-covmax">${COV_HEIGHTS.map(x => `<option value="${x}"${x === 5000 ? ' selected' : ''}>${x.toLocaleString('en-US')}</option>`).join('')}</select>FT</label>
     </div>
     <div class="t3-legend"></div>
     <svg class="t3-compass" viewBox="-24 -24 48 48" aria-label="North" role="img"><circle r="22"></circle><g class="t3-needle"><path class="t3-n" d="M0 -17 L5 0 L-5 0 Z"></path><path class="t3-s" d="M0 17 L5 0 L-5 0 Z"></path><text class="t3-nt" y="-19" text-anchor="middle">N</text></g></svg>
@@ -414,7 +460,7 @@
         const css = name => getComputedStyle(el).getPropertyValue(name).trim() || '#888';
         const COL = {};
         function readColors() {
-            for (const k of ['bg', 'fg', 'dim', 'faint', 'grid', 'grid2', 'runway', 'cursor', 'app', 'ldg', 'dep', 'ga', 'mlat', 'gap', 'event', 'mcp'])
+            for (const k of ['bg', 'fg', 'dim', 'faint', 'grid', 'grid2', 'runway', 'cursor', 'app', 'ldg', 'dep', 'ga', 'mlat', 'gap', 'event', 'mcp', 'cov'])
                 COL[k] = css('--t3-' + k);
         }
         readColors();
@@ -446,7 +492,8 @@
         sun.position.set(-20, 30, -10);
         scene.add(sun);
         const groundG = new THREE.Group(), trackG = new THREE.Group(), markG = new THREE.Group(), selG = new THREE.Group();
-        scene.add(groundG, trackG, markG, selG);
+        const covG = new THREE.Group();
+        scene.add(groundG, covG, trackG, markG, selG);
         const acG = new THREE.Group();
         scene.add(acG);
         const ac = new THREE.Group();
@@ -560,6 +607,7 @@
         }
 
         function buildGround() {
+            buildCoverage();
             dispose(groundG);
             const b = bounds(), half = (frame0.length_m || 2500) / 2000;
             const size = Math.ceil(Math.max(b.a1 - b.a0, b.c1 - b.c0) / 2 + 6) * 2;
@@ -636,6 +684,57 @@
                 if (frame0) buildGround();
             } catch (e) { /* no map: the grid only */ }
         }
+
+        // Coverage cells: boxes in a north-up group at the reference point,
+        // turned into the runway frame like the map; heights as the track's.
+        let cov = null, covOn = false, covMax = 5000, covAt = 0;
+        const covBtn = $('.t3-cov'), covLbl = $('.t3-covlbl');
+        function buildCoverage() {
+            dispose(covG);
+            if (!cov || !covOn || !frame0) return;
+            const [a, c] = reframe(0, 0, { center: cov.arp, true_track: 0 }, frame0);
+            covG.position.set(a, 0, c);
+            covG.rotation.y = (frame0.true_track - 90) * Math.PI / 180;
+            const boxes = coverageBoxes(cov, covMax);
+            const hKm = cov.cellFt * FT_KM * exag, side = cov.cellKm * 0.94;
+            const m = new THREE.Matrix4();
+            for (const kind of ['gap', 'mlat']) {
+                COV_LEVELS.forEach((_, level) => {
+                    const sel = boxes.filter(b => b.kind === kind && b.level === level);
+                    if (!sel.length) return;
+                    const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(side, hKm * 0.94, side),
+                        new THREE.MeshBasicMaterial({ color: kind === 'gap' ? COL.cov : COL.mlat, transparent: true,
+                            opacity: 0.1 + 0.12 * level, depthWrite: false }), sel.length);
+                    sel.forEach((b, n) => {
+                        m.makeTranslation((b.i + 0.5) * cov.cellKm, (b.k + 0.5) * hKm, -(b.j + 0.5) * cov.cellKm);
+                        mesh.setMatrixAt(n, m);
+                    });
+                    mesh.renderOrder = 1 + level;
+                    covG.add(mesh);
+                });
+            }
+        }
+        async function loadCoverage() {
+            if (!o.coverage || Date.now() - covAt < 10 * 60 * 1000) return;
+            covAt = Date.now();
+            try {
+                const res = await fetch(o.coverage, { cache: 'no-cache' });
+                cov = res.ok ? parseCoverage(await res.json()) : null;
+            } catch (e) { cov = null; }
+            covBtn.hidden = !cov;
+            if (cov) covBtn.title = `Where the receiver lost aircraft: ${cov.nDays} day(s) of saved tracks`
+                + (cov.days ? ` (${cov.days[0]} – ${cov.days[1]} UTC)` : '');
+            if (!cov) setCoverage(false); else buildCoverage();
+        }
+        function setCoverage(on) {
+            covOn = on && !!cov;
+            covBtn.setAttribute('aria-pressed', String(covOn));
+            covLbl.hidden = !covOn;
+            buildCoverage();
+            renderLegend();
+        }
+        covBtn.onclick = () => setCoverage(!covOn);
+        $('.t3-covmax').onchange = ev => { covMax = +ev.target.value; buildCoverage(); };
 
         function buildTrack() {
             dispose(trackG);
@@ -1046,6 +1145,7 @@
             const phases = recs ? [...new Set(S.map(s => s.phase))] : [];
             $('.t3-legend').innerHTML = phases.map(p => sw(COL[p], PHASE_NAME[p])).join('') +
                 sw(COL.mlat, 'MLAT', 't3-dash') + sw(COL.gap, 'NO POS', 't3-dash') + sw(COL.mcp, 'SEL ALT', 't3-dash') +
+                (covOn ? sw(COL.cov, `LOST ≥${cov.gapS || 60}s`, 't3-box') + (cov.cells.some(c => c.mlat > 0) ? sw(COL.mlat, 'MLAT ONLY', 't3-box') : '') : '') +
                 rows.map(r => dot(r.color, r.label, r.key)).join('');
             $('.t3-legend').querySelectorAll('.t3-leg').forEach(b => {
                 b.onclick = () => {
@@ -1093,7 +1193,7 @@
         const followBtn = $('.t3-follow');
         function setFollow(f) { follow = f; followBtn.setAttribute('aria-pressed', String(f)); if (f) anim = null; }
         followBtn.onclick = () => setFollow(!follow);
-        $('.t3-exag').onchange = ev => { exag = +ev.target.value; if (S) buildTrack(); };
+        $('.t3-exag').onchange = ev => { exag = +ev.target.value; if (S) buildTrack(); buildCoverage(); };
         el.tabIndex = -1;
         el.addEventListener('keydown', e => {
             if (!S || (e.target.closest && e.target.closest('select, button, input, li'))) return;
@@ -1205,6 +1305,7 @@
             const ga = items.find(x => x.tag === 'G/A');
             setT(ga ? ga.t - 40 : a.kind === 'arr' ? a.t - 60 : T0());
             loadLayers(++loadSeq);
+            loadCoverage();
         }
         // No track to show (not saved yet): the map and the runway only, in
         // the frame of the runway the movement used (from another record of
@@ -1220,7 +1321,7 @@
             title.textContent = text || '';
             clockEl.textContent = '';
             note.textContent = '';
-            if (frame0) { buildGround(); setFollow(false); setView('3d', true); } else dispose(groundG);
+            if (frame0) { buildGround(); setFollow(false); setView('3d', true); } else { dispose(groundG); dispose(covG); }
             renderLegend(); renderList(); renderDetail(); updateReadout(); resize();
         }
 
@@ -1343,6 +1444,7 @@
             loadMap(url);
         }
         setMap(o.map);
+        loadCoverage();
         dayIn.value = new Date().toISOString().slice(0, 10);
         fillPick();
         renderDetail();
