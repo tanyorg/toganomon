@@ -93,6 +93,30 @@ t('partnerOf: only the climb toganomon marked as a go-around, with its arrival',
     assert.strictEqual(T.partnerOf(back[0], back), back[1]);
 });
 
+t('chainOf: the whole go-around loop, up to the landing', () => {
+    const arr1 = T.validateRecord(rec());
+    const ga1 = T.validateRecord(rec({ kind: 'dep', t: 1796100060, ga: { arr_t: 1796100000 } }));
+    const arr2 = T.validateRecord(rec({ t: 1796100900, t0: 1796100000 }));              // points up to its own time
+    const ga2 = T.validateRecord(rec({ kind: 'dep', t: 1796100960, ga: { arr_t: 1796100900 } }));
+    const arr3 = T.validateRecord(rec({ t: 1796101800 }));
+    const later = T.validateRecord(rec({ kind: 'dep', t: 1796110000 }));                    // the next flight
+    const far = T.validateRecord(rec({ t: 1796100060 + 3601 }));
+    const other = T.validateRecord(rec({ hex: 'def456', t: 1796100500 }));
+    const all = [later, arr3, ga2, other, arr2, ga1, arr1];
+    const keys = c => c.map(r => `${r.kind}${r.t - 1796100000}`);
+    for (const r of [arr1, ga1, arr2, ga2, arr3])
+        assert.deepStrictEqual(keys(T.chainOf(r, all)), ['arr0', 'dep60', 'arr900', 'dep960', 'arr1800']);
+    assert.deepStrictEqual(keys(T.chainOf(later, all)), ['dep10000']);
+    assert.deepStrictEqual(keys(T.chainOf(arr1, [arr1, ga1, far])), ['arr0', 'dep60']);      // too late: not the loop
+    assert.deepStrictEqual(keys(T.chainOf(arr1, [arr1, later])), ['arr0']);
+    // phases: approach, go-around round the loop, landing from the last arrival
+    const s = T.buildSamples(T.chainOf(arr2, [arr1, ga1, arr2]));
+    assert.deepStrictEqual([...new Set(s.map(x => x.phase))], ['app', 'ga', 'ldg']);
+    assert.ok(s.every(x => (x.t < arr1.t ? 'app' : x.t < arr2.t ? 'ga' : 'ldg') === x.phase));
+    assert.deepStrictEqual(T.movementItems([arr1, ga1, arr2]).map(i => i.tag), ['ARR', 'G/A', 'ARR']);
+    assert.ok(T.movementItems([arr1, ga1, arr2])[2].title.startsWith('Landing'));
+});
+
 t('reframe: same frame unchanged, other end flips, back and forth', () => {
     assert.deepStrictEqual(T.reframe(1, 2, FRAME, FRAME), [1, 2]);
     const opp = Object.assign({}, FRAME, { rwy: '16', true_track: 150 });
