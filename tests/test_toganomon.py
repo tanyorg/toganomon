@@ -748,6 +748,15 @@ class History(unittest.TestCase):
         cs.update_go_arounds(st, T0 + 120)
         return st
 
+    def test_trace_read_once_per_aircraft_and_run(self):
+        st = self.ga_state()
+        # a second go-around of the same aircraft 20 minutes later
+        st["go_arounds"].append(dict(st["go_arounds"][0], t=st["go_arounds"][0]["t"] + 1200))
+        reads = []
+        h = cs.update_history([], st, T0 + 1500, None, lambda hx: reads.append(hx) or self.doc(T0 + 1500))
+        self.assertEqual(len(h), 2)
+        self.assertEqual(reads, ["789288"])
+
     def doc(self, t_to=T0 + 3600):
         pts = [gate_point(dt, -5 + dt / 600, 0, 900, H34, -500) for dt in range(-600, int(t_to - T0), 5)]
         return {"icao": "789288", "timestamp": T0, "trace": pts}

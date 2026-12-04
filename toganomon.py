@@ -1310,7 +1310,13 @@ def update_history(history, state, now, metar_text=None, trace_loader=None, qnh=
     """Add new go-arounds to the history, settle outcomes and grow tracks.
 
     qnh is the value the gate was corrected with (kept for later checks)."""
-    trace_loader = trace_loader or (lambda hx: load_trace(trace_path(hx, "full")))
+    load = trace_loader or (lambda hx: load_trace(trace_path(hx, "full")))
+    docs = {}       # one read per aircraft and run, as save_tracks
+
+    def trace_loader(hx):
+        if hx not in docs:
+            docs[hx] = load(hx)
+        return docs[hx]
     ids = {h["id"] for h in history}
     for ga in state.get("go_arounds", []):
         gid = f"{ga['hex']}-{int(ga['t'])}"
