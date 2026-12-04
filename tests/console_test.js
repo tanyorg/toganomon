@@ -281,6 +281,19 @@ t('Movements.view: rows for a filter and the counts', () => {
     assert.deepStrictEqual(M.view(null, 'ARR'), { rows: [], counts: { ALL: 0, ARR: 0, DEP: 0, 'G/A': 0 } });
 });
 
+t('Movements.view: a search keeps the rows with every word, the counts follow', () => {
+    assert.deepStrictEqual(M.view(MV, 'ALL', 'ana').rows.map(m => m.flight), ['ANA240']);
+    assert.deepStrictEqual(M.view(MV, 'ALL', 'b38m').rows.map(m => m.flight), ['SKY508']);   // type
+    assert.deepStrictEqual(M.view(MV, 'ALL', 'ja7').rows.map(m => m.flight), ['ANA240', 'SKY508']);  // registration
+    assert.deepStrictEqual(M.view(MV, 'ALL', '8681B7').rows.map(m => m.kind), ['dep', 'arr']);   // hex, no callsign too
+    assert.deepStrictEqual(M.view(MV, 'ALL', '  16 a321 ').rows.map(m => m.flight), ['HVN356']);  // every word, runway
+    assert.deepStrictEqual(M.view(MV, 'ARR', '8681b7').counts, { ALL: 2, ARR: 1, DEP: 1, 'G/A': 0 });
+    assert.deepStrictEqual(M.view(MV, 'ARR', '8681b7').rows.map(m => m.flight), ['ANA240']);
+    assert.deepStrictEqual(M.view(MV, 'ALL', 'zzz').rows, []);
+    assert.strictEqual(M.view(MV, 'ALL', '').rows.length, 4);
+    assert.strictEqual(M.matches({ flight: null }, 'x'), false);
+});
+
 t('Movements.newMovements: the ones since the last poll, oldest first', () => {
     const mv = (t, kind, hex) => ({ t, kind, hex, rwy: '34' });
     const prev = { now: 1000, movements: [mv(900, 'arr', 'a'), mv(800, 'dep', 'b')] };
