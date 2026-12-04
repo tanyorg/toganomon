@@ -338,6 +338,37 @@ t('liveList: aircraft with a position, by callsign, hex-only last', () => {
     assert.deepStrictEqual(T.liveList(null), []);
 });
 
+t('altHsl: tar1090 hues by height, grey on the ground', () => {
+    assert.deepStrictEqual(T.altHsl(0), [0, 0, 45]);
+    assert.deepStrictEqual(T.altHsl(null), [0, 0, 40]);
+    assert.strictEqual(T.altHsl(1000)[0], 26.3);
+    assert.strictEqual(T.altHsl(2000)[0], 32.5);
+    assert.strictEqual(T.altHsl(10000)[0], 112.5);          // halfway 9000 -> 11000: 85 -> 140
+    assert.strictEqual(T.altHsl(40000)[0], 300);
+    assert.strictEqual(T.altHsl(45000)[0], 300);
+});
+
+t('skyUpdate: new positions only, the trail kept short, gone aircraft dropped, the live one skipped', () => {
+    const trails = new Map();
+    const doc = (now, list) => ({ now, aircraft: list });
+    const a = (hex, lat, seen, over) => Object.assign({ hex, flight: 'F' + hex, lat, lon: ARP[1], seen_pos: seen, alt_baro: 5000 }, over || {});
+    T.skyUpdate(trails, doc(1000, [a('aaa111', ARP[0], 0.5), a('bbb222', ARP[0], 0.5), a('ccc333', ARP[0], 30)]), CTX, 'bbb222', 900);
+    assert.deepStrictEqual([...trails.keys()], ['aaa111']);          // bbb222 shown live, ccc333 position too old
+    assert.strictEqual(trails.get('aaa111').p[0][0], 999.5);         // absolute time it was heard
+    T.skyUpdate(trails, doc(1001, [a('aaa111', ARP[0] + 0.01, 1.5)]), CTX, null, 900);
+    assert.strictEqual(trails.get('aaa111').p.length, 1);            // the same position again
+    T.skyUpdate(trails, doc(1002, [a('aaa111', ARP[0] + 0.01, 0.2)]), CTX, null, 900);
+    assert.strictEqual(trails.get('aaa111').p.length, 2);
+    T.skyUpdate(trails, doc(1950, [a('aaa111', ARP[0] + 0.02, 0.1)]), CTX, null, 900);
+    assert.deepStrictEqual(trails.get('aaa111').p.map(q => q[0]), [1949.9]);   // older than 900 s gone
+    T.skyUpdate(trails, doc(1950 + T.LIVE_FREEZE_S, [a('aaa111', ARP[0] + 0.02, 99)]), CTX, null, 900);
+    assert.strictEqual(trails.has('aaa111'), false);                 // no new position for LIVE_FREEZE_S
+    T.skyUpdate(trails, doc(3000, [a('ddd444', ARP[0], 0)]), CTX, null, 900);
+    T.skyUpdate(trails, doc(3001, []), CTX, null, 900);
+    assert.strictEqual(trails.size, 0);                              // gone from aircraft.json
+    assert.strictEqual(T.skyUpdate(trails, null, CTX, null, 900), trails);
+});
+
 t('liveState: frozen when gone or silent for LIVE_FREEZE_S', () => {
     assert.strictEqual(T.liveState(1000, true, 1000 + T.LIVE_FREEZE_S - 1), 'live');
     assert.strictEqual(T.liveState(1000, true, 1000 + T.LIVE_FREEZE_S), 'frozen');

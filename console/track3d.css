@@ -55,6 +55,9 @@
 .t3-legend i { display: inline-block; width: 14px; height: 0; border-top: 3px solid; vertical-align: middle; margin-right: 4px; }
 .t3-legend i.t3-dash { border-top-style: dashed; }
 .t3-legend i.t3-box { width: 0; height: 0; border: 5px solid; opacity: 0.7; }
+/* the other aircraft in the live view: tar1090's colours by height, low to high */
+.t3-legend i.t3-grad { height: 3px; border: 0; width: 22px;
+    background: linear-gradient(90deg, hsl(20 88% 55%), hsl(54 88% 55%), hsl(140 88% 55%), hsl(220 88% 55%), hsl(300 88% 55%)); }
 .t3-tools [hidden] { display: none; }
 .t3-legend .t3-leg { background: transparent; border: 0; padding: 0; color: var(--t3-dim); font-size: 10px; }
 .t3-legend .t3-leg[aria-pressed="false"] { opacity: 0.4; }

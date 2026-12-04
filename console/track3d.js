@@ -49,6 +49,12 @@
 // MLAT in the live part is a lighter purple (MLAT LIVE); layers are read
 // again every LAYER_REFRESH_S while live, so new messages show. While live
 // the movement picker lists the aircraft with a position instead (liveList).
+// The other aircraft: thin lines coloured by height (as tar1090), from
+// aircraft.json only (no traces read): the positions heard since the view
+// opened, the last OTHERS_TRAIL_S of them, an aircraft dropped after
+// LIVE_FREEZE_S without a position (skyUpdate). Pointing at one shows its
+// callsign; a click makes it the one shown live. They are never saved.
+// COVERAGE on or off is remembered in the browser (localStorage).
 //   v.openLive({ hex, flight, reg, type })   needs the options aircraft and traces
 //   v.append(points)  // record points [dt, a, c, h, gs, vs, mlat, mcp]
 //   v.stopLive()
@@ -79,6 +85,10 @@
     const FLY_LEG_GAP_S = 1800;       // no position this long in a trace: a new leg (landed and left out of range)
     const FLY_TICKS_KM = 20;          // live view: km marks along the runway up to this
     const LAYER_REFRESH_S = 30;       // live view: layers (addLayer) read again this often
+    const OTHERS_TRAIL_S = 900;       // live view: the other aircraft's lines, this long
+    // tar1090's colours by height (its default ColorByAlt hues): [ft, hue]
+    const ALT_HUES = [[0, 20], [2000, 32.5], [4000, 43], [6000, 54], [8000, 72], [9000, 85], [11000, 140], [40000, 300]];
+    const COV_KEY = 'toganomon.track3d.coverage';
     const FT_PER_HPA = 27.0;          // as toganomon.py qnh_offset_ft
     const STD_HPA = 1013.25;
     const MAX_RECORDS = 3000;         // per file
@@ -331,6 +341,48 @@
     function liveState(lastPosT, present, now) {
         if (!present || !isNum(lastPosT) || !isNum(now)) return 'frozen';
         return now - lastPosT >= LIVE_FREEZE_S ? 'frozen' : 'live';
+    }
+
+    // A colour for a height (feet), as tar1090 draws aircraft: the hue
+    // from ALT_HUES, grey on the ground. -> [h (deg), s %, l %]
+    function altHsl(ft) {
+        if (!isNum(ft)) return [0, 0, 40];
+        if (ft <= 0) return [0, 0, 45];
+        let hue = ALT_HUES[ALT_HUES.length - 1][1];
+        for (let i = 0; i < ALT_HUES.length - 1; i++) {
+            const [a0, h0] = ALT_HUES[i], [a1, h1] = ALT_HUES[i + 1];
+            if (ft <= a1) { hue = h0 + (h1 - h0) * (Math.max(ft, a0) - a0) / (a1 - a0); break; }
+        }
+        return [Math.round(hue * 10) / 10, 88, 55];
+    }
+
+    // The other aircraft's lines, from one aircraft.json: trails (Map hex ->
+    // { hex, flight, p: [[t (unix s), a, c, h, gs, vs, mlat, mcp]], lastPosT })
+    // gets a point for each new position (livePoint), loses points older
+    // than keepS and aircraft gone or without a position for LIVE_FREEZE_S.
+    // skip: the aircraft shown live (drawn on its own).
+    function skyUpdate(trails, doc, ctx, skip, keepS) {
+        if (!doc || !Array.isArray(doc.aircraft) || !isNum(doc.now)) return trails;
+        const now = doc.now, seen = new Set();
+        for (const ac of doc.aircraft) {
+            if (!ac || typeof ac.hex !== 'string' || !/^~?[0-9a-f]{6}$/i.test(ac.hex)) continue;
+            const hex = ac.hex.toLowerCase();
+            if (hex === skip) continue;
+            seen.add(hex);
+            const tr = trails.get(hex) || { hex, flight: null, p: [], lastPosT: null };
+            tr.flight = str(ac.flight) || tr.flight;
+            const last = tr.p.length ? tr.p[tr.p.length - 1][0] : null;
+            const q = livePoint(ac, last, 0, ctx, now);
+            if (q) { tr.p.push(q); tr.lastPosT = q[0]; }
+            if (tr.p.length) trails.set(hex, tr);
+        }
+        for (const [hex, tr] of trails) {
+            let i = 0;
+            while (i < tr.p.length && tr.p[i][0] < now - keepS) i++;
+            if (i) tr.p.splice(0, i);
+            if (!seen.has(hex) || !tr.p.length || now - tr.lastPosT >= LIVE_FREEZE_S) trails.delete(hex);
+        }
+        return trails;
     }
 
     // ---------- geometry and time line ----------
@@ -623,7 +675,7 @@
         validateRecord, parseLines, parseFile, saveDoc, saveName, offlineHtml, dayName, partnerOf, chainOf, reframe,
         phaseAt, buildSamples, segments, sampleAt, oppositeEnd, groundFrame, spanSide, movementItems, clock, day, copyText, esc, addLayer,
         parseCoverage, coverageBoxes, hasDay, GAP_S, MAX_POINTS, COV_LEVELS, COV_MIN_BAD,
-        enOf, heightOf, fromTrace, livePoint, liveState, liveList, LIVE_FREEZE_S, FLY_MAX_POINTS, FLY_LEG_GAP_S,
+        enOf, heightOf, fromTrace, livePoint, liveState, liveList, altHsl, skyUpdate, OTHERS_TRAIL_S, LIVE_FREEZE_S, FLY_MAX_POINTS, FLY_LEG_GAP_S,
     };
     if (typeof module !== 'undefined' && module.exports) {
         module.exports = Track3D;
@@ -727,8 +779,8 @@
         sun.position.set(-20, 30, -10);
         scene.add(sun);
         const groundG = new THREE.Group(), trackG = new THREE.Group(), markG = new THREE.Group(), selG = new THREE.Group();
-        const covG = new THREE.Group();
-        scene.add(groundG, covG, trackG, markG, selG);
+        const covG = new THREE.Group(), othersG = new THREE.Group();
+        scene.add(groundG, covG, othersG, trackG, markG, selG);
         const acG = new THREE.Group();
         scene.add(acG);
         const ac = new THREE.Group();
@@ -977,7 +1029,12 @@
                 + (cov.days ? ` (${cov.days[0]} – ${cov.days[1]} UTC)` : '');
             if (!cov) setCoverage(false);
             else if (off && off.coverageOn === true && !covOn) setCoverage(true);
+            else if (!off && !covOn && covRemembered()) setCoverage(true);
             else buildCoverage();
+        }
+        // COVERAGE on or off, as last set with the button (this browser; not in a saved file)
+        function covRemembered() {
+            try { return root.localStorage.getItem(COV_KEY) === 'on'; } catch (e) { return false; }
         }
         function setCoverage(on) {
             covOn = on && !!cov;
@@ -986,7 +1043,10 @@
             buildCoverage();
             renderLegend();
         }
-        covBtn.onclick = () => setCoverage(!covOn);
+        covBtn.onclick = () => {
+            setCoverage(!covOn);
+            if (!off) { try { root.localStorage.setItem(COV_KEY, covOn ? 'on' : 'off'); } catch (e) { /* not kept */ } }
+        };
         $('.t3-covmax').onchange = ev => { covMax = +ev.target.value; buildCoverage(); };
 
         function buildTrack() {
@@ -1128,7 +1188,18 @@
             const hm = ray.intersectObjects(pickMarks, false);
             if (hm.length) return { item: hm[0].object.userData.item };
             const ht = ray.intersectObjects(pickTracks, false);
-            if (!ht.length) return null;
+            if (!ht.length) {
+                if (!pickOthers.length) return null;
+                // the other aircraft: about 6 px around their lines and heads
+                const k = 6 * 2 * Math.tan(camera.fov * Math.PI / 360) / Math.max(1, gl.clientHeight);
+                ray.params.Line.threshold = ray.params.Points.threshold = k * camera.position.distanceTo(controls.target);
+                const ho = ray.intersectObjects(pickOthers, false);
+                if (!ho.length) return null;
+                const h0 = ho[0], ob = h0.object;
+                const hex = ob.userData.hexes ? ob.userData.hexes[h0.index] : ob.userData.hex;
+                const tr = trailsOf().get(hex);
+                return tr ? { other: tr } : null;
+            }
             const q = ht[0].point;
             let best = 0, bd = Infinity;
             S.forEach((s, i) => { const d = P(s).distanceToSquared(q); if (d < bd) { bd = d; best = i; } });
@@ -1137,21 +1208,28 @@
         let down = null;
         renderer.domElement.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY }; });
         renderer.domElement.addEventListener('pointerup', e => {
-            if (S && down && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 5) {
+            if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 5 && (S || pickOthers.length)) {
                 const h = cast(e);
-                if (h && h.item) select(h.item, false);
+                if (h && h.other) openLive({ hex: h.other.hex, flight: h.other.flight });
+                else if (h && h.item) select(h.item, false);
                 else if (h) setT(h.t);
             }
             down = null;
         });
         renderer.domElement.addEventListener('pointermove', e => {
-            if (e.buttons || !S) { tip3.hidden = true; return; }
+            if (e.buttons || (!S && !pickOthers.length)) { tip3.hidden = true; return; }
             const h = cast(e);
             renderer.domElement.style.cursor = h ? 'pointer' : '';
             if (!h) { tip3.hidden = true; return; }
-            const s = sampleAt(S, h.item ? h.item.t : h.t);
-            tip3.innerHTML = `<time>${clock(s.t, o.timeZone)}</time>` +
-                (h.item ? esc(h.item.title) : `${fmtN(s.h)} ft · ${s.mlat ? 'MLAT' : 'ADS-B'}`);
+            if (h.other) {
+                const q = h.other.p[h.other.p.length - 1];
+                tip3.innerHTML = `<time>${clock(q[0], o.timeZone)}</time>${esc(h.other.flight || h.other.hex.toUpperCase())} · ` +
+                    `${fmtN(q[3])} ft · ${q[6] ? 'MLAT' : 'ADS-B'} · click: show live`;
+            } else {
+                const s = sampleAt(S, h.item ? h.item.t : h.t);
+                tip3.innerHTML = `<time>${clock(s.t, o.timeZone)}</time>` +
+                    (h.item ? esc(h.item.title) : `${fmtN(s.h)} ft · ${s.mlat ? 'MLAT' : 'ADS-B'}`);
+            }
             const r = gl.getBoundingClientRect();
             tip3.style.left = Math.min(e.clientX - r.left + 12, r.width - 220) + 'px';
             tip3.style.top = (e.clientY - r.top + 14) + 'px';
@@ -1406,6 +1484,7 @@
                 (S && S.some(x => x.mlat && x.phase !== 'live') ? sw(COL.mlat, 'MLAT', 't3-dash') : '') +
                 (S && S.some(x => x.mlat && x.phase === 'live') ? sw(COL.mlatlive, 'MLAT LIVE', 't3-dash') : '') + sw(COL.gap, 'NO POS', 't3-dash') + sw(COL.mcp, 'SEL ALT', 't3-dash') +
                 (covOn ? sw(COL.cov, `LOST ≥${cov.gapS || 60}s` + (cov.note ? ` · ${cov.note}` : ''), 't3-box') : '') +
+                (pickOthers.length ? '<span><i class="t3-grad"></i>OTHERS (HEIGHT)</span>' : '') +
                 rows.map(r => dot(r.color, r.label, r.key)).join('');
             $('.t3-legend').querySelectorAll('.t3-leg').forEach(b => {
                 b.onclick = () => {
@@ -1453,7 +1532,7 @@
         const followBtn = $('.t3-follow');
         function setFollow(f) { follow = f; followBtn.setAttribute('aria-pressed', String(f)); if (f) anim = null; }
         followBtn.onclick = () => setFollow(!follow);
-        $('.t3-exag').onchange = ev => { exag = +ev.target.value; if (S) buildTrack(); buildCoverage(); };
+        $('.t3-exag').onchange = ev => { exag = +ev.target.value; if (S) buildTrack(); buildCoverage(); buildOthers(); };
         el.tabIndex = -1;
         el.addEventListener('keydown', e => {
             if (!S || (e.target.closest && e.target.closest('select, button, input, li'))) return;
@@ -1521,9 +1600,9 @@
                 return;
             }
             const r = day && day.records.find(x => x.key === pick.value);
-            if (r) { stopLive(); show1(r, day.records); }
+            if (r) { stopSky(); show1(r, day.records); }
         };
-        dayIn.onchange = () => { if (dayIn.value) { stopLive(); openDay(dayIn.value); } };
+        dayIn.onchange = () => { if (dayIn.value) { stopSky(); openDay(dayIn.value); } };
 
         async function fetchDay(name) {
             const res = await fetch(o.base + name, { cache: 'no-cache' });
@@ -1551,7 +1630,7 @@
         }
         async function openMovement(m) {
             if (!m || !isNum(m.t) || typeof m.hex !== 'string') return;
-            stopLive();
+            stopSky();
             const key = `${m.hex.toLowerCase()}|${m.kind}|${Math.floor(m.t)}`;
             const date = new Date(m.t * 1000).toISOString().slice(0, 10);
             const d = await openDay(date, key);
@@ -1692,7 +1771,7 @@
             const docs = await Promise.all(['trace_full_', 'trace_recent_'].map(n => getJson(`${dir}${n}${hex}.json`).catch(() => null)));
             if (seq !== liveSeq) return;
             const raw = fromTrace(docs, ctx);
-            live = { hex, ctx, ground: c.ground, raw, state: 'live', lastT: null, lastPosT: null, since: null, timer: null };
+            live = { hex, ctx, ground: c.ground, raw, state: 'live', lastT: null, lastPosT: null, since: null };
             if (c.day) day = c.day;
             fillLivePick(liveDoc);
             const r = validateRecord(raw);
@@ -1702,8 +1781,7 @@
                 showLive(r);
                 message('');
             } else message('Waiting for a position…');
-            live.timer = setInterval(pollLive, 1000);
-            pollLive();
+            startSky(ctx);
         }
         function showLive(r) {
             const head = !S || !recs || recs[0].kind !== 'fly' || cur >= T1() - 0.5;
@@ -1749,16 +1827,84 @@
             message('');
             showLive(r);
         }
-        async function pollLive() {
-            if (!live || live.state !== 'live') return;
-            if (!el.offsetWidth) { stopLive(); return; }       // the window was closed
-            const L = live;
+        // the sky: aircraft.json every second while the live view is up (the
+        // one shown live and the other aircraft); stopSky ends it
+        let sky = null;       // { ctx, trails, timer, busy }
+        const trailsOf = () => (sky ? sky.trails : new Map());
+        function startSky(ctx) {
+            if (sky) { sky.ctx = ctx; skyTick(); return; }
+            sky = { ctx, trails: new Map(), timer: setInterval(skyTick, 1000), busy: false };
+            skyTick();
+        }
+        function stopSky() {
+            stopLive();
+            if (!sky) return;
+            clearInterval(sky.timer);
+            sky = null;
+            buildOthers();
+            renderLegend();
+        }
+        async function skyTick() {
+            const K = sky;
+            if (!K || K.busy) return;
+            if (!el.offsetWidth) { stopSky(); return; }        // the window was closed
+            K.busy = true;
             let doc = null;
-            try { doc = await getJson(o.aircraft); } catch (e) { return; }      // try again next second
-            if (L !== live || !doc || !Array.isArray(doc.aircraft) || !isNum(doc.now)) return;
+            try { doc = await getJson(o.aircraft); } catch (e) { doc = null; }      // try again next second
+            K.busy = false;
+            if (K !== sky || !doc || !Array.isArray(doc.aircraft) || !isNum(doc.now)) return;
             liveDoc = doc;
             // the list is not changed under an open drop-down
             if (pickLive && document.activeElement !== pick) fillLivePick(doc);
+            const had = pickOthers.length > 0;
+            skyUpdate(K.trails, doc, K.ctx, live ? live.hex : null, OTHERS_TRAIL_S);
+            buildOthers();
+            if (had !== pickOthers.length > 0) renderLegend();
+            if (live && live.state === 'live') pollLive(doc);
+        }
+        // the other aircraft: a thin line each, coloured by height, and a dot at its head
+        let pickOthers = [];
+        function buildOthers() {
+            dispose(othersG);
+            pickOthers = [];
+            if (!sky || !frame0) return;
+            const north = { center: sky.ctx.arp, true_track: 0 };
+            const heads = [], headCol = [], hexes = [];
+            const col = new THREE.Color();
+            for (const tr of sky.trails.values()) {
+                const pos = [], cols = [];
+                for (const q of tr.p) {
+                    const [a, c] = reframe(q[1], q[2], north, frame0);
+                    const [hh, ss, ll] = altHsl(q[3] + (sky.ctx.elev || 0));
+                    col.setHSL(hh / 360, ss / 100, ll / 100);
+                    pos.push(a, Y(q[3]), c);
+                    cols.push(col.r, col.g, col.b);
+                }
+                if (tr.p.length >= 2) {
+                    const g = new THREE.BufferGeometry();
+                    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+                    g.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+                    const line = new THREE.Line(g, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.55 }));
+                    line.userData.hex = tr.hex;
+                    othersG.add(line);
+                    pickOthers.push(line);
+                }
+                heads.push(...pos.slice(-3));
+                headCol.push(...cols.slice(-3));
+                hexes.push(tr.hex);
+            }
+            if (heads.length) {
+                const g = new THREE.BufferGeometry();
+                g.setAttribute('position', new THREE.Float32BufferAttribute(heads, 3));
+                g.setAttribute('color', new THREE.Float32BufferAttribute(headCol, 3));
+                const pts = new THREE.Points(g, new THREE.PointsMaterial({ size: 6, sizeAttenuation: false, vertexColors: true }));
+                pts.userData.hexes = hexes;
+                othersG.add(pts);
+                pickOthers.push(pts);
+            }
+        }
+        function pollLive(doc) {
+            const L = live;
             const ac = doc.aircraft.find(x => x && typeof x.hex === 'string' && x.hex.toLowerCase() === L.hex);
             const raw = L.raw;
             if (L.since === null) L.since = doc.now;
@@ -1778,10 +1924,8 @@
         }
         function stopLive() {
             if (!live) return;
-            clearInterval(live.timer);
             const was = live.state, mine = !!(recs && recs[0].kind === 'fly' && recs[0].hex === live.hex);
             live.state = 'frozen';
-            live.timer = null;
             ++liveSeq;
             if (was === 'live' && mine) title.textContent = flyTitle();
             if (pickLive && document.activeElement !== pick) fillLivePick(liveDoc);
