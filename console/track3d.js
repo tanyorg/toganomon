@@ -52,6 +52,7 @@
 //   v.openLive({ hex, flight, reg, type })   needs the options aircraft and traces
 //   v.append(points)  // record points [dt, a, c, h, gs, vs, mlat, mcp]
 //   v.stopLive()
+//   v.liveHex()       // the aircraft shown live (frozen too), or null
 //
 // Coverage (toganomon.py [tracks] coverage = true writes coverage.json):
 // a COVERAGE button over the view, shown only when the file is there, draws
@@ -1930,7 +1931,9 @@
             } else message('No track could be read from this file.');
         }
 
-        const api = { openMovement, openDay, openLive, append, stopLive, resize, setT, setMap, play: (from, sp) => { if (sp) setSpeed(sp); if (isNum(from)) setT(from); setPlaying(true); } };
+        // the aircraft shown live (frozen too), or null
+        const liveHex = () => (recs ? (recs[0].kind === 'fly' ? recs[0].hex : null) : live ? live.hex : null);
+        const api = { openMovement, openDay, openLive, append, stopLive, liveHex, resize, setT, setMap, play: (from, sp) => { if (sp) setSpeed(sp); if (isNum(from)) setT(from); setPlaying(true); } };
         return api;
     };
 })(typeof window !== 'undefined' ? window : globalThis);
