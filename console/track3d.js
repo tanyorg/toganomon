@@ -55,6 +55,8 @@
 // LIVE_FREEZE_S without a position (skyUpdate). Pointing at one shows its
 // callsign; a click makes it the one shown live. They are never saved.
 // COVERAGE on or off is remembered in the browser (localStorage).
+// MAP ONLY (or the m key) gives the whole window to the view: the side
+// panel and the time strip are hidden until it is pressed again (or Esc).
 //   v.openLive({ hex, flight, reg, type })   needs the options aircraft and traces
 //   v.append(points)  // record points [dt, a, c, h, gs, vs, mlat, mcp]
 //   v.stopLive()
@@ -719,6 +721,7 @@
       <label>HEIGHT ×<select class="t3-exag">${EXAGS.map(x => `<option${x === 3 ? ' selected' : ''}>${x}</option>`).join('')}</select></label>
       <button type="button" class="t3-cov" aria-pressed="false" hidden title="Where the receiver lost aircraft (saved tracks)">COVERAGE</button>
       <label class="t3-covlbl" hidden>BELOW<select class="t3-covmax">${COV_HEIGHTS.map(x => `<option value="${x}"${x === COV_HEIGHTS[COV_HEIGHTS.length - 1] ? ' selected' : ''}>${x.toLocaleString('en-US')}</option>`).join('')}</select>FT</label>
+      <button type="button" class="t3-maxbtn" aria-pressed="false" title="The view alone, without the side panel and the time strip (m; Esc back)">⤢ MAP ONLY</button>
     </div>
     <div class="t3-legend"></div>
     <svg class="t3-compass" viewBox="-24 -24 48 48" aria-label="North" role="img"><circle r="22"></circle><g class="t3-needle"><path class="t3-n" d="M0 -17 L5 0 L-5 0 Z"></path><path class="t3-s" d="M0 17 L5 0 L-5 0 Z"></path><text class="t3-nt" y="-19" text-anchor="middle">N</text></g></svg>
@@ -1533,8 +1536,21 @@
         function setFollow(f) { follow = f; followBtn.setAttribute('aria-pressed', String(f)); if (f) anim = null; }
         followBtn.onclick = () => setFollow(!follow);
         $('.t3-exag').onchange = ev => { exag = +ev.target.value; if (S) buildTrack(); buildCoverage(); buildOthers(); };
+        // MAP ONLY: the view alone in the window
+        const maxBtn = $('.t3-maxbtn');
+        function setMax(on) {
+            el.classList.toggle('t3-max', on);
+            maxBtn.setAttribute('aria-pressed', String(on));
+            maxBtn.textContent = on ? '⤡ ALL PANELS' : '⤢ MAP ONLY';
+            tip2.hidden = true;
+            resize();
+        }
+        maxBtn.onclick = () => setMax(!el.classList.contains('t3-max'));
         el.tabIndex = -1;
         el.addEventListener('keydown', e => {
+            if (e.target.closest && e.target.closest('select, input')) return;
+            if (e.key === 'Escape' && el.classList.contains('t3-max')) { setMax(false); return; }
+            if ((e.key === 'm' || e.key === 'M') && !e.ctrlKey && !e.metaKey && !e.altKey) { setMax(!el.classList.contains('t3-max')); return; }
             if (!S || (e.target.closest && e.target.closest('select, button, input, li'))) return;
             if (e.key === ' ') { e.preventDefault(); setPlaying(!playing); }
             else if (e.key === 'ArrowLeft') setT(cur - 5);

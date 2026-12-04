@@ -59,6 +59,10 @@
 .t3-legend i.t3-grad { height: 3px; border: 0; width: 22px;
     background: linear-gradient(90deg, hsl(20 88% 55%), hsl(54 88% 55%), hsl(140 88% 55%), hsl(220 88% 55%), hsl(300 88% 55%)); }
 .t3-tools [hidden] { display: none; }
+.t3-tools .t3-maxbtn { margin-left: auto; }
+/* MAP ONLY: the view takes the window; the side panel and the time strip are hidden */
+.t3.t3-max .t3-side, .t3.t3-max .t3-strip { display: none; }
+.t3.t3-max .t3-main { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
 .t3-legend .t3-leg { background: transparent; border: 0; padding: 0; color: var(--t3-dim); font-size: 10px; }
 .t3-legend .t3-leg[aria-pressed="false"] { opacity: 0.4; }
 .t3-legend .t3-dot { width: 8px; height: 8px; border: 0; border-radius: 50%; }
