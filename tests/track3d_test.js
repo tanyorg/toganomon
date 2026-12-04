@@ -264,6 +264,95 @@ t('coverageBoxes: lost share, level, height limit', () => {
     assert.deepStrictEqual(T.coverageBoxes(null, 5000), []);
 });
 
+// ---------- live ----------
+
+const ARP = [33.5859, 130.4510];
+const CTX = { arp: ARP, elev: 30, qnh: 1023.25, hex: 'abc123', flight: 'TST1', reg: 'JA01AB', type: 'B738' };
+// a trace point: [dt, lat, lon, alt, gs, track, flags, vrate, details, type]
+const tp = (dt, dlat, alt, over) => Object.assign([dt, ARP[0] + dlat, ARP[1], alt, 250, 0, 0, -500, null, 'adsb_icao'], over || {});
+
+t('enOf / heightOf: north-up km from the reference point, feet above the airport on QNH', () => {
+    const [n, e] = T.enOf(ARP[0] + 0.1, ARP[1] + 0.1, ARP);
+    assert.ok(Math.abs(n - 11.12) < 1e-9);
+    assert.ok(Math.abs(e - 11.12 * Math.cos((ARP[0] + 0.05) * Math.PI / 180)) < 1e-9);
+    assert.strictEqual(T.heightOf(3000, CTX), 3000 + 270 - 30);          // 10 hPa above standard
+    assert.strictEqual(T.heightOf('ground', CTX), 0);
+    assert.strictEqual(T.heightOf(null, CTX), null);
+    assert.strictEqual(T.heightOf(1000, { arp: ARP }), 1000);
+});
+
+t('fromTrace: both files merged, the last leg, stale and position-less points out, MLAT marked', () => {
+    const full = { icao: 'abc123', timestamp: 1796100000, trace: [
+        tp(0, -0.5, 9000), tp(10, -0.4, 8000, { 6: 2 }), tp(20, -0.3, 7000), tp(30, -0.2, 6000, { 6: 1 }),
+        tp(40, null, 5000, { 1: null }), tp(50, -0.1, 4000, { 9: 'mlat' }), tp(55, -0.09, null)] };
+    const recent = { icao: 'abc123', timestamp: 1796100040, trace: [tp(10, -0.1, 4000, { 9: 'mlat' }), tp(20, -0.05, 3000)] };
+    const r = T.fromTrace([full, recent, null, { trace: 'x' }], CTX);
+    assert.strictEqual(r.kind, 'fly');
+    assert.strictEqual(r.t0, 1796100010);                            // the new leg starts there
+    assert.deepStrictEqual(r.p.map(q => q[0]), [0, 10, 40, 50]);     // 30 stale, 40 no lat, 55 no height; 50 once
+    assert.deepStrictEqual(r.p.map(q => q[6]), [0, 0, 1, 0]);
+    assert.strictEqual(r.p[0][3], 8000 + 270 - 30);
+    assert.deepStrictEqual(r.frame, { rwy: null, center: ARP, true_track: 0 });
+    const v = T.validateRecord(r);
+    assert.strictEqual(v.key, 'abc123|fly|1796100010');
+    assert.strictEqual(v.rwy, null);
+    assert.strictEqual(v.liveFrom, null);
+    assert.strictEqual(T.fromTrace([], CTX).p.length, 0);
+    assert.strictEqual(T.validateRecord(T.fromTrace([], CTX)), null);   // nothing to draw yet
+});
+
+t('livePoint: a new position only, at the time it was heard', () => {
+    const ac = { hex: 'abc123', lat: ARP[0] + 0.01, lon: ARP[1], seen_pos: 0.4, alt_baro: 2000, gs: 180, baro_rate: -700,
+        nav_altitude_mcp: 3000 };
+    const q = T.livePoint(ac, 1796100090, 1796100000, CTX, 1796100100.4);
+    assert.deepStrictEqual(q.map(x => (typeof x === 'number' ? Math.round(x * 1000) / 1000 : x)),
+        [100, 1.112, 0, 2240, 180, -700, 0, 3000]);
+    assert.strictEqual(T.livePoint(ac, 1796100099.8, 1796100000, CTX, 1796100100.4), null);     // already have it
+    assert.strictEqual(T.livePoint(Object.assign({}, ac, { seen_pos: 5 }), null, 1796100000, CTX, 1796100100), null);   // old
+    assert.strictEqual(T.livePoint(Object.assign({}, ac, { lat: undefined }), null, 1796100000, CTX, 1796100100), null);
+    assert.strictEqual(T.livePoint(Object.assign({}, ac, { alt_baro: undefined }), null, 1796100000, CTX, 1796100100), null);
+    assert.strictEqual(T.livePoint(Object.assign({}, ac, { mlat: ['lat', 'lon'] }), null, 1796100000, CTX, 1796100100)[6], 1);
+    assert.strictEqual(T.livePoint(Object.assign({}, ac, { alt_baro: 'ground' }), null, 1796100000, CTX, 1796100100)[3], 0);
+});
+
+t('liveState: frozen when gone or silent for LIVE_FREEZE_S', () => {
+    assert.strictEqual(T.liveState(1000, true, 1000 + T.LIVE_FREEZE_S - 1), 'live');
+    assert.strictEqual(T.liveState(1000, true, 1000 + T.LIVE_FREEZE_S), 'frozen');
+    assert.strictEqual(T.liveState(1000, false, 1001), 'frozen');
+    assert.strictEqual(T.liveState(null, true, 1001), 'frozen');
+});
+
+t('a live record: phases, the LIVE event, SAVE without MLAT, its name', () => {
+    const raw = T.fromTrace([{ timestamp: 1796100000, trace: [tp(0, -0.3, 6000), tp(10, -0.2, 5000), tp(20, -0.1, 4000, { 9: 'mlat' })] }], CTX);
+    raw.p.push([30, -5, 0, 3000, 200, null, 0, null]);
+    raw.live_from = 1796100030;
+    const r = T.validateRecord(raw);
+    assert.strictEqual(r.liveFrom, 1796100030);
+    assert.deepStrictEqual(T.buildSamples([r]).map(s => s.phase), ['fly', 'fly', 'fly', 'live']);
+    const it = T.movementItems([r]);
+    assert.deepStrictEqual(it.map(x => [x.t, x.tag]), [[1796100030, 'LIVE']]);
+    assert.deepStrictEqual(T.movementItems([T.validateRecord(Object.assign({}, raw, { live_from: null }))]), []);
+    const doc = T.saveDoc([r]);
+    assert.deepStrictEqual(doc.records[0].p.map(q => q[0]), [0, 10, 30]);
+    assert.strictEqual(doc.records[0].live_from, 1796100030);
+    assert.strictEqual(doc.records[0].kind, 'fly');
+    assert.strictEqual(T.validateRecord(doc.records[0]).liveFrom, 1796100030);      // the saved file reads it back
+    assert.match(T.saveName([r]), /^track-\d{8}T\d{4}Z-TST1-live\.html$/);
+    // only arrivals, departures and live records
+    assert.strictEqual(T.validateRecord(Object.assign({}, raw, { kind: 'taxi' })), null);
+    // an arrival still needs its runway
+    assert.strictEqual(T.validateRecord(rec({ rwy: null })), null);
+});
+
+t('buildSamples: a live record drawn in a runway frame', () => {
+    const r = T.validateRecord(T.fromTrace([{ timestamp: 1796100000, trace: [tp(0, -0.1, 3000), tp(10, 0, 2000)] }], CTX));
+    const ground = { rwy: '34', center: ARP, true_track: 0, length_m: 2800 };
+    const s = T.buildSamples([r], ground);
+    assert.ok(Math.abs(s[1].a) < 1e-9 && Math.abs(s[0].a + 11.12) < 1e-9);
+    const turned = T.buildSamples([r], Object.assign({}, ground, { true_track: 90 }));
+    assert.ok(Math.abs(turned[0].c - 11.12) < 1e-6);      // south of the centre is right of an eastward runway
+});
+
 if (failed) {
     console.log(`${failed} failed`);
     process.exit(1);

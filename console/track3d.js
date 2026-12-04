@@ -24,6 +24,8 @@
 //                                      // other half of a go-around)
 //   v.openDay('2026-12-01')            // list a UTC day's movements
 //   v.setMap(url)                      // the ground map, when it is known only later
+//   options for live: aircraft: 'data/aircraft.json', traces: 'data/traces/'
+//   (readsb's), arp: [lat, lon] (else the map's or coverage's)
 //
 // Layers add rows of timed items (shown in the strip, as markers on the
 // track and in the list):
@@ -33,6 +35,20 @@
 // A layer may return items outside [from, to] (e.g. around the movement):
 // they are listed (BEFORE / AFTER) but not marked on the strip or the track.
 // An item with text gets a COPY button (date, time, title and text).
+//
+// Live (openLive): one aircraft of readsb's aircraft.json, anywhere, as a
+// record of kind "fly" in a north-up frame at the airport's reference point
+// (frame { center: ARP, true_track: 0 }; no runway). Its past comes from
+// readsb's trace_full / trace_recent (readsb thins those: a point at turns,
+// height changes and every so often, not every position heard); then the
+// line grows from aircraft.json polled every second, one point for each
+// new position (seen_pos), never interpolated. The part from liveFrom is
+// drawn in its own colour (LIVE), the past as RECORDED. No new position for
+// LIVE_FREEZE_S, or the aircraft gone from aircraft.json, freezes it; so
+// does closing the window. SAVE works while live too (what is there so far).
+//   v.openLive({ hex, flight, reg, type })   needs the options aircraft and traces
+//   v.append(points)  // record points [dt, a, c, h, gs, vs, mlat, mcp]
+//   v.stopLive()
 //
 // Coverage (toganomon.py [tracks] coverage = true writes coverage.json):
 // a COVERAGE button over the view, shown only when the file is there, draws
@@ -53,6 +69,11 @@
     const LIB_FILES = ['three.min.js', 'OrbitControls.js', 'LineSegmentsGeometry.js', 'LineGeometry.js',
         'LineMaterial.js', 'LineSegments2.js', 'Line2.js'];
     const MAX_POINTS = 5000;          // per record
+    const FLY_MAX_POINTS = 20000;     // per live record (one a second: 5.5 hours); the oldest go
+    const LIVE_FREEZE_S = 120;        // no new position this long: the live view freezes
+    const LIVE_POS_AGE_S = 2;         // aircraft.json seen_pos at most this: a new position
+    const FT_PER_HPA = 27.0;          // as toganomon.py qnh_offset_ft
+    const STD_HPA = 1013.25;
     const MAX_RECORDS = 3000;         // per file
     const MAX_FILE_BYTES = 20e6;
     const MAX_STR = 40;
@@ -76,33 +97,39 @@
         return s && (!re || re.test(s)) ? s : null;
     }
 
-    // A record as written by toganomon.py (save_tracks), checked field by field;
+    function validFrame(f) {
+        return !!f && typeof f === 'object' && Array.isArray(f.center) && isNum(f.center[0]) && isNum(f.center[1])
+            && Math.abs(f.center[0]) <= 90 && Math.abs(f.center[1]) <= 180 && isNum(f.true_track);
+    }
+
+    // A record as written by toganomon.py (save_tracks), or a live one (kind
+    // "fly", openLive; no runway, one point is enough), checked field by field;
     // null when it cannot be drawn.
     function validateRecord(r) {
         if (!r || typeof r !== 'object' || r.v !== VERSION) return null;
-        if (!isNum(r.t) || !isNum(r.t0) || (r.kind !== 'arr' && r.kind !== 'dep')) return null;
+        const fly = r.kind === 'fly';
+        if (!isNum(r.t) || !isNum(r.t0) || (r.kind !== 'arr' && r.kind !== 'dep' && !fly)) return null;
         const hex = str(r.hex, /^~?[0-9a-fA-F]{6}$/);
         const rwy = str(r.rwy, /^[0-9]{2}[LCR]?$/);
         const f = r.frame;
-        if (!hex || !rwy || !f || typeof f !== 'object' || !Array.isArray(f.center)
-            || !isNum(f.center[0]) || !isNum(f.center[1]) || !isNum(f.true_track)) return null;
+        if (!hex || (!rwy && !fly) || !validFrame(f)) return null;
         if (!Array.isArray(r.p)) return null;
         const p = [];
-        for (const q of r.p.slice(0, MAX_POINTS)) {
+        for (const q of r.p.slice(-(fly ? FLY_MAX_POINTS : MAX_POINTS))) {
             if (!Array.isArray(q) || q.length < 4 || !isNum(q[0]) || !isNum(q[1]) || !isNum(q[2]) || !isNum(q[3])) continue;
             if (Math.abs(q[1]) > 500 || Math.abs(q[2]) > 500 || q[3] < -2000 || q[3] > 60000) continue;
             p.push([q[0], q[1], q[2], q[3], numOrNull(q[4]), numOrNull(q[5]), q[6] === 1 ? 1 : 0, numOrNull(q[7])]);
         }
         p.sort((a, b) => a[0] - b[0]);
-        if (p.length < 2) return null;
+        if (p.length < (fly ? 1 : 2)) return null;
         const len = numOrNull(f.length_m);
         return {
             key: `${hex.toLowerCase()}|${r.kind}|${Math.floor(r.t)}`,
             t: r.t, kind: r.kind, rwy, hex: hex.toLowerCase(),
             flight: str(r.flight), reg: str(r.reg), type: str(r.type), cat: str(r.cat),
-            src: r.src === 'mlat' ? 'mlat' : 'adsb', landed: r.landed === true,
+            src: r.src === 'mlat' ? 'mlat' : 'adsb', landed: r.landed === true, liveFrom: fly ? numOrNull(r.live_from) : null,
             elev: isNum(r.elev_ft) ? r.elev_ft : 0, qnh: numOrNull(r.qnh),
-            frame: { rwy: str(f.rwy) || rwy, center: [f.center[0], f.center[1]], true_track: f.true_track,
+            frame: { rwy: str(f.rwy, /^[0-9]{2}[LCR]?$/) || rwy, center: [f.center[0], f.center[1]], true_track: f.true_track,
                      length_m: len && len > 0 && len < 6000 ? len : null },
             t0: r.t0, p,
             gaArr: r.kind === 'dep' && r.ga && typeof r.ga === 'object' && isNum(r.ga.arr_t) ? r.ga.arr_t : null,
@@ -151,6 +178,7 @@
                 v: VERSION, t: r.t, kind: r.kind, rwy: r.rwy, hex: r.hex, flight: r.flight, reg: r.reg,
                 type: r.type, cat: r.cat, src: r.src, landed: r.landed, elev_ft: r.elev, qnh: r.qnh,
                 frame: r.frame, t0: r.t0, p: r.p.filter(q => q[6] !== 1), ga: r.gaArr === null ? null : { arr_t: r.gaArr },
+                live_from: r.liveFrom === null || r.liveFrom === undefined ? null : r.liveFrom,
             })).filter(r => r.p.length >= 2),
         };
     }
@@ -181,9 +209,99 @@
     function saveName(records) {
         const r = records[0];
         const d = new Date(r.t * 1000).toISOString().replace(/[-:]/g, '').slice(0, 13);
-        const kind = records.length > 1 ? 'ga' : r.kind;
+        const kind = records.length > 1 ? 'ga' : r.kind === 'fly' ? 'live' : r.kind;
         const who = (r.flight || r.hex).replace(/[^0-9A-Za-z]/g, '');
         return `track-${d}Z-${who}-${kind}.html`;
+    }
+
+    // ---------- live (readsb's trace and aircraft.json) ----------
+
+    // (north, east) km of a position from the reference point arp: the
+    // record point's (a, c) in the frame { center: arp, true_track: 0 }
+    // (flat earth, as reframe).
+    function enOf(lat, lon, arp) {
+        const mid = (lat + arp[0]) / 2 * Math.PI / 180;
+        return [(lat - arp[0]) * KM_PER_DEG, (lon - arp[1]) * KM_PER_DEG * Math.cos(mid)];
+    }
+
+    // A record point's height: feet above the airport, on QNH (as
+    // toganomon.py save_tracks); "ground" is 0; null when unknown.
+    function heightOf(alt, ctx) {
+        if (alt === 'ground') return 0;
+        if (!isNum(alt)) return null;
+        const qnh = isNum(ctx.qnh) ? (ctx.qnh - STD_HPA) * FT_PER_HPA : 0;
+        return alt + qnh - (isNum(ctx.elev) ? ctx.elev : 0);
+    }
+
+    // The live record of one aircraft from readsb's trace files (trace_full,
+    // trace_recent: { icao, timestamp, trace: [[dt, lat, lon, alt, gs, track,
+    // flags, vrate, details, type, ...]] }): its last leg (flags & 2 starts
+    // one), stale points (flags & 1) and points without a position or a
+    // height left out, MLAT (type "mlat") marked. ctx: { arp, elev, qnh,
+    // hex, flight, reg, type }. Kind "fly", no points when the traces have
+    // none (validateRecord wants one).
+    function fromTrace(docs, ctx) {
+        const raw = [];
+        for (const d of docs || []) {
+            if (!d || !isNum(d.timestamp) || !Array.isArray(d.trace)) continue;
+            for (const q of d.trace) {
+                if (!Array.isArray(q) || q.length < 8 || !isNum(q[0])) continue;
+                raw.push({ t: Math.round((d.timestamp + q[0]) * 10) / 10, q });
+            }
+        }
+        raw.sort((x, y) => x.t - y.t);
+        const pts = [];
+        for (const { t, q } of raw) {
+            if (pts.length && t - pts[pts.length - 1].t < 0.05) continue;      // in both files
+            pts.push({ t, q });
+        }
+        let start = 0;
+        pts.forEach((x, i) => { if (isNum(x.q[6]) && (x.q[6] & 2)) start = i; });
+        const t0 = pts.length ? pts[start].t : null;
+        const p = [];
+        for (const { t, q } of pts.slice(start)) {
+            const flags = isNum(q[6]) ? q[6] : 0;
+            const h = heightOf(q[3], ctx);
+            if ((flags & 1) || !isNum(q[1]) || !isNum(q[2]) || h === null) continue;
+            const [a, c] = enOf(q[1], q[2], ctx.arp);
+            const det = q[8] && typeof q[8] === 'object' ? q[8] : null;
+            p.push([Math.round((t - t0) * 10) / 10, a, c, h, numOrNull(q[4]), numOrNull(q[7]), q[9] === 'mlat' ? 1 : 0,
+                det && isNum(det.nav_altitude_mcp) ? det.nav_altitude_mcp : null]);
+        }
+        return flyRecord(ctx, t0, p);
+    }
+
+    function flyRecord(ctx, t0, p) {
+        return {
+            v: VERSION, kind: 'fly', t: t0, t0, hex: ctx.hex, flight: ctx.flight || null, reg: ctx.reg || null,
+            type: ctx.type || null, src: 'adsb', landed: false, elev_ft: isNum(ctx.elev) ? ctx.elev : 0,
+            qnh: isNum(ctx.qnh) ? ctx.qnh : null, frame: { rwy: null, center: [ctx.arp[0], ctx.arp[1]], true_track: 0 },
+            p, live_from: null,
+        };
+    }
+
+    // The point to add from one aircraft of aircraft.json (now: its "now"),
+    // or null: only a position heard in the last LIVE_POS_AGE_S that is
+    // newer than lastT (the last point's time, unix s). Its time is when it
+    // was heard (now - seen_pos), relative to t0. Never made up in between.
+    function livePoint(ac, lastT, t0, ctx, now) {
+        if (!ac || !isNum(ac.lat) || !isNum(ac.lon) || !isNum(ac.seen_pos) || !isNum(now) || !isNum(t0)) return null;
+        if (ac.seen_pos > LIVE_POS_AGE_S) return null;
+        const t = Math.round((now - ac.seen_pos) * 10) / 10;
+        if (isNum(lastT) && t <= lastT + 0.4) return null;
+        const h = heightOf(ac.alt_baro, ctx);
+        if (h === null) return null;
+        const [a, c] = enOf(ac.lat, ac.lon, ctx.arp);
+        const vs = isNum(ac.baro_rate) ? ac.baro_rate : numOrNull(ac.geom_rate);
+        const mlat = Array.isArray(ac.mlat) && ac.mlat.includes('lat') ? 1 : 0;
+        return [Math.round((t - t0) * 10) / 10, a, c, h, numOrNull(ac.gs), vs, mlat, numOrNull(ac.nav_altitude_mcp)];
+    }
+
+    // 'live' or 'frozen': frozen when the aircraft is gone from
+    // aircraft.json or has had no new position for LIVE_FREEZE_S.
+    function liveState(lastPosT, present, now) {
+        if (!present || !isNum(lastPosT) || !isNum(now)) return 'frozen';
+        return now - lastPosT >= LIVE_FREEZE_S ? 'frozen' : 'live';
     }
 
     // ---------- geometry and time line ----------
@@ -236,10 +354,12 @@
         return [x * Math.sin(t2) + y * Math.cos(t2), x * Math.cos(t2) - y * Math.sin(t2)];
     }
 
-    // Phase of a time: arrival "app" then "ldg"; departure "dep"; a
+    // Phase of a time: a live record "fly" (from the traces) then "live";
+    // arrival "app" then "ldg"; departure "dep"; a
     // go-around (chainOf) "app" until the first arrival's time, then "ga"
     // round the loop, then "ldg" from the arrival that ends it (if saved).
     function phaseAt(t, recs) {
+        if (recs[0].kind === 'fly') return isNum(recs[0].liveFrom) && t >= recs[0].liveFrom ? 'live' : 'fly';
         if (recs.length > 1) {
             const last = recs[recs.length - 1];
             if (t < recs[0].t) return 'app';
@@ -249,10 +369,10 @@
         return t < recs[0].t ? 'app' : 'ldg';
     }
 
-    // Samples of one or two records (arrival first) in the first one's
-    // frame, by time: { t (unix s), a, c, h, gs, vs, mlat, mcp, phase, trk, thr }.
-    function buildSamples(recs) {
-        const frame = recs[0].frame;
+    // Samples of one or two records (arrival first) in frame (default the
+    // first one's), by time: { t (unix s), a, c, h, gs, vs, mlat, mcp, phase, trk, thr }.
+    function buildSamples(recs, frame) {
+        frame = frame || recs[0].frame;
         const half = (frame.length_m || 2500) / 2000;
         const out = [];
         for (const r of recs) {
@@ -344,6 +464,11 @@
 
     // Items of the movements themselves (EVENT row).
     function movementItems(recs) {
+        if (recs[0].kind === 'fly') {
+            const r = recs[0];
+            return isNum(r.liveFrom) ? [{ t: r.liveFrom, row: 'event', tag: 'LIVE',
+                title: 'Live from here, a point for each position heard (before: readsb\'s trace, thinned)' }] : [];
+        }
         if (recs.length > 1) {
             return recs.map((r, i) => (r.kind === 'dep'
                 ? { t: r.t, row: 'event', tag: 'G/A', title: `Go-around climb through the gate, RWY ${r.rwy}` }
@@ -469,6 +594,7 @@
         validateRecord, parseLines, parseFile, saveDoc, saveName, offlineHtml, dayName, partnerOf, chainOf, reframe,
         phaseAt, buildSamples, segments, sampleAt, oppositeEnd, groundFrame, spanSide, movementItems, clock, day, copyText, esc, addLayer,
         parseCoverage, coverageBoxes, hasDay, GAP_S, MAX_POINTS, COV_LEVELS, COV_MIN_BAD,
+        enOf, heightOf, fromTrace, livePoint, liveState, LIVE_FREEZE_S, FLY_MAX_POINTS,
     };
     if (typeof module !== 'undefined' && module.exports) {
         module.exports = Track3D;
@@ -482,7 +608,7 @@
     const EXAGS = [1, 3, 5, 10];
     const fmtN = n => (n === null || n === undefined || !Number.isFinite(n) ? '—' : Math.round(n).toLocaleString('en-US'));
     const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-    const PHASE_NAME = { app: 'APPROACH', ldg: 'LANDED', dep: 'DEPARTURE', ga: 'GO-AROUND' };
+    const PHASE_NAME = { app: 'APPROACH', ldg: 'LANDED', dep: 'DEPARTURE', ga: 'GO-AROUND', fly: 'RECORDED', live: 'LIVE' };
 
     Track3D.mount = function (el, options) {
         const o = Object.assign({ base: 'tracks/', timeZone: 'UTC', map: null }, options || {});
@@ -540,7 +666,7 @@
         const css = name => getComputedStyle(el).getPropertyValue(name).trim() || '#888';
         const COL = {};
         function readColors() {
-            for (const k of ['bg', 'fg', 'dim', 'faint', 'grid', 'grid2', 'runway', 'cursor', 'app', 'ldg', 'dep', 'ga', 'mlat', 'gap', 'event', 'mcp', 'cov'])
+            for (const k of ['bg', 'fg', 'dim', 'faint', 'grid', 'grid2', 'runway', 'cursor', 'app', 'ldg', 'dep', 'ga', 'fly', 'live', 'mlat', 'gap', 'event', 'mcp', 'cov'])
                 COL[k] = css('--t3-' + k);
         }
         readColors();
@@ -686,10 +812,12 @@
             return { a0: Math.min(a0, -half), a1: Math.max(a1, half), c0: Math.min(c0, -1), c1: Math.max(c1, 1) };
         }
 
+        let groundBox = null;     // what the ground was built for, with room (a live track grows)
         function buildGround() {
             buildCoverage();
             dispose(groundG);
             const b = bounds(), half = (frame0.length_m || 2500) / 2000;
+            groundBox = { a0: b.a0 - 5, a1: b.a1 + 5, c0: b.c0 - 5, c1: b.c1 + 5 };
             const size = Math.ceil(Math.max(b.a1 - b.a0, b.c1 - b.c0) / 2 + 6) * 2;
             const grid = new THREE.GridHelper(size, size / 2, new THREE.Color(COL.grid), new THREE.Color(COL.grid2));
             grid.position.set(Math.round((b.a0 + b.a1) / 2), 0.001, Math.round((b.c0 + b.c1) / 2));
@@ -699,6 +827,7 @@
                 mapInfo.layers.forEach((l, i) => groundG.add(mapPlane(frame0, mapInfo.arp, l, i - mapInfo.layers.length)));
             }
             groundG.add(grid);
+            if (!frame0.rwy) return;     // a live record's frame: no runway in it
             const rw = new THREE.Mesh(new THREE.PlaneGeometry(half * 2, 0.16), new THREE.MeshBasicMaterial({ color: COL.runway }));
             rw.rotation.x = -Math.PI / 2;
             rw.position.set(0, 0.003, 0);
@@ -1315,16 +1444,16 @@
             for (const r of recsOfDay) {
                 const op = document.createElement('option');
                 op.value = r.key;
-                op.textContent = `${clock(r.t, o.timeZone, false)} ${r.kind.toUpperCase()} ${r.rwy} ${r.flight || r.hex}${r.src === 'mlat' ? ' (MLAT)' : ''}`;
+                op.textContent = `${clock(r.t, o.timeZone, false)} ${r.kind === 'fly' ? 'LIVE' : r.kind.toUpperCase() + ' ' + r.rwy} ${r.flight || r.hex}${r.src === 'mlat' ? ' (MLAT)' : ''}`;
                 pick.appendChild(op);
             }
             if (selectKey) pick.value = selectKey;
         }
         pick.onchange = () => {
             const r = day && day.records.find(x => x.key === pick.value);
-            if (r) show1(r, day.records);
+            if (r) { stopLive(); show1(r, day.records); }
         };
-        dayIn.onchange = () => { if (dayIn.value) openDay(dayIn.value); };
+        dayIn.onchange = () => { if (dayIn.value) { stopLive(); openDay(dayIn.value); } };
 
         async function fetchDay(name) {
             const res = await fetch(o.base + name, { cache: 'no-cache' });
@@ -1352,6 +1481,7 @@
         }
         async function openMovement(m) {
             if (!m || !isNum(m.t) || typeof m.hex !== 'string') return;
+            stopLive();
             const key = `${m.hex.toLowerCase()}|${m.kind}|${Math.floor(m.t)}`;
             const date = new Date(m.t * 1000).toISOString().slice(0, 10);
             const d = await openDay(date, key);
@@ -1376,19 +1506,20 @@
             message('This movement\'s track is not saved (yet). It is saved a few minutes after the movement, once readsb has written it.');
         }
 
-        // show one record (with its go-around partner)
-        function show1(r, pool) {
+        // show one record (with its go-around partner); a live record ("fly")
+        // in ground, the frame to draw the ground in (else its own)
+        function show1(r, pool, ground) {
             shown = r;
-            const pair = chainOf(r, pool);
+            const pair = r.kind === 'fly' ? [r] : chainOf(r, pool);
             const other = pair.length > 1;
             recs = pair;
-            frame0 = recs[0].frame;
-            S = buildSamples(recs);
+            frame0 = r.kind === 'fly' && ground ? ground : recs[0].frame;
+            S = buildSamples(recs, frame0);
             RUNS = segments(S);
             sel = null;
             setPlaying(false);
             const a = recs[0];
-            title.textContent = [a.flight || a.hex.toUpperCase(), a.reg, a.type, other ? `G/A RWY ${a.rwy}` + (pair[pair.length - 1].kind === 'arr' ? ` → ARR RWY ${pair[pair.length - 1].rwy}` : '')
+            title.textContent = a.kind === 'fly' ? flyTitle() : [a.flight || a.hex.toUpperCase(), a.reg, a.type, other ? `G/A RWY ${a.rwy}` + (pair[pair.length - 1].kind === 'arr' ? ` → ARR RWY ${pair[pair.length - 1].rwy}` : '')
                 : `${a.kind.toUpperCase()} RWY ${a.rwy}`]
                 .filter(Boolean).join(' · ');
             items = movementItems(recs);
@@ -1399,7 +1530,7 @@
             acG.visible = true;
             renderLegend(); renderList(); renderDetail(); resize();
             const ga = items.find(x => x.tag === 'G/A');
-            setT(ga ? ga.t - 40 : a.kind === 'arr' ? a.t - 60 : T0());
+            setT(a.kind === 'fly' ? T1() : ga ? ga.t - 40 : a.kind === 'arr' ? a.t - 60 : T0());
             saveBtn.hidden = !canSave();
             loadLayers(++loadSeq);
             loadCoverage();
@@ -1439,6 +1570,133 @@
                 items.sort((x, y) => x.t - y.t);
                 buildMarks(); renderList(); drawStrip(); updateNote();
             }
+        }
+
+        // live: one aircraft from aircraft.json (see the top of this file)
+        let live = null;      // { hex, ctx, ground, raw, state: 'live' | 'frozen', lastT, lastPosT, since, timer }
+        let liveSeq = 0, mapLoad = null;
+        function flyTitle() {
+            const a = recs[0];
+            return [a.flight || a.hex.toUpperCase(), a.reg, a.type,
+                live && live.hex === a.hex ? (live.state === 'live' ? '● LIVE' : 'FROZEN') : null].filter(Boolean).join(' · ');
+        }
+        async function getJson(url) {
+            const res = await fetch(url, { cache: 'no-store' });
+            if (res.status === 404) return null;
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            return res.json();
+        }
+        // what a live record needs that the traces lack: the reference point,
+        // the airport's elevation and QNH (from today's saved tracks, which
+        // also give the ground: the runway of the last movement)
+        async function liveContext() {
+            let d = null;
+            try { d = await fetchDay(dayName(Date.now() / 1000)); } catch (e) { d = null; }
+            const last = d && d.records.length ? d.records[d.records.length - 1] : null;
+            const arp = Array.isArray(o.arp) && isNum(o.arp[0]) && isNum(o.arp[1]) ? o.arp
+                : mapInfo ? mapInfo.arp : cov ? cov.arp : null;
+            return { arp, elev: last ? last.elev : 0, qnh: last ? last.qnh : null, ground: last ? last.frame : null, day: d };
+        }
+        async function openLive(a) {
+            if (!a || typeof a.hex !== 'string' || !/^~?[0-9a-f]{6}$/i.test(a.hex)) return;
+            if (!o.aircraft || !o.traces) { message('Live needs the aircraft and traces options.'); return; }
+            stopLive();
+            const hex = a.hex.toLowerCase(), seq = ++liveSeq;
+            ++loadSeq;
+            message('Loading…');
+            if (mapLoad) await mapLoad;
+            const c = await liveContext();
+            if (seq !== liveSeq) return;
+            if (!c.arp) { message('Live needs the airport\'s reference point (the map, coverage.json or the arp option).'); return; }
+            const ctx = { arp: c.arp, elev: c.elev, qnh: c.qnh, hex, flight: str(a.flight), reg: str(a.reg), type: str(a.type) };
+            const dir = `${o.traces}${hex.slice(-2)}/`;
+            const docs = await Promise.all(['trace_full_', 'trace_recent_'].map(n => getJson(`${dir}${n}${hex}.json`).catch(() => null)));
+            if (seq !== liveSeq) return;
+            const raw = fromTrace(docs, ctx);
+            live = { hex, ctx, ground: c.ground, raw, state: 'live', lastT: null, lastPosT: null, since: null, timer: null };
+            if (c.day) { day = c.day; fillPick(); pick.value = ''; }
+            const r = validateRecord(raw);
+            if (r) {
+                live.lastT = r.t0 + r.p[r.p.length - 1][0];
+                live.lastPosT = live.lastT;
+                showLive(r);
+                message('');
+            } else message('Waiting for a position…');
+            live.timer = setInterval(pollLive, 1000);
+            pollLive();
+        }
+        function showLive(r) {
+            const head = !S || !recs || recs[0].kind !== 'fly' || cur >= T1() - 0.5;
+            const keepCam = !!(recs && recs[0].kind === 'fly' && recs[0].hex === r.hex);
+            if (!keepCam) {
+                show1(r, [r], live && live.ground);
+                return;
+            }
+            // the same aircraft again: keep the camera, the time and the selection
+            const at = cur, was = sel;
+            recs = [r];
+            shown = r;
+            S = buildSamples(recs, frame0);
+            RUNS = segments(S);
+            const b = bounds();
+            if (!groundBox || b.a0 < groundBox.a0 || b.a1 > groundBox.a1 || b.c0 < groundBox.c0 || b.c1 > groundBox.c1) buildGround();
+            const liveItem = items.find(x => x.row === 'event' && x.tag === 'LIVE');
+            if (!liveItem && isNum(r.liveFrom)) {
+                items = items.concat(movementItems(recs)).sort((x, y) => x.t - y.t);
+                renderList();
+            }
+            sel = was;
+            buildTrack();
+            title.textContent = flyTitle();
+            renderLegend();
+            saveBtn.hidden = !canSave();
+            setT(head ? T1() : at);
+        }
+        // points: record points (relative to the live record's t0)
+        function append(points) {
+            if (!live || !Array.isArray(points) || !points.length) return;
+            const raw = live.raw;
+            if (!isNum(raw.t0)) return;
+            for (const q of points) raw.p.push(q);
+            if (raw.p.length > FLY_MAX_POINTS) raw.p.splice(0, raw.p.length - FLY_MAX_POINTS);
+            const r = validateRecord(raw);
+            if (!r) return;
+            live.lastT = r.t0 + r.p[r.p.length - 1][0];
+            message('');
+            showLive(r);
+        }
+        async function pollLive() {
+            if (!live || live.state !== 'live') return;
+            if (!el.offsetWidth) { stopLive(); return; }       // the window was closed
+            const L = live;
+            let doc = null;
+            try { doc = await getJson(o.aircraft); } catch (e) { return; }      // try again next second
+            if (L !== live || !doc || !Array.isArray(doc.aircraft) || !isNum(doc.now)) return;
+            const ac = doc.aircraft.find(x => x && typeof x.hex === 'string' && x.hex.toLowerCase() === L.hex);
+            const raw = L.raw;
+            if (L.since === null) L.since = doc.now;
+            if (ac && !isNum(raw.t0) && isNum(ac.seen_pos)) raw.t0 = raw.t = Math.round((doc.now - ac.seen_pos) * 10) / 10;
+            const q = ac ? livePoint(ac, L.lastT, raw.t0, L.ctx, doc.now) : null;
+            if (q) {
+                L.lastPosT = raw.t0 + q[0];
+                if (!isNum(raw.live_from)) raw.live_from = L.lastPosT;
+                append([q]);
+            }
+            // waiting for the first position counts from the first poll
+            if (liveState(L.lastPosT !== null ? L.lastPosT : L.since, !!ac, doc.now) === 'frozen') {
+                const none = L.lastT === null;
+                stopLive();
+                if (none) message(ac ? `No position heard from this aircraft for ${LIVE_FREEZE_S} s.` : 'This aircraft is no longer in aircraft.json.');
+            }
+        }
+        function stopLive() {
+            if (!live) return;
+            clearInterval(live.timer);
+            const was = live.state, mine = !!(recs && recs[0].kind === 'fly' && recs[0].hex === live.hex);
+            live.state = 'frozen';
+            live.timer = null;
+            ++liveSeq;
+            if (was === 'live' && mine) title.textContent = flyTitle();
         }
 
         // SAVE: one HTML file for offline use (see the top of this file)
@@ -1481,6 +1739,7 @@
                 }
                 // coverage as on the screen: only when COVERAGE is on
                 const data = Object.assign(doc, { show: keep && keep.key, timeZone: o.timeZone, map,
+                    ground: recs[0].kind === 'fly' ? frame0 : null,
                     coverage: covOn ? covDoc : null, coverageOn: covOn });
                 const name = saveName(recs);
                 const html = offlineHtml({ title: `TRACK 3D · ${title.textContent}`, css, license, scripts, data });
@@ -1566,7 +1825,7 @@
         function setMap(url) {
             if (!url || url === mapUrl) return;
             mapUrl = url;
-            loadMap(url);
+            mapLoad = loadMap(url);
         }
         setMap(o.map);
         loadCoverage();
@@ -1580,11 +1839,11 @@
                 day = { name: 'saved', records: got.records };
                 const r = got.records.find(x => x.key === off.show) || got.records[got.records.length - 1];
                 fillPick(r.key);
-                show1(r, got.records);
+                show1(r, got.records, validFrame(off.ground) ? off.ground : null);
             } else message('No track could be read from this file.');
         }
 
-        const api = { openMovement, openDay, resize, setT, setMap, play: (from, sp) => { if (sp) setSpeed(sp); if (isNum(from)) setT(from); setPlaying(true); } };
+        const api = { openMovement, openDay, openLive, append, stopLive, resize, setT, setMap, play: (from, sp) => { if (sp) setSpeed(sp); if (isNum(from)) setT(from); setPlaying(true); } };
         return api;
     };
 })(typeof window !== 'undefined' ? window : globalThis);
