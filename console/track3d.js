@@ -54,8 +54,8 @@
 // opened, the last OTHERS_TRAIL_S of them, an aircraft dropped after
 // LIVE_FREEZE_S without a position (skyUpdate). Pointing at one shows its
 // callsign; a click makes it the one shown live. They are never saved.
-// LABELS on: each of them carries its callsign and height all the time
-// (off: only when pointed at); remembered in the browser like COVERAGE.
+// LABELS on: each of them, and the one shown, carries its callsign and
+// height all the time (off: only when pointed at); remembered in the browser like COVERAGE.
 // COVERAGE on or off is remembered in the browser (localStorage).
 // MAP ONLY (or the m key) gives the whole window to the view: the side
 // panel and the time strip are hidden until it is pressed again (or Esc).
@@ -94,7 +94,7 @@
     const ALT_HUES = [[0, 20], [2000, 32.5], [4000, 43], [6000, 54], [8000, 72], [9000, 85], [11000, 140], [40000, 300]];
     const COV_KEY = 'toganomon.track3d.coverage';
     const LABELS_KEY = 'toganomon.track3d.labels';
-    const LABEL_PX = 13;              // the other aircraft's labels, this high on screen
+    const LABEL_PX = 16;              // LABELS, this high on screen
     const FT_PER_HPA = 27.0;          // as toganomon.py qnh_offset_ft
     const STD_HPA = 1013.25;
     const MAX_RECORDS = 3000;         // per file
@@ -762,6 +762,8 @@
 
         let day = null;          // { name, records }
         let recs = null;         // records shown (1, or 2 for a go-around)
+        let sky = null;          // live: { ctx, trails, timer, busy } (startSky)
+        let labelsOn = false, mainLabel = null;      // LABELS; the shown one's { text, sp }
         let S = null, RUNS = null, items = [], rows = [];
         let frame0 = null;       // runway frame of the ground: the record's, or the runway alone (showGround)
         let cur = 0, sel = null, playing = false, speed = 10, follow = true, exag = 3;
@@ -787,8 +789,8 @@
         sun.position.set(-20, 30, -10);
         scene.add(sun);
         const groundG = new THREE.Group(), trackG = new THREE.Group(), markG = new THREE.Group(), selG = new THREE.Group();
-        const covG = new THREE.Group(), othersG = new THREE.Group();
-        scene.add(groundG, covG, othersG, trackG, markG, selG);
+        const covG = new THREE.Group(), othersG = new THREE.Group(), labelsG = new THREE.Group();
+        scene.add(groundG, covG, othersG, trackG, markG, selG, labelsG);
         const acG = new THREE.Group();
         scene.add(acG);
         const ac = new THREE.Group();
@@ -1145,6 +1147,7 @@
             pa.setXYZ(1, p.x, 0.006, p.z);
             pa.needsUpdate = true;
             acDot.position.set(p.x, 0.007, p.z);
+            labelMain(s, p);
         }
 
         // camera
@@ -1850,7 +1853,6 @@
         }
         // the sky: aircraft.json every second while the live view is up (the
         // one shown live and the other aircraft); stopSky ends it
-        let sky = null;       // { ctx, trails, timer, busy }
         const trailsOf = () => (sky ? sky.trails : new Map());
         function startSky(ctx) {
             if (sky) { sky.ctx = ctx; skyTick(); return; }
@@ -1886,10 +1888,7 @@
         // LABELS: the other aircraft's callsign and height at their heads.
         // A sprite each, kept while its text stays the same (a canvas
         // texture per second and aircraft would be wasted).
-        const labelsG = new THREE.Group();
-        scene.add(labelsG);
         const labelsBtn = $('.t3-labels');
-        let labelsOn = false;
         try { labelsOn = !off && root.localStorage.getItem(LABELS_KEY) === 'on'; } catch (e) { /* off */ }
         labelsBtn.setAttribute('aria-pressed', String(labelsOn));
         labelsBtn.onclick = () => {
@@ -1897,8 +1896,28 @@
             labelsBtn.setAttribute('aria-pressed', String(labelsOn));
             try { root.localStorage.setItem(LABELS_KEY, labelsOn ? 'on' : 'off'); } catch (e) { /* not kept */ }
             buildOthers();
+            placeAircraft();
         };
         const labelOf = new Map();       // hex -> { text, sp }
+        // the one shown: the same label, white, above the aircraft
+        function labelMain(s, p) {
+            const r = recs && recs[0];
+            const text = labelsOn && sky && r && s && isNum(s.h)
+                ? `${r.flight || String(r.hex).toUpperCase()} ${fmtN(Math.round(s.h / 100) * 100)}` : null;
+            if (mainLabel && mainLabel.text !== text) {
+                labelsG.remove(mainLabel.sp);
+                mainLabel.sp.material.map.dispose();
+                mainLabel.sp.material.dispose();
+                mainLabel = null;
+            }
+            if (!text) return;
+            if (!mainLabel) {
+                mainLabel = { text, sp: label(text, '#ffffff', LABEL_PX + 2) };
+                mainLabel.sp.center.set(-0.1, -1.1);      // clear of the aircraft
+                labelsG.add(mainLabel.sp);
+            }
+            mainLabel.sp.position.copy(p);
+        }
         function placeLabels(heads) {
             const keep = new Set();
             if (labelsOn) {
@@ -1932,7 +1951,7 @@
             dispose(othersG);
             pickOthers = [];
             labelsBtn.hidden = !sky;
-            if (!sky || !frame0) { placeLabels([]); return; }
+            if (!sky || !frame0) { placeLabels([]); labelMain(null); return; }
             const north = { center: sky.ctx.arp, true_track: 0 };
             const heads = [], headCol = [], hexes = [], tags = [];
             const col = new THREE.Color();
