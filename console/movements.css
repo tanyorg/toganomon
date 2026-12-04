@@ -25,6 +25,30 @@
     cursor: pointer;
 }
 .mv-tab.active { color: #c9d1d9; border-color: #8b949e; }
+/* the search box takes the rest of the bar; × clears it */
+.mv-search {
+    flex: 1;
+    min-width: 6ch;
+    background: #0d1117;
+    border: 1px solid #30363d;
+    border-radius: 3px;
+    color: #c9d1d9;
+    font: inherit;
+    font-size: 0.65rem;
+    padding: 1px 6px;
+    text-transform: uppercase;
+}
+.mv-search::placeholder { color: #6e7681; }
+.mv-search:focus { outline: none; border-color: #388bfd; }
+.mv-clear {
+    background: none;
+    border: none;
+    color: #8b949e;
+    font: inherit;
+    padding: 0 2px;
+    cursor: pointer;
+}
+.mv-clear[hidden] { display: none; }
 /* while one flight's track is on the map */
 .mv-showing {
     display: flex;

@@ -1,6 +1,6 @@
 // toganomon console: the MOVEMENTS window. The arrivals, departures and
 // go-arounds of the last 24 hours (movements.json written by toganomon.py),
-// newest first, with a filter (ALL / ARR / DEP / G/A). A go-around is one
+// newest first, with a filter (ALL / ARR / DEP / G/A) and a search box. A go-around is one
 // row of its own (kind "ga"), OVER RWY or ON FINAL ("final"), neither an
 // arrival nor a departure.
 //
@@ -24,6 +24,9 @@
 // on the live map (icao only), whose track keeps growing. While a flight
 // is shown, a line above the list says so, with a button back to the live
 // map.
+// The search box keeps the rows whose callsign, hex, type, registration or
+// runway contain every word typed (case ignored, e.g. "ana 34"); the tabs
+// count what it keeps. Esc or × clears it.
 // The list has a line for each day (in timeZone).
 // Everything but mount() is DOM-free (tests/console_test.js).
 (function (root) {
@@ -75,10 +78,20 @@
         return `MAP: ${c.flight} ${c.dir} ${c.time} · ${live ? 'LIVE' : 'TRACE'}`;
     }
 
-    // Movements to list for a filter, and the count for each filter.
-    function view(doc, filter) {
+    // Does m match every word of query (case ignored)? An empty query matches all.
+    function matches(m, query) {
+        const words = String(query || '').toUpperCase().split(/\s+/).filter(Boolean);
+        if (!words.length) return true;
+        const hay = [m.flight, m.hex, m.type, m.reg, m.rwy].filter(Boolean)
+            .map(x => String(x).toUpperCase()).join(' ');
+        return words.every(w => hay.includes(w));
+    }
+
+    // Movements to list for a filter and a search (optional), and the count
+    // for each filter within the search.
+    function view(doc, filter, query) {
         const all = (doc && Array.isArray(doc.movements) ? doc.movements : [])
-            .filter(m => m && typeof m.t === 'number' && m.kind in KINDS);
+            .filter(m => m && typeof m.t === 'number' && m.kind in KINDS && matches(m, query));
         const counts = {
             ALL: all.length,
             ARR: all.filter(m => m.kind === 'arr').length,
@@ -182,7 +195,7 @@
         const o = Object.assign({
             url: 'movements.json', pollMs: 60000, timeZone: 'UTC', onSelect: null, onGa: null, onNew: null, onFirst: null,
         }, options || {});
-        let doc = null, filter = 'ALL', selected = null, selectedView = null, timer = null;
+        let doc = null, filter = 'ALL', query = '', selected = null, selectedView = null, timer = null;
         el.classList.add('mv-view');
         el.textContent = '';
         const bar = document.createElement('div');
@@ -195,6 +208,34 @@
             tabs[f] = b;
             bar.appendChild(b);
         }
+        const search = document.createElement('input');
+        search.type = 'text';
+        search.className = 'mv-search';
+        search.placeholder = 'SEARCH';
+        search.title = 'callsign, hex, type, registration or runway; every word must match (Esc clears)';
+        search.autocomplete = 'off';
+        search.spellcheck = false;
+        search.setAttribute('autocapitalize', 'characters');
+        const clear = document.createElement('button');
+        clear.className = 'mv-clear';
+        clear.textContent = '×';
+        clear.title = 'clear the search';
+        const setQuery = q => {
+            query = q;
+            if (search.value !== q) search.value = q;
+            clear.hidden = !q;
+            render();
+        };
+        search.addEventListener('input', () => setQuery(search.value));
+        search.addEventListener('keydown', e => {
+            if (e.key === 'Escape' && search.value) {
+                e.stopPropagation();
+                setQuery('');
+            }
+        });
+        clear.addEventListener('click', () => { setQuery(''); search.focus(); });
+        clear.hidden = true;
+        bar.append(search, clear);
         // shown while a flight's track is on the map
         const showing = document.createElement('div');
         showing.className = 'mv-showing';
@@ -246,7 +287,7 @@
         }
 
         function render() {
-            const v = view(doc, filter);
+            const v = view(doc, filter, query);
             for (const f of FILTERS) {
                 tabs[f].textContent = `${f} ${v.counts[f]}`;
                 tabs[f].classList.toggle('active', f === filter);
@@ -262,7 +303,7 @@
             if (!v.rows.length) {
                 const empty = document.createElement('div');
                 empty.className = 'mv-empty';
-                empty.textContent = 'NO MOVEMENTS YET';
+                empty.textContent = query.trim() ? 'NO MATCH' : 'NO MOVEMENTS YET';
                 list.appendChild(empty);
                 return;
             }
@@ -306,7 +347,7 @@
     }
 
     const Movements = {
-        mount, view, cells, traceParams, mapView, sameMovement, newMovements, pulseOf, lastEvent, hhmm, dayText,
+        mount, view, matches, cells, traceParams, mapView, sameMovement, newMovements, pulseOf, lastEvent, hhmm, dayText,
         withDays, showingText,
     };
     if (typeof module !== 'undefined' && module.exports) {
