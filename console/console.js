@@ -220,6 +220,8 @@
     });
     Movements.mount($('mvBody'), {
         url: DATA + 'movements.json', timeZone, pollMs: SUMMARY_MS,
+        // a ROUTE column when tools/make_routes.py writes to DATA/routes/
+        routes: { base: DATA + 'routes/' }, icao: () => airport && airport.icao,
         onSelect: (m, v) => {
             if (m) $('map').src = traceUrl(v.params, airport);
             else if (airport) $('map').src = mapUrl(airport);
