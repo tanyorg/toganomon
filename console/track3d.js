@@ -24,6 +24,7 @@
 //                                      // other half of a go-around)
 //   v.openDay('2026-12-01')            // list a UTC day's movements
 //   v.setMap(url)                      // the ground map, when it is known only later
+//   v.mapOnly(on) / v.mapOnly()        // MAP ONLY on or off / is it (a page's presets)
 //   options for live: aircraft: 'data/aircraft.json', traces: 'data/traces/'
 //   (readsb's), arp: [lat, lon] (else the map's or coverage's)
 //   routes: { base: '/routes/', codes: 'icao' } (console/routes.js loaded):
@@ -2195,7 +2196,11 @@
 
         // the aircraft shown live (frozen too), or null
         const liveHex = () => (recs ? (recs[0].kind === 'fly' ? recs[0].hex : null) : live ? live.hex : null);
-        const api = { openMovement, openDay, openLive, append, stopLive, liveHex, resize, setT, setMap, play: (from, sp) => { if (sp) setSpeed(sp); if (isNum(from)) setT(from); setPlaying(true); } };
+        const mapOnly = on => {
+            if (on !== undefined && !!on !== el.classList.contains('t3-max')) setMax(!!on);
+            return el.classList.contains('t3-max');
+        };
+        const api = { openMovement, openDay, openLive, append, stopLive, liveHex, resize, setT, setMap, mapOnly, play: (from, sp) => { if (sp) setSpeed(sp); if (isNum(from)) setT(from); setPlaying(true); } };
         return api;
     };
 })(typeof window !== 'undefined' ? window : globalThis);

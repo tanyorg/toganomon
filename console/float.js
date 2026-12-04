@@ -6,6 +6,10 @@
 // position and size are kept in localStorage under one key (default
 // 'toganomon.console', Float.configure({ storeKey }) to change), so a browser
 // without storage just starts from the defaults each time.
+// A layout (a page's presets) is { key: { open, left, top, width, height } }:
+// Float.layout() reads the windows' now, Float.apply(layout) sets them (a
+// window not in it is left alone; width/height only for resizable ones).
+// Buttons in a title bar (PAUSE) do not start a drag.
 //
 // Markup: <section class="float" hidden>
 //           <div class="float-bar"><span>TITLE</span><button class="float-close">×</button></div>
@@ -85,6 +89,7 @@
     };
 
     let zTop = 0;
+    const made = new Map();          // key -> { el, handle, resizable }
 
     // Bring a window to the front (no change when it already is).
     function raise(el) {
@@ -106,7 +111,7 @@
     function draggable(el, bar, onDrop) {
         let drag = null;
         bar.addEventListener('pointerdown', e => {
-            if (e.button !== 0 || e.target.closest('.float-close')) return;
+            if (e.button !== 0 || e.target.closest('button, input, select')) return;
             const r = el.getBoundingClientRect();
             drag = { x: e.clientX, y: e.clientY, left: r.left, top: r.top };
             bar.setPointerCapture(e.pointerId);
@@ -214,11 +219,57 @@
             el.hidden = true;
             if (btn) btn.classList.remove('active');
         }
-        return {
+        const handle = {
             open: () => setOpen(true),
             close: () => setOpen(false),
             toggle: () => setOpen(el.hidden),
             isOpen: () => !el.hidden,
+            // { open, left, top, width, height } now (left/top/size of an open window)
+            get() {
+                const out = { open: !el.hidden };
+                if (!el.hidden) {
+                    const r = el.getBoundingClientRect();
+                    Object.assign(out, { left: Math.round(r.left), top: Math.round(r.top) });
+                    if (opts.resizable) Object.assign(out, { width: el.offsetWidth, height: el.offsetHeight });
+                }
+                return out;
+            },
+            // set what is given (all stored, as if the user had done it)
+            set(v) {
+                if (!v || typeof v !== 'object') return;
+                if (opts.resizable && Number.isFinite(v.width) && Number.isFinite(v.height)) {
+                    settle = true;          // not the user's resize: stored here instead
+                    el.style.width = Math.round(v.width) + 'px';
+                    el.style.height = Math.round(v.height) + 'px';
+                    s.width = Math.round(v.width);
+                    s.height = Math.round(v.height);
+                }
+                if (Number.isFinite(v.left) && Number.isFinite(v.top)) {
+                    s.left = Math.round(v.left);
+                    s.top = Math.round(v.top);
+                }
+                if (typeof v.open === 'boolean') setOpen(v.open);
+                if (!el.hidden) position();
+                Float.save();
+            },
         };
+        made.set(opts.key, { el, handle, resizable: !!opts.resizable });
+        return handle;
     };
+
+    // The windows' layout now: { key: { open, left, top, width, height } }.
+    Float.layout = function () {
+        const out = {};
+        for (const [key, w] of made) out[key] = w.handle.get();
+        return out;
+    };
+    // Set the windows given in layout; the rest are left as they are.
+    Float.apply = function (layout) {
+        if (!layout || typeof layout !== 'object') return;
+        for (const [key, v] of Object.entries(layout)) {
+            const w = made.get(key);
+            if (w) w.handle.set(v);
+        }
+    };
+    Float.keys = () => [...made.keys()];
 })(typeof window !== 'undefined' ? window : globalThis);
