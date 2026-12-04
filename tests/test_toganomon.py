@@ -1059,6 +1059,24 @@ class Qnh(unittest.TestCase):
         self.assertEqual(cs.candidates(s, cs.qnh_offset_ft(980.0)), ["abcdef"])
 
 
+class RunwayOf(unittest.TestCase):
+    def test_unknown_designator_falls_back_with_a_warning(self):
+        import io
+        err, sys.stderr = sys.stderr, io.StringIO()
+        try:
+            cs._UNKNOWN_RWY.clear()
+            self.assertIs(cs.runway_of("34"), cs.runway_of("16"))
+            self.assertIs(cs.runway_of(None), cs.RUNWAYS[0])
+            self.assertEqual(sys.stderr.getvalue(), "")
+            self.assertIs(cs.runway_of("09"), cs.RUNWAYS[0])
+            cs.runway_of("09")
+            out = sys.stderr.getvalue()
+        finally:
+            sys.stderr = err
+            cs._UNKNOWN_RWY.clear()
+        self.assertEqual(out.count("runway 09 is not configured"), 1)
+
+
 class HistoryFile(unittest.TestCase):
     def test_missing_is_empty_corrupt_is_none(self):
         with tempfile.TemporaryDirectory() as d:

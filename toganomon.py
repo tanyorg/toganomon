@@ -116,6 +116,7 @@ import os
 import sys
 import calendar
 import re
+import statistics
 import tempfile
 import time
 import tomllib
@@ -525,9 +526,21 @@ def update(state, snapshot):
     return state
 
 
+_UNKNOWN_RWY = set()     # designators already warned about (once per run)
+
+
 def runway_of(designator):
-    """The configured runway with this designator at either end (or the first one)."""
-    return next((rw for rw in RUNWAYS if designator in rw["ends"]), RUNWAYS[0])
+    """The configured runway with this designator at either end; the first
+    one for None, and also (with a warning on stderr) for a designator no
+    runway has, e.g. a movement recorded before the runways were changed."""
+    rw = next((rw for rw in RUNWAYS if designator in rw["ends"]), None)
+    if rw:
+        return rw
+    if designator is not None and designator not in _UNKNOWN_RWY:
+        _UNKNOWN_RWY.add(designator)
+        print(f"[{time.strftime('%Y-%m-%d %X')}] runway {designator} is not configured; "
+              f"using {'/'.join(RUNWAYS[0]['ends'])}", file=sys.stderr)
+    return RUNWAYS[0]
 
 
 def runway_frame(lat, lon, rw=None):
@@ -598,6 +611,9 @@ def classify_point(p, alt_offset=0.0):
     if len(p) < 8:
         return None
     lat, lon, alt, track, rate = p[1], p[2], p[3], p[5], p[7]
+    # No baro rate (some transponders send only the geometric one): the
+    # geometric rate stands in. The gate only needs the sign and a clear
+    # RATE_FPM, which both rates give on a final or a climb-out.
     if rate is None and len(p) > 11:
         rate = p[11]
     num = (int, float)
@@ -923,7 +939,6 @@ def runway_passes(doc, rw, max_alt_ft=None, cross_km=None):
 def check_runways(paths=None):
     """[{"ends", "true_track", "passes", "measured", "offset_km"}] per
     configured runway; measured / offset_km are medians (None: no pass)."""
-    import statistics
     if paths is None:
         paths = glob.glob(os.path.join(TRACES_DIR, "*", "trace_full_*.json"))
     found = [[] for _ in RUNWAYS]
