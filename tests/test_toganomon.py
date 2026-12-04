@@ -1121,6 +1121,28 @@ class HistoryFile(unittest.TestCase):
             cs.configure(RJFF)
         return rc, paths
 
+    def test_lock_run_lets_one_run_at_a_time(self):
+        with tempfile.TemporaryDirectory() as d:
+            sp = os.path.join(d, "sub", "state.json")
+            first = cs.lock_run(sp)
+            self.assertIsNotNone(first)
+            self.assertIsNone(cs.lock_run(sp))
+            self.assertEqual(os.stat(sp + ".lock").st_mode & 0o777, 0o600)
+            first.close()
+            again = cs.lock_run(sp)
+            self.assertIsNotNone(again)
+            again.close()
+
+    def test_main_skips_while_the_last_run_holds_the_lock(self):
+        with tempfile.TemporaryDirectory() as d:
+            held = cs.lock_run(os.path.join(d, "state.json"))
+            try:
+                rc, paths = self.run_main(d, "[]")
+            finally:
+                held.close()
+            self.assertEqual(rc, 0)
+            self.assertFalse(os.path.exists(paths["STATE_PATH"]))     # nothing done
+
     def test_main_keeps_a_corrupt_history(self):
         with tempfile.TemporaryDirectory() as d:
             rc, paths = self.run_main(d, "[{truncated")

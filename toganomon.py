@@ -115,6 +115,7 @@ import math
 import os
 import sys
 import calendar
+import fcntl
 import re
 import statistics
 import tempfile
@@ -486,6 +487,21 @@ def write_atomic(path, text, mode=0o644):
     except BaseException:
         os.unlink(tmp)
         raise
+
+
+def lock_run(state_path):
+    """An exclusive lock on state_path + ".lock", so a run started by cron
+    while the last one is still going (the first run rebuilds 24 hours) does
+    not race it for the state. The open file, or None if another run holds
+    it; the lock goes with the process."""
+    os.makedirs(os.path.dirname(state_path) or ".", exist_ok=True)
+    f = open(os.open(state_path + ".lock", os.O_RDWR | os.O_CREAT, 0o600), "r+")
+    try:
+        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        f.close()
+        return None
+    return f
 
 
 def load_state(path, now):
@@ -2022,6 +2038,10 @@ def main(argv=None):
         results = check_runways()
         print("\n".join(check_report(results)))
         return 0 if all(r["passes"] for r in results) else 1
+    lock = lock_run(STATE_PATH)       # kept open until main returns
+    if lock is None:
+        print(f"[{time.strftime('%Y-%m-%d %X')}] the last run is still going, skipped", file=sys.stderr)
+        return 0
     try:
         with open(AIRCRAFT_JSON, encoding="utf-8") as f:
             snapshot = json.load(f)
