@@ -24,7 +24,9 @@
 //                                      // other half of a go-around)
 //   v.openDay('2026-12-01')            // list a UTC day's movements
 //   v.setMap(url)                      // the ground map, when it is known only later
-//   v.mapOnly(on) / v.mapOnly()        // MAP ONLY on or off / is it (a page's presets)
+//   v.mapOnly(on) / v.mapOnly()        // MAP ONLY on or off / is it
+//   v.openSky()                        // live, every aircraft and none in front (SKY):
+//                                      // the picker's first entry; a click on one shows it live
 //   options for live: aircraft: 'data/aircraft.json', traces: 'data/traces/'
 //   (readsb's), arp: [lat, lon] (else the map's or coverage's)
 //   routes: { base: '/routes/', codes: 'icao' } (console/routes.js loaded):
@@ -1606,6 +1608,10 @@
             pickLive = true;
             pick.innerHTML = '';
             const list = liveList(doc);
+            const all = document.createElement('option');
+            all.value = 'sky';
+            all.textContent = '— SKY: ALL AIRCRAFT —';
+            pick.appendChild(all);
             const hex = live ? live.hex : null;
             if (hex && !list.some(x => x.hex === hex)) {
                 const a = recs && recs[0].kind === 'fly' && recs[0].hex === hex ? recs[0] : null;
@@ -1627,6 +1633,7 @@
         }
         pick.onchange = () => {
             if (pickLive) {
+                if (pick.value === 'sky') { if (live) openSky(); return; }
                 const hex = pick.value.startsWith('live:') ? pick.value.slice(5) : '';
                 const x = liveList(liveDoc).find(y => y.hex === hex);
                 if (hex && (!live || hex !== live.hex || live.state !== 'live')) openLive({ hex, flight: x ? x.flight : null });
@@ -1815,6 +1822,26 @@
                 message('');
             } else message('Waiting for a position…');
             startSky(ctx);
+        }
+        // SKY: every aircraft live (the sky's lines), none in front, over the
+        // ground of today's last movement (else north up around the ARP)
+        async function openSky() {
+            if (!o.aircraft) { message('Live needs the aircraft option.'); return; }
+            stopLive();
+            live = null;
+            const seq = ++liveSeq;
+            ++loadSeq;
+            message('Loading…');
+            if (mapLoad) await mapLoad;
+            const c = await liveContext();
+            if (seq !== liveSeq) return;
+            if (!c.arp) { message('Live needs the airport\'s reference point (the map, coverage.json or the arp option).'); return; }
+            if (c.day) day = c.day;
+            const ctx = { arp: c.arp, elev: c.elev, qnh: c.qnh };
+            showGround(c.ground || { center: c.arp, true_track: 0, rwy: null }, 'SKY · ● LIVE');
+            message('');
+            startSky(ctx);
+            fillLivePick(liveDoc);
         }
         function showLive(r) {
             const head = !S || !recs || recs[0].kind !== 'fly' || cur >= T1() - 0.5;
@@ -2200,7 +2227,7 @@
             if (on !== undefined && !!on !== el.classList.contains('t3-max')) setMax(!!on);
             return el.classList.contains('t3-max');
         };
-        const api = { openMovement, openDay, openLive, append, stopLive, liveHex, resize, setT, setMap, mapOnly, play: (from, sp) => { if (sp) setSpeed(sp); if (isNum(from)) setT(from); setPlaying(true); } };
+        const api = { openMovement, openDay, openLive, openSky, append, stopLive, liveHex, resize, setT, setMap, mapOnly, play: (from, sp) => { if (sp) setSpeed(sp); if (isNum(from)) setT(from); setPlaying(true); } };
         return api;
     };
 })(typeof window !== 'undefined' ? window : globalThis);
