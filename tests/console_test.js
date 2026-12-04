@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Tests for the DOM-free parts of console/wind.js, console/stats.js,
-// console/clock.js, console/float.js, console/movements.js, console/wx.js and console/console.js. Run: node tests/console_test.js
+// console/clock.js, console/float.js, console/movements.js, console/wx.js, console/routes.js and console/console.js. Run: node tests/console_test.js
 'use strict';
 const assert = require('assert');
 const path = require('path');
@@ -11,6 +11,7 @@ const S = require(path.join(__dirname, '..', 'console', 'stats.js'));
 const K = require(path.join(__dirname, '..', 'console', 'clock.js'));
 const M = require(path.join(__dirname, '..', 'console', 'movements.js'));
 const X = require(path.join(__dirname, '..', 'console', 'wx.js'));
+const R = require(path.join(__dirname, '..', 'console', 'routes.js'));
 
 let failed = 0;
 function t(label, fn) {
@@ -416,6 +417,54 @@ t('Wx.formatAge / metarLevel / tafLevel', () => {
     assert.strictEqual(X.tafLevel(end, new Date('2026-11-24T23:59:00Z')), 'ok');
     assert.strictEqual(X.tafLevel(end, end), 'alert');
     assert.strictEqual(X.tafLevel(null), 'alert');
+});
+
+t('Movements.routeCell: where from / where to, stops, a route that does not fit', () => {
+    const name = legs => legs.join('→');
+    assert.deepStrictEqual(M.routeCell({ kind: 'arr' }, ['RJTT', 'RJFF'], 'RJFF', name), { text: '←RJTT', odd: false });
+    assert.deepStrictEqual(M.routeCell({ kind: 'ga' }, ['RJOO', 'RJOM', 'RJFF'], 'RJFF', name), { text: '←RJOO→RJOM', odd: false });
+    assert.deepStrictEqual(M.routeCell({ kind: 'dep' }, ['RJFF', 'RJOM', 'RJOO'], 'RJFF', name), { text: '→RJOM→RJOO', odd: false });
+    assert.deepStrictEqual(M.routeCell({ kind: 'arr' }, ['RJFF', 'RJFM'], 'RJFF', name), { text: 'RJFF→RJFM ?', odd: true });
+    assert.deepStrictEqual(M.routeCell({ kind: 'dep' }, null, 'RJFF', name), { text: '', odd: false });
+    assert.strictEqual(M.matches({ flight: 'JAL300' }, 'rjtt', 'RJFF RJTT'), true);
+    assert.deepStrictEqual(M.view(MV, 'ALL', 'hnd', m => (m.flight === 'ANA240' ? 'RJTT HND' : '')).rows.map(m => m.flight), ['ANA240']);
+});
+
+// routes.js
+const RAP = { RJFF: ['FUK', 33.5859, 130.451], RJTT: ['HND', 35.5523, 139.78], RJOO: ['ITM', 34.7855, 135.438], RJOM: [null, 33.8272, 132.7] };
+t('Routes.parse: airline code and number without leading zeros', () => {
+    assert.deepStrictEqual(R.parse('JAL300  '), { code: 'JAL', num: '300' });
+    assert.deepStrictEqual(R.parse('sky003'), { code: 'SKY', num: '3' });
+    assert.deepStrictEqual(R.parse('ANA12A'), { code: 'ANA', num: '12A' });
+    for (const x of ['JA01AN', 'JL3554', '@@@@@@@@', '', null, 'JAL']) assert.strictEqual(R.parse(x), null, x);
+});
+t('Routes.text: ICAO, or IATA where there is one', () => {
+    assert.strictEqual(R.text(['RJFF', 'RJTT'], RAP, 'icao'), 'RJFF→RJTT');
+    assert.strictEqual(R.text(['RJOO', 'RJOM', 'RJOO'], RAP, 'iata'), 'ITM→RJOM→ITM');
+    assert.strictEqual(R.text(null, RAP, 'icao'), '');
+});
+t('Routes.check: near the leg and heading for it; off it; cannot tell', () => {
+    const legs = ['RJFF', 'RJTT'];
+    // over Hiroshima-ish, heading east: on it
+    assert.strictEqual(R.check(legs, RAP, { lat: 34.3, lon: 132.6, track: 75 }), true);
+    // the same place heading west: the other way
+    assert.strictEqual(R.check(legs, RAP, { lat: 34.3, lon: 132.6, track: 255 }), false);
+    // close to the destination any heading is fine (vectors)
+    assert.strictEqual(R.check(['RJTT', 'RJFF'], RAP, { lat: 33.7, lon: 130.3, track: 160 }), true);
+    // over Okinawa: far from the leg
+    assert.strictEqual(R.check(legs, RAP, { lat: 26.2, lon: 127.7, track: 45 }), false);
+    // a stop: the second leg counts
+    assert.strictEqual(R.check(['RJOO', 'RJOM', 'RJFF'], RAP, { lat: 33.7, lon: 131.5, track: 260 }), true);
+    assert.strictEqual(R.check(legs, RAP, null), null);
+    assert.strictEqual(R.check(['ZZZZ', 'YYYY'], RAP, { lat: 34, lon: 132 }), null);
+});
+t('Routes.fits: an arrival ends (or stops) at the airport, a departure leaves it', () => {
+    assert.strictEqual(R.fits(['RJTT', 'RJFF'], 'arr', 'RJFF'), true);
+    assert.strictEqual(R.fits(['RJFF', 'RJFM'], 'arr', 'RJFF'), false);
+    assert.strictEqual(R.fits(['RJFF', 'RJOM', 'RJOO'], 'dep', 'RJFF'), true);
+    assert.strictEqual(R.fits(['RJOO', 'RJFF'], 'dep', 'RJFF'), false);
+    assert.strictEqual(R.fits(['RJOO', 'RJFF'], 'ga', 'RJFF'), null);
+    assert.strictEqual(R.fits(['RJOO', 'RJFF'], 'arr', null), null);
 });
 
 if (failed) {

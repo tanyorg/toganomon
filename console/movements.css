@@ -48,7 +48,7 @@
     padding: 0 2px;
     cursor: pointer;
 }
-.mv-clear[hidden] { display: none; }
+.mv-clear[hidden], .mv-codes[hidden] { display: none; }
 /* while one flight's track is on the map */
 .mv-showing {
     display: flex;
@@ -83,6 +83,7 @@
        runway, callsign, type, registration, position source (smaller),
        go-around button */
     grid-template-columns: 5.2ch calc(3.2ch + 10px) 3.2ch minmax(7ch, 1fr) 4.4ch 8.2ch 5.4ch calc(3ch + 12px);
+    /* with routes: a ROUTE column after the callsign */
     gap: 4px;
     align-items: center;
     padding: 2px 2px;
@@ -91,6 +92,11 @@
     white-space: nowrap;
     cursor: pointer;
 }
+.mv-routes .mv-row { grid-template-columns: 5.2ch calc(3.2ch + 10px) 3.2ch minmax(7ch, 1fr) 6.4ch 4.4ch 8.2ch 5.4ch calc(3ch + 12px); }
+.mv-row > .mv-route { color: #c9d1d9; }
+.mv-row > .mv-route.odd { color: #6e7681; }
+.mv-codes { font: inherit; font-size: 0.62rem; letter-spacing: 0.04em; padding: 1px 5px; background: none;
+    color: #8b949e; border: 1px solid #30363d; border-radius: 3px; cursor: pointer; }
 .mv-row:hover { background: #161b22; }
 .mv-row.selected { background: #1f2937; outline: 1px solid #388bfd; }
 .mv-row > span { overflow: hidden; text-overflow: ellipsis; }

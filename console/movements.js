@@ -13,6 +13,9 @@
 //       onNew(list) {},     // movements recorded since the last poll, oldest
 //                           // first (Movements.newMovements); not on the first
 //       onFirst(doc) {},    // the first movements.json read (Movements.lastEvent)
+//       routes: { base: '/routes/', codes: 'icao' },   // optional: a ROUTE column
+//       icao: 'RJFF',       // the airport (with routes: does a route fit the row?);
+//                           // or a function giving it, when it is known only later
 //   });
 //   -> { refresh(), stop() }
 //
@@ -28,6 +31,12 @@
 // runway contain every word typed (case ignored, e.g. "ana 34"); the tabs
 // count what it keeps. Esc or × clears it.
 // The list has a line for each day (in timeZone).
+// With routes (console/routes.js loaded, tools/make_routes.py's files): a
+// ROUTE column, where an arrival came from (←RJTT) and where a departure
+// goes (→RJTT), the stops too; a route that does not fit the row (an
+// arrival whose route does not end here) is shown whole, dimmed, with "?".
+// The ICAO / IATA button switches the codes on the whole page (Routes.setCodes).
+// The search also looks in the route.
 // Everything but mount() is DOM-free (tests/console_test.js).
 (function (root) {
     'use strict';
@@ -79,19 +88,20 @@
     }
 
     // Does m match every word of query (case ignored)? An empty query matches all.
-    function matches(m, query) {
+    function matches(m, query, extra) {
         const words = String(query || '').toUpperCase().split(/\s+/).filter(Boolean);
         if (!words.length) return true;
-        const hay = [m.flight, m.hex, m.type, m.reg, m.rwy].filter(Boolean)
+        const hay = [m.flight, m.hex, m.type, m.reg, m.rwy, extra].filter(Boolean)
             .map(x => String(x).toUpperCase()).join(' ');
         return words.every(w => hay.includes(w));
     }
 
     // Movements to list for a filter and a search (optional), and the count
-    // for each filter within the search.
-    function view(doc, filter, query) {
+    // for each filter within the search. routeOf(m) (optional): more text to
+    // search, the route.
+    function view(doc, filter, query, routeOf) {
         const all = (doc && Array.isArray(doc.movements) ? doc.movements : [])
-            .filter(m => m && typeof m.t === 'number' && m.kind in KINDS && matches(m, query));
+            .filter(m => m && typeof m.t === 'number' && m.kind in KINDS && matches(m, query, routeOf ? routeOf(m) : ''));
         const counts = {
             ALL: all.length,
             ARR: all.filter(m => m.kind === 'arr').length,
@@ -191,10 +201,25 @@
         return !!a && !!b && a.t === b.t && a.kind === b.kind && a.hex === b.hex;
     }
 
+    // The ROUTE cell of a row from its route (legs, ICAO codes) and the
+    // airport (icao): { text, odd } — '←RJTT' for an arrival (a go-around
+    // too), '→RJTT' for a departure, stops included; a route that does not
+    // fit is shown whole with ' ?', odd. name(legs) writes the codes.
+    function routeCell(m, legs, icao, name) {
+        if (!Array.isArray(legs) || legs.length < 2) return { text: '', odd: false };
+        const kind = m.kind === 'ga' ? 'arr' : m.kind;
+        const i = kind === 'arr' ? legs.lastIndexOf(icao) : legs.indexOf(icao);
+        if (kind === 'arr' && i > 0) return { text: '←' + name(legs.slice(0, i)), odd: false };
+        if (kind === 'dep' && i >= 0 && i < legs.length - 1) return { text: '→' + name(legs.slice(i + 1)), odd: false };
+        return { text: name(legs) + ' ?', odd: true };
+    }
+
     function mount(el, options) {
         const o = Object.assign({
             url: 'movements.json', pollMs: 60000, timeZone: 'UTC', onSelect: null, onGa: null, onNew: null, onFirst: null,
+            routes: null, icao: null,
         }, options || {});
+        const rt = o.routes && root.Routes ? root.Routes.create(Object.assign({}, o.routes, { onLoad: () => render() })) : null;
         let doc = null, filter = 'ALL', query = '', selected = null, selectedView = null, timer = null;
         el.classList.add('mv-view');
         el.textContent = '';
@@ -236,6 +261,16 @@
         clear.addEventListener('click', () => { setQuery(''); search.focus(); });
         clear.hidden = true;
         bar.append(search, clear);
+        let codesBtn = null;
+        if (rt) {
+            codesBtn = document.createElement('button');
+            codesBtn.className = 'mv-codes';
+            codesBtn.title = 'airport codes of the routes: ICAO or IATA (the whole page)';
+            codesBtn.hidden = true;
+            codesBtn.addEventListener('click', () => rt.setCodes(rt.codes() === 'icao' ? 'iata' : 'icao'));
+            bar.appendChild(codesBtn);
+        }
+
         // shown while a flight's track is on the map
         const showing = document.createElement('div');
         showing.className = 'mv-showing';
@@ -263,10 +298,19 @@
             r.className = `mv-row mv-${m.kind}` + (m.src === 'mlat' ? ' mv-mlat' : '') + (sameMovement(m, selected) ? ' selected' : '');
             r.title = [m.hex && m.hex.toUpperCase(), m.gs != null && `${m.gs} kt`, m.category]
                 .filter(Boolean).join(' · ');
-            for (const k of ['time', 'dir', 'rwy', 'flight', 'type', 'reg', 'src']) {
+            for (const k of ['time', 'dir', 'rwy', 'flight', 'route', 'type', 'reg', 'src']) {
+                if (k === 'route' && !(rt && rt.ready())) continue;
                 const s = document.createElement('span');
                 s.className = 'mv-' + k;
-                s.textContent = c[k];
+                if (k === 'route') {
+                    const legs = m.flight ? rt.get(m.flight) : null;
+                    const rc = routeCell(m, legs, typeof o.icao === 'function' ? o.icao() : o.icao, rt.text);
+                    s.textContent = rc.text;
+                    if (rc.text) s.title = rt.text(legs);
+                    s.classList.toggle('odd', rc.odd);
+                } else {
+                    s.textContent = c[k];
+                }
                 r.appendChild(s);
             }
             const ga = document.createElement('span');
@@ -286,8 +330,19 @@
             return r;
         }
 
+        // the route's codes in both forms, for the search
+        function routeOf(m) {
+            const legs = rt && m.flight ? rt.get(m.flight) : null;
+            return Array.isArray(legs) ? legs.join(' ') + ' ' + rt.text(legs).replace(/→/g, ' ') : '';
+        }
         function render() {
-            const v = view(doc, filter, query);
+            const routesOn = !!(rt && rt.ready());
+            el.classList.toggle('mv-routes', routesOn);
+            if (codesBtn) {
+                codesBtn.hidden = !routesOn;
+                codesBtn.textContent = rt.codes().toUpperCase();
+            }
+            const v = view(doc, filter, query, routesOn ? routeOf : null);
             for (const f of FILTERS) {
                 tabs[f].textContent = `${f} ${v.counts[f]}`;
                 tabs[f].classList.toggle('active', f === filter);
@@ -347,7 +402,7 @@
     }
 
     const Movements = {
-        mount, view, matches, cells, traceParams, mapView, sameMovement, newMovements, pulseOf, lastEvent, hhmm, dayText,
+        mount, view, matches, cells, routeCell, traceParams, mapView, sameMovement, newMovements, pulseOf, lastEvent, hhmm, dayText,
         withDays, showingText,
     };
     if (typeof module !== 'undefined' && module.exports) {
