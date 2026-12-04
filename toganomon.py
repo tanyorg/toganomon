@@ -1125,8 +1125,9 @@ def movement_lines(moves, known):
     return out
 
 
-def update_go_arounds(state, now, log=None):
-    """Record go-arounds not seen before; returns the new ones."""
+def update_go_arounds(state, now):
+    """Record go-arounds not seen before; returns the new ones (the caller
+    logs them: see write_ga_log)."""
     known = state.setdefault("go_arounds", [])
     new = []
     for ga in find_go_arounds(state.get("movements", []), state.get("missed", [])):
@@ -1136,10 +1137,25 @@ def update_go_arounds(state, now, log=None):
             ga["flight"] = flight_from_trace(ga["hex"], ga["t"])
         known.append(ga)
         new.append(ga)
-        if log:
-            log.write(log_line(ga))
     known[:] = [k for k in known if k["t"] >= now - WINDOW_S]
     return new
+
+
+def write_ga_log(path, new, stamp):
+    """Append the log lines of the new go-arounds to path. They are in the
+    state already, so a line that cannot be written is not tried again:
+    it goes to stderr instead, not lost without a word."""
+    lines = [log_line(ga) for ga in new]
+    if not lines:
+        return True
+    try:
+        with open(path, "a", encoding="utf-8") as log:
+            log.writelines(lines)
+        return True
+    except OSError as e:
+        print(f"[{stamp}] cannot write {path}: {e}; not logged there:", file=sys.stderr)
+        sys.stderr.writelines(lines)
+        return False
 
 
 def parse_metar_wind(text):
@@ -2068,15 +2084,9 @@ def main(argv=None):
                 log.writelines(movement_lines(state["movements"], known))
         except OSError as e:
             print(f"[{stamp}] cannot write {MOVES_LOG}: {e}", file=sys.stderr)
-    try:
-        if GA_LOG:
-            with open(GA_LOG, "a", encoding="utf-8") as log:
-                update_go_arounds(state, now, log)
-        else:
-            update_go_arounds(state, now)
-    except OSError as e:
-        print(f"[{time.strftime('%Y-%m-%d %X')}] cannot write {GA_LOG}: {e}", file=sys.stderr)
-        update_go_arounds(state, now)
+    new_gas = update_go_arounds(state, now)
+    if GA_LOG:
+        write_ga_log(GA_LOG, new_gas, stamp)
     history = load_history(GA_HISTORY)
     rc = 0
     history_text = None if history is None else json.dumps(history, separators=(",", ":"), ensure_ascii=False)

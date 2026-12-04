@@ -456,13 +456,12 @@ class GoAround(unittest.TestCase):
                          "2026-11-14T02:25:00Z\t-\t16\t86d200\n")
 
     def test_logged_once_and_summarised(self):
-        import io
         st = cs.load_state("/nonexistent", T0)
         cs.record_movements(st, "abcdef", cs.detect_movements(self.go_around_doc()), T0 + 300)
-        log = io.StringIO()
-        self.assertEqual(len(cs.update_go_arounds(st, T0 + 300, log)), 1)
-        self.assertEqual(len(cs.update_go_arounds(st, T0 + 360, log)), 0)
-        lines = log.getvalue().splitlines()
+        new = cs.update_go_arounds(st, T0 + 300)
+        self.assertEqual(len(new), 1)
+        self.assertEqual(cs.update_go_arounds(st, T0 + 360), [])
+        lines = "".join(cs.log_line(g) for g in new).splitlines()
         self.assertEqual(len(lines), 1)
         self.assertTrue(lines[0].endswith("\tHGB308\t16\tabcdef"))
         s = cs.summary(st, T0 + 360)
@@ -474,8 +473,28 @@ class GoAround(unittest.TestCase):
         # gone after 24 hours
         later = T0 + cs.WINDOW_S + 400
         cs.record_movements(st, "", [], later)
-        cs.update_go_arounds(st, later, log)
+        cs.update_go_arounds(st, later)
         self.assertEqual((cs.summary(st, later)["go_arounds"], cs.summary(st, later)["last_go_around"]), (0, None))
+
+    def test_ga_log_written_or_told_on_stderr(self):
+        import io
+        ga = {"t": T0, "hex": "abcdef", "flight": "HGB308", "rwy": "16"}
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "ga.log")
+            self.assertTrue(cs.write_ga_log(p, [], "now"))
+            self.assertFalse(os.path.exists(p))                 # nothing new, not even opened
+            self.assertTrue(cs.write_ga_log(p, [ga], "now"))
+            with open(p) as f:
+                self.assertEqual(f.read(), cs.log_line(ga))
+            err, sys.stderr = sys.stderr, io.StringIO()
+            try:
+                ok = cs.write_ga_log(os.path.join(d, "no", "ga.log"), [ga], "now")
+                out = sys.stderr.getvalue()
+            finally:
+                sys.stderr = err
+            self.assertFalse(ok)
+            self.assertIn("cannot write", out)
+            self.assertTrue(out.endswith(cs.log_line(ga)))     # the line itself, not lost
 
     def test_callsign_from_long_trace_when_missing(self):
         with tempfile.TemporaryDirectory() as d:
