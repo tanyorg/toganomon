@@ -1203,14 +1203,6 @@ def extract_track(doc, t_from, t_to, rwy=None):
     return out
 
 
-def trace_end(doc):
-    """Time of the last point of a trace doc, or None."""
-    t0 = doc.get("timestamp") if doc else None
-    pts = [p for p in (doc.get("trace") or []) if isinstance(p, list) and p and isinstance(p[0], (int, float))] \
-        if isinstance(t0, (int, float)) else []
-    return t0 + pts[-1][0] if pts else None
-
-
 def track_span(h):
     """(start, end) of the track kept for a history entry."""
     start = (h.get("arr_t") or h["t"]) - TRACK_BEFORE_S
