@@ -457,6 +457,10 @@ t('Routes.check: near the leg and heading for it; off it; cannot tell', () => {
     assert.strictEqual(R.check(legs, RAP, { lat: 26.2, lon: 127.7, track: 45 }), false);
     // a stop: the second leg counts
     assert.strictEqual(R.check(['RJOO', 'RJOM', 'RJFF'], RAP, { lat: 33.7, lon: 131.5, track: 260 }), true);
+    // just off RWY16 at Fukuoka, heading south for Tokyo: a departure turning out, on it
+    assert.strictEqual(R.check(legs, RAP, { lat: 33.45, lon: 130.5, track: 160 }), true);
+    // ... but heading south 150 km out is not
+    assert.strictEqual(R.check(legs, RAP, { lat: 33.9, lon: 131.9, track: 250 }), false);
     assert.strictEqual(R.check(legs, RAP, null), null);
     // a long leg: airways far from the great circle still fit (GTI8530 HKG-ANC, 600 km off)
     const LONG = { VHHH: ['HKG', 22.3089, 113.915], PANC: ['ANC', 61.1744, -149.996] };
