@@ -456,13 +456,12 @@ class GoAround(unittest.TestCase):
                          "2026-11-14T02:25:00Z\t-\t16\t86d200\n")
 
     def test_logged_once_and_summarised(self):
-        import io
         st = cs.load_state("/nonexistent", T0)
         cs.record_movements(st, "abcdef", cs.detect_movements(self.go_around_doc()), T0 + 300)
-        log = io.StringIO()
-        self.assertEqual(len(cs.update_go_arounds(st, T0 + 300, log)), 1)
-        self.assertEqual(len(cs.update_go_arounds(st, T0 + 360, log)), 0)
-        lines = log.getvalue().splitlines()
+        new = cs.update_go_arounds(st, T0 + 300)
+        self.assertEqual(len(new), 1)
+        self.assertEqual(cs.update_go_arounds(st, T0 + 360), [])
+        lines = "".join(cs.log_line(g) for g in new).splitlines()
         self.assertEqual(len(lines), 1)
         self.assertTrue(lines[0].endswith("\tHGB308\t16\tabcdef"))
         s = cs.summary(st, T0 + 360)
@@ -474,8 +473,28 @@ class GoAround(unittest.TestCase):
         # gone after 24 hours
         later = T0 + cs.WINDOW_S + 400
         cs.record_movements(st, "", [], later)
-        cs.update_go_arounds(st, later, log)
+        cs.update_go_arounds(st, later)
         self.assertEqual((cs.summary(st, later)["go_arounds"], cs.summary(st, later)["last_go_around"]), (0, None))
+
+    def test_ga_log_written_or_told_on_stderr(self):
+        import io
+        ga = {"t": T0, "hex": "abcdef", "flight": "HGB308", "rwy": "16"}
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "ga.log")
+            self.assertTrue(cs.write_ga_log(p, [], "now"))
+            self.assertFalse(os.path.exists(p))                 # nothing new, not even opened
+            self.assertTrue(cs.write_ga_log(p, [ga], "now"))
+            with open(p) as f:
+                self.assertEqual(f.read(), cs.log_line(ga))
+            err, sys.stderr = sys.stderr, io.StringIO()
+            try:
+                ok = cs.write_ga_log(os.path.join(d, "no", "ga.log"), [ga], "now")
+                out = sys.stderr.getvalue()
+            finally:
+                sys.stderr = err
+            self.assertFalse(ok)
+            self.assertIn("cannot write", out)
+            self.assertTrue(out.endswith(cs.log_line(ga)))     # the line itself, not lost
 
     def test_callsign_from_long_trace_when_missing(self):
         with tempfile.TemporaryDirectory() as d:
@@ -728,6 +747,15 @@ class History(unittest.TestCase):
         st = {"started": T0, "aircraft": {}, "movements": moves}
         cs.update_go_arounds(st, T0 + 120)
         return st
+
+    def test_trace_read_once_per_aircraft_and_run(self):
+        st = self.ga_state()
+        # a second go-around of the same aircraft 20 minutes later
+        st["go_arounds"].append(dict(st["go_arounds"][0], t=st["go_arounds"][0]["t"] + 1200))
+        reads = []
+        h = cs.update_history([], st, T0 + 1500, None, lambda hx: reads.append(hx) or self.doc(T0 + 1500))
+        self.assertEqual(len(h), 2)
+        self.assertEqual(reads, ["789288"])
 
     def doc(self, t_to=T0 + 3600):
         pts = [gate_point(dt, -5 + dt / 600, 0, 900, H34, -500) for dt in range(-600, int(t_to - T0), 5)]
@@ -1059,6 +1087,24 @@ class Qnh(unittest.TestCase):
         self.assertEqual(cs.candidates(s, cs.qnh_offset_ft(980.0)), ["abcdef"])
 
 
+class RunwayOf(unittest.TestCase):
+    def test_unknown_designator_falls_back_with_a_warning(self):
+        import io
+        err, sys.stderr = sys.stderr, io.StringIO()
+        try:
+            cs._UNKNOWN_RWY.clear()
+            self.assertIs(cs.runway_of("34"), cs.runway_of("16"))
+            self.assertIs(cs.runway_of(None), cs.RUNWAYS[0])
+            self.assertEqual(sys.stderr.getvalue(), "")
+            self.assertIs(cs.runway_of("09"), cs.RUNWAYS[0])
+            cs.runway_of("09")
+            out = sys.stderr.getvalue()
+        finally:
+            sys.stderr = err
+            cs._UNKNOWN_RWY.clear()
+        self.assertEqual(out.count("runway 09 is not configured"), 1)
+
+
 class HistoryFile(unittest.TestCase):
     def test_missing_is_empty_corrupt_is_none(self):
         with tempfile.TemporaryDirectory() as d:
@@ -1102,6 +1148,57 @@ class HistoryFile(unittest.TestCase):
             sys.stderr = err
             cs.configure(RJFF)
         return rc, paths
+
+    def test_state_copy_kept_and_used(self):
+        with tempfile.TemporaryDirectory() as d:
+            sp = os.path.join(d, "state.json")
+            found = {}
+            st = cs.load_state(sp, T0, found)
+            self.assertEqual((st, found["path"]), ({"started": T0, "aircraft": {}}, None))
+            cs.save_state(sp, {"started": T0, "aircraft": {"a": {"t": 1, "p": None}}}, False)
+            self.assertFalse(os.path.exists(sp + ".1"))
+            st = cs.load_state(sp, T0, found)
+            self.assertEqual(found["path"], sp)
+            cs.save_state(sp, {"started": T0, "aircraft": {"b": {"t": 2, "p": None}}}, True)
+            with open(sp + ".1") as f:
+                self.assertEqual(list(json.load(f)["aircraft"]), ["a"])     # the one before
+            self.assertEqual(os.stat(sp + ".1").st_mode & 0o777, 0o600)
+            with open(sp, "w") as f:
+                f.write('{"started": 1, "aircr')                             # broken
+            import io
+            err, sys.stderr = sys.stderr, io.StringIO()
+            try:
+                st = cs.load_state(sp, T0, found)
+            finally:
+                sys.stderr = err
+            self.assertEqual((list(st["aircraft"]), found["path"]), (["a"], sp + ".1"))
+            # read from the copy: the broken file is not kept over the copy
+            cs.save_state(sp, st, found["path"] == sp)
+            with open(sp + ".1") as f:
+                self.assertEqual(list(json.load(f)["aircraft"]), ["a"])
+            self.assertEqual(cs._read_state(sp)["aircraft"], st["aircraft"])
+
+    def test_lock_run_lets_one_run_at_a_time(self):
+        with tempfile.TemporaryDirectory() as d:
+            sp = os.path.join(d, "sub", "state.json")
+            first = cs.lock_run(sp)
+            self.assertIsNotNone(first)
+            self.assertIsNone(cs.lock_run(sp))
+            self.assertEqual(os.stat(sp + ".lock").st_mode & 0o777, 0o600)
+            first.close()
+            again = cs.lock_run(sp)
+            self.assertIsNotNone(again)
+            again.close()
+
+    def test_main_skips_while_the_last_run_holds_the_lock(self):
+        with tempfile.TemporaryDirectory() as d:
+            held = cs.lock_run(os.path.join(d, "state.json"))
+            try:
+                rc, paths = self.run_main(d, "[]")
+            finally:
+                held.close()
+            self.assertEqual(rc, 0)
+            self.assertFalse(os.path.exists(paths["STATE_PATH"]))     # nothing done
 
     def test_main_keeps_a_corrupt_history(self):
         with tempfile.TemporaryDirectory() as d:
