@@ -1181,7 +1181,7 @@
             top = Math.ceil(top / 1000) * 1000;
             const ay = h => ra.y + ra.h - clamp(h, 0, top) / top * ra.h;
             cx.textAlign = 'right';
-            const gstep = top > 8000 ? 4000 : top > 4000 ? 2000 : 1000;
+            const gstep = top > 20000 ? 10000 : top > 8000 ? 4000 : top > 4000 ? 2000 : 1000;     // about 5 lines at most
             for (let h = 0; h <= top; h += gstep) {
                 cx.strokeStyle = COL.grid; cx.beginPath(); cx.moveTo(GL, ay(h)); cx.lineTo(SW - GR, ay(h)); cx.stroke();
                 cx.fillStyle = COL.faint; cx.fillText(h ? `${h / 1000}k` : '0', GL - 4, ay(h));
@@ -1221,7 +1221,9 @@
                     cx.strokeStyle = COL.event; cx.globalAlpha = 0.5; cx.setLineDash([3, 3]);
                     cx.beginPath(); cx.moveTo(x, ra.y); cx.lineTo(x, ra.y + ra.h); cx.stroke();
                     cx.setLineDash([]); cx.globalAlpha = 1;
-                    cx.fillStyle = COL.event; cx.fillText(it.tag, x + 3, ra.y + 6);
+                    // the tag right of its line, or left of it near the right edge
+                    const tw = cx.measureText(it.tag).width;
+                    cx.fillStyle = COL.event; cx.fillText(it.tag, x + 3 + tw > SW - GR ? x - 3 - tw : x + 3, ra.y + 6);
                 }
                 if (sel === it) {
                     cx.strokeStyle = COL.cursor; cx.lineWidth = 1.5;
