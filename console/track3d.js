@@ -54,6 +54,8 @@
 // opened, the last OTHERS_TRAIL_S of them, an aircraft dropped after
 // LIVE_FREEZE_S without a position (skyUpdate). Pointing at one shows its
 // callsign; a click makes it the one shown live. They are never saved.
+// LABELS on: each of them carries its callsign and height all the time
+// (off: only when pointed at); remembered in the browser like COVERAGE.
 // COVERAGE on or off is remembered in the browser (localStorage).
 // MAP ONLY (or the m key) gives the whole window to the view: the side
 // panel and the time strip are hidden until it is pressed again (or Esc).
@@ -91,6 +93,8 @@
     // tar1090's colours by height (its default ColorByAlt hues): [ft, hue]
     const ALT_HUES = [[0, 20], [2000, 32.5], [4000, 43], [6000, 54], [8000, 72], [9000, 85], [11000, 140], [40000, 300]];
     const COV_KEY = 'toganomon.track3d.coverage';
+    const LABELS_KEY = 'toganomon.track3d.labels';
+    const LABEL_PX = 13;              // the other aircraft's labels, this high on screen
     const FT_PER_HPA = 27.0;          // as toganomon.py qnh_offset_ft
     const STD_HPA = 1013.25;
     const MAX_RECORDS = 3000;         // per file
@@ -721,6 +725,7 @@
       <label>HEIGHT ×<select class="t3-exag">${EXAGS.map(x => `<option${x === 3 ? ' selected' : ''}>${x}</option>`).join('')}</select></label>
       <button type="button" class="t3-cov" aria-pressed="false" hidden title="Where the receiver lost aircraft (saved tracks)">COVERAGE</button>
       <label class="t3-covlbl" hidden>BELOW<select class="t3-covmax">${COV_HEIGHTS.map(x => `<option value="${x}"${x === COV_HEIGHTS[COV_HEIGHTS.length - 1] ? ' selected' : ''}>${x.toLocaleString('en-US')}</option>`).join('')}</select>FT</label>
+      <button type="button" class="t3-labels" aria-pressed="false" hidden title="The other aircraft's callsign and height: always (on) or when pointed at (off)">LABELS</button>
       <button type="button" class="t3-maxbtn" aria-pressed="false" title="The view alone, without the side panel and the time strip (m; Esc back)">⤢ MAP ONLY</button>
     </div>
     <div class="t3-legend"></div>
@@ -847,7 +852,7 @@
         }
         function scaleLabels() {
             const k = 2 * Math.tan(camera.fov * Math.PI / 360) / Math.max(1, gl.clientHeight);
-            for (const g of [groundG, selG]) {
+            for (const g of [groundG, selG, labelsG]) {
                 for (const sp of g.children) {
                     if (!sp.isSprite || !sp.userData.px) continue;
                     const h = sp.userData.px * k;
@@ -1878,14 +1883,58 @@
             if (had !== pickOthers.length > 0) renderLegend();
             if (live && live.state === 'live') pollLive(doc);
         }
+        // LABELS: the other aircraft's callsign and height at their heads.
+        // A sprite each, kept while its text stays the same (a canvas
+        // texture per second and aircraft would be wasted).
+        const labelsG = new THREE.Group();
+        scene.add(labelsG);
+        const labelsBtn = $('.t3-labels');
+        let labelsOn = false;
+        try { labelsOn = !off && root.localStorage.getItem(LABELS_KEY) === 'on'; } catch (e) { /* off */ }
+        labelsBtn.setAttribute('aria-pressed', String(labelsOn));
+        labelsBtn.onclick = () => {
+            labelsOn = !labelsOn;
+            labelsBtn.setAttribute('aria-pressed', String(labelsOn));
+            try { root.localStorage.setItem(LABELS_KEY, labelsOn ? 'on' : 'off'); } catch (e) { /* not kept */ }
+            buildOthers();
+        };
+        const labelOf = new Map();       // hex -> { text, sp }
+        function placeLabels(heads) {
+            const keep = new Set();
+            if (labelsOn) {
+                for (const { tr, x, y, z, color } of heads) {
+                    const q = tr.p[tr.p.length - 1];
+                    const text = `${tr.flight || tr.hex.toUpperCase()} ${fmtN(Math.round(q[3] / 100) * 100)}`;
+                    let L = labelOf.get(tr.hex);
+                    if (!L || L.text !== text) {
+                        if (L) { labelsG.remove(L.sp); L.sp.material.map.dispose(); L.sp.material.dispose(); }
+                        L = { text, sp: label(text, color, LABEL_PX) };
+                        L.sp.center.set(-0.06, -0.25);       // to the right of and above the head
+                        L.sp.material.opacity = 0.85;
+                        labelOf.set(tr.hex, L);
+                        labelsG.add(L.sp);
+                    }
+                    L.sp.position.set(x, y, z);
+                    keep.add(tr.hex);
+                }
+            }
+            for (const [hex, L] of labelOf) {
+                if (keep.has(hex)) continue;
+                labelsG.remove(L.sp);
+                L.sp.material.map.dispose();
+                L.sp.material.dispose();
+                labelOf.delete(hex);
+            }
+        }
         // the other aircraft: a thin line each, coloured by height, and a dot at its head
         let pickOthers = [];
         function buildOthers() {
             dispose(othersG);
             pickOthers = [];
-            if (!sky || !frame0) return;
+            labelsBtn.hidden = !sky;
+            if (!sky || !frame0) { placeLabels([]); return; }
             const north = { center: sky.ctx.arp, true_track: 0 };
-            const heads = [], headCol = [], hexes = [];
+            const heads = [], headCol = [], hexes = [], tags = [];
             const col = new THREE.Color();
             for (const tr of sky.trails.values()) {
                 const pos = [], cols = [];
@@ -1908,7 +1957,11 @@
                 heads.push(...pos.slice(-3));
                 headCol.push(...cols.slice(-3));
                 hexes.push(tr.hex);
+                const n = pos.length;
+                tags.push({ tr, x: pos[n - 3], y: pos[n - 2], z: pos[n - 1],
+                    color: '#' + col.setRGB(cols[n - 3], cols[n - 2], cols[n - 1]).getHexString() });
             }
+            placeLabels(tags);
             if (heads.length) {
                 const g = new THREE.BufferGeometry();
                 g.setAttribute('position', new THREE.Float32BufferAttribute(heads, 3));
