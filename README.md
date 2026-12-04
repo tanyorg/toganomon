@@ -51,7 +51,8 @@ Part of the same family as [gnomon](https://github.com/tanyorg/gnomon)
     as MLAT ONLY under the tiles.
   - **GO-AROUNDS**: every go-around; each opens to a north-up track figure
     (kept for all of them), with **3D ▸** while its day of saved tracks is
-    there: the whole go-around in TRACK 3D.
+    there: the whole go-around in TRACK 3D, and buttons to flight sites
+    (FlightAware by default; `[web] flight_links`, see docs/INSTALL.md).
     Older ones are grouped by age (TODAY, YESTERDAY, 2-7 and 8-30 DAYS AGO,
     then by month), each group headed by its count, runways and outcomes.
   - **MOVEMENTS**: the arrivals, departures and go-arounds of the last 24
