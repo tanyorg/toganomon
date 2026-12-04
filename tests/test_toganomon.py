@@ -1140,6 +1140,35 @@ class HistoryFile(unittest.TestCase):
             cs.configure(RJFF)
         return rc, paths
 
+    def test_state_copy_kept_and_used(self):
+        with tempfile.TemporaryDirectory() as d:
+            sp = os.path.join(d, "state.json")
+            found = {}
+            st = cs.load_state(sp, T0, found)
+            self.assertEqual((st, found["path"]), ({"started": T0, "aircraft": {}}, None))
+            cs.save_state(sp, {"started": T0, "aircraft": {"a": {"t": 1, "p": None}}}, False)
+            self.assertFalse(os.path.exists(sp + ".1"))
+            st = cs.load_state(sp, T0, found)
+            self.assertEqual(found["path"], sp)
+            cs.save_state(sp, {"started": T0, "aircraft": {"b": {"t": 2, "p": None}}}, True)
+            with open(sp + ".1") as f:
+                self.assertEqual(list(json.load(f)["aircraft"]), ["a"])     # the one before
+            self.assertEqual(os.stat(sp + ".1").st_mode & 0o777, 0o600)
+            with open(sp, "w") as f:
+                f.write('{"started": 1, "aircr')                             # broken
+            import io
+            err, sys.stderr = sys.stderr, io.StringIO()
+            try:
+                st = cs.load_state(sp, T0, found)
+            finally:
+                sys.stderr = err
+            self.assertEqual((list(st["aircraft"]), found["path"]), (["a"], sp + ".1"))
+            # read from the copy: the broken file is not kept over the copy
+            cs.save_state(sp, st, found["path"] == sp)
+            with open(sp + ".1") as f:
+                self.assertEqual(list(json.load(f)["aircraft"]), ["a"])
+            self.assertEqual(cs._read_state(sp)["aircraft"], st["aircraft"])
+
     def test_lock_run_lets_one_run_at_a_time(self):
         with tempfile.TemporaryDirectory() as d:
             sp = os.path.join(d, "sub", "state.json")

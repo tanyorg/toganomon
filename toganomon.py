@@ -504,11 +504,13 @@ def lock_run(state_path):
     return f
 
 
-def load_state(path, now):
+def _read_state(path):
+    """The state in path, or None if it is missing or cannot be used."""
     try:
         with open(path, encoding="utf-8") as f:
             state = json.load(f)
-        if isinstance(state.get("aircraft"), dict) and isinstance(state.get("started"), (int, float)):
+        if isinstance(state, dict) and isinstance(state.get("aircraft"), dict) \
+                and isinstance(state.get("started"), (int, float)):
             if not isinstance(state.get("movements", []), list):
                 del state["movements"]      # rebuilt from the traces on this run
             if not isinstance(state.get("go_arounds", []), list):
@@ -516,7 +518,33 @@ def load_state(path, now):
             return state
     except (OSError, ValueError):
         pass
-    return {"started": now, "aircraft": {}}
+    return None
+
+
+def load_state(path, now, found=None):
+    """The state in path, else in the copy save_state kept (path + ".1"),
+    else a new one (the last 24 hours are then rebuilt from the traces).
+    found, a dict, gets "path": the file it came from, or None."""
+    for p in (path, path + ".1"):
+        state = _read_state(p)
+        if state is not None:
+            if p != path:
+                print(f"[{time.strftime('%Y-%m-%d %X')}] cannot use {path}; read {p}", file=sys.stderr)
+            break
+    else:
+        p, state = None, {"started": now, "aircraft": {}}
+    if found is not None:
+        found["path"] = p
+    return state
+
+
+def save_state(path, state, keep):
+    """Write the state; with keep (the state was read from path itself), the
+    file it replaces stays as path + ".1", for load_state when path cannot
+    be used. A state read from the copy or rebuilt never replaces it."""
+    if keep and os.path.exists(path):
+        os.replace(path, path + ".1")
+    write_atomic(path, json.dumps(state, separators=(",", ":")), 0o600)
 
 
 def update(state, snapshot):
@@ -2072,7 +2100,8 @@ def main(argv=None):
     stamp = time.strftime('%Y-%m-%d %X')
     metar = read_text(METAR_PATH) if METAR_PATH else None
     qnh = parse_metar_qnh(metar, now)
-    state = update(load_state(STATE_PATH, now), snapshot)
+    found = {}
+    state = update(load_state(STATE_PATH, now, found), snapshot)
     # A rebuilt state (first run, or the state was lost) logs the rebuilt
     # 24 hours again: a reader may see a movement twice after that.
     known = {movement_key(m) for m in state.get("movements", []) if isinstance(m, list) and len(m) >= 4}
@@ -2123,7 +2152,7 @@ def main(argv=None):
                 remove_coverage(TRACKS_DIR)
         except OSError as e:
             print(f"[{stamp}] cannot write the coverage under {TRACKS_DIR}: {e}", file=sys.stderr)
-    write_atomic(STATE_PATH, json.dumps(state, separators=(",", ":")), 0o600)
+    save_state(STATE_PATH, state, found["path"] == STATE_PATH)
     if history is not None:
         text = json.dumps(history, separators=(",", ":"), ensure_ascii=False)
         if text != history_text or not os.path.exists(GA_HISTORY):
