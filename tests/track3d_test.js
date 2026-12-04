@@ -326,6 +326,18 @@ t('livePoint: a new position only, at the time it was heard', () => {
     assert.strictEqual(T.livePoint(Object.assign({}, ac, { alt_baro: 'ground' }), null, 1796100000, CTX, 1796100100)[3], 0);
 });
 
+t('liveList: aircraft with a position, by callsign, hex-only last', () => {
+    const doc = { now: 1, aircraft: [
+        { hex: '86dd00', lat: 1, lon: 2, alt_baro: 4925, mlat: ['lat', 'lon'] },
+        { hex: 'ABC123', flight: 'JJP587  ', lat: 1, lon: 2, alt_baro: 12000 },
+        { hex: '8500aa', flight: 'ANA240', lat: 1, lon: 2, alt_baro: 'ground' },
+        { hex: '8500bb', flight: 'NOPOS1', alt_baro: 3000 },
+        { hex: '<x>', lat: 1, lon: 2 }, null] };
+    assert.deepStrictEqual(T.liveList(doc).map(x => [x.hex, x.label]), [
+        ['8500aa', 'ANA240 · GND'], ['abc123', 'JJP587 · 12,000 ft'], ['86dd00', '86DD00 · 4,925 ft (MLAT)']]);
+    assert.deepStrictEqual(T.liveList(null), []);
+});
+
 t('liveState: frozen when gone or silent for LIVE_FREEZE_S', () => {
     assert.strictEqual(T.liveState(1000, true, 1000 + T.LIVE_FREEZE_S - 1), 'live');
     assert.strictEqual(T.liveState(1000, true, 1000 + T.LIVE_FREEZE_S), 'frozen');

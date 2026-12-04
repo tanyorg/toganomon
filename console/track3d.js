@@ -47,7 +47,8 @@
 // LIVE_FREEZE_S, or the aircraft gone from aircraft.json, freezes it; so
 // does closing the window. SAVE works while live too (what is there so far).
 // MLAT in the live part is a lighter purple (MLAT LIVE); layers are read
-// again every LAYER_REFRESH_S while live, so new messages show.
+// again every LAYER_REFRESH_S while live, so new messages show. While live
+// the movement picker lists the aircraft with a position instead (liveList).
 //   v.openLive({ hex, flight, reg, type })   needs the options aircraft and traces
 //   v.append(points)  // record points [dt, a, c, h, gs, vs, mlat, mcp]
 //   v.stopLive()
@@ -307,6 +308,21 @@
         const vs = isNum(ac.baro_rate) ? ac.baro_rate : numOrNull(ac.geom_rate);
         const mlat = Array.isArray(ac.mlat) && ac.mlat.includes('lat') ? 1 : 0;
         return [Math.round((t - t0) * 10) / 10, a, c, h, numOrNull(ac.gs), vs, mlat, numOrNull(ac.nav_altitude_mcp)];
+    }
+
+    // The aircraft of aircraft.json that can be shown live (those with a
+    // position), by callsign (hex without one): [{ hex, flight, label }].
+    function liveList(doc) {
+        const out = [];
+        for (const ac of doc && Array.isArray(doc.aircraft) ? doc.aircraft : []) {
+            if (!ac || typeof ac.hex !== 'string' || !/^~?[0-9a-f]{6}$/i.test(ac.hex) || !isNum(ac.lat) || !isNum(ac.lon)) continue;
+            const flight = str(ac.flight);
+            const alt = ac.alt_baro === 'ground' ? 'GND' : isNum(ac.alt_baro) ? `${Math.round(ac.alt_baro).toLocaleString('en-US')} ft` : '—';
+            const mlat = Array.isArray(ac.mlat) && ac.mlat.includes('lat');
+            out.push({ hex: ac.hex.toLowerCase(), flight, label: `${flight || ac.hex.toUpperCase()} · ${alt}${mlat ? ' (MLAT)' : ''}` });
+        }
+        return out.sort((a, b) => (a.flight === null) - (b.flight === null)
+            || (a.flight || a.hex).localeCompare(b.flight || b.hex));
     }
 
     // 'live' or 'frozen': frozen when the aircraft is gone from
@@ -606,7 +622,7 @@
         validateRecord, parseLines, parseFile, saveDoc, saveName, offlineHtml, dayName, partnerOf, chainOf, reframe,
         phaseAt, buildSamples, segments, sampleAt, oppositeEnd, groundFrame, spanSide, movementItems, clock, day, copyText, esc, addLayer,
         parseCoverage, coverageBoxes, hasDay, GAP_S, MAX_POINTS, COV_LEVELS, COV_MIN_BAD,
-        enOf, heightOf, fromTrace, livePoint, liveState, LIVE_FREEZE_S, FLY_MAX_POINTS, FLY_LEG_GAP_S,
+        enOf, heightOf, fromTrace, livePoint, liveState, liveList, LIVE_FREEZE_S, FLY_MAX_POINTS, FLY_LEG_GAP_S,
     };
     if (typeof module !== 'undefined' && module.exports) {
         module.exports = Track3D;
@@ -1451,7 +1467,9 @@
 
         // picking a movement
         const dayIn = $('.t3-day'), pick = $('.t3-pick'), title = $('.t3-title');
+        let pickLive = false;     // the pick lists live aircraft (fillLivePick), not the day's movements
         function fillPick(selectKey) {
+            pickLive = false;
             pick.innerHTML = '';
             const recsOfDay = day ? day.records.slice().reverse() : [];
             if (!recsOfDay.length) {
@@ -1469,7 +1487,38 @@
             }
             if (selectKey) pick.value = selectKey;
         }
+        // while live: the aircraft of aircraft.json with a position, the one
+        // shown selected (kept at the top as FROZEN once gone)
+        function fillLivePick(doc) {
+            pickLive = true;
+            pick.innerHTML = '';
+            const list = liveList(doc);
+            const hex = live ? live.hex : null;
+            if (hex && !list.some(x => x.hex === hex)) {
+                const a = recs && recs[0].kind === 'fly' && recs[0].hex === hex ? recs[0] : null;
+                list.unshift({ hex, label: `${(a && a.flight) || (live.ctx.flight) || hex.toUpperCase()} · ${live.state === 'live' ? 'waiting' : 'FROZEN'}` });
+            }
+            for (const x of list) {
+                const op = document.createElement('option');
+                op.value = 'live:' + x.hex;
+                op.textContent = x.label;
+                pick.appendChild(op);
+            }
+            if (!list.length) {
+                const op = document.createElement('option');
+                op.value = '';
+                op.textContent = doc ? 'no aircraft with a position' : '—';
+                pick.appendChild(op);
+            }
+            pick.value = hex ? 'live:' + hex : '';
+        }
         pick.onchange = () => {
+            if (pickLive) {
+                const hex = pick.value.startsWith('live:') ? pick.value.slice(5) : '';
+                const x = liveList(liveDoc).find(y => y.hex === hex);
+                if (hex && (!live || hex !== live.hex || live.state !== 'live')) openLive({ hex, flight: x ? x.flight : null });
+                return;
+            }
             const r = day && day.records.find(x => x.key === pick.value);
             if (r) { stopLive(); show1(r, day.records); }
         };
@@ -1603,7 +1652,7 @@
 
         // live: one aircraft from aircraft.json (see the top of this file)
         let live = null;      // { hex, ctx, ground, raw, state: 'live' | 'frozen', lastT, lastPosT, since, timer }
-        let liveSeq = 0, mapLoad = null;
+        let liveSeq = 0, mapLoad = null, liveDoc = null;      // liveDoc: the last aircraft.json read
         function flyTitle() {
             const a = recs[0];
             return [a.flight || a.hex.toUpperCase(), a.reg, a.type,
@@ -1643,7 +1692,8 @@
             if (seq !== liveSeq) return;
             const raw = fromTrace(docs, ctx);
             live = { hex, ctx, ground: c.ground, raw, state: 'live', lastT: null, lastPosT: null, since: null, timer: null };
-            if (c.day) { day = c.day; fillPick(); pick.value = ''; }
+            if (c.day) day = c.day;
+            fillLivePick(liveDoc);
             const r = validateRecord(raw);
             if (r) {
                 live.lastT = r.t0 + r.p[r.p.length - 1][0];
@@ -1705,6 +1755,9 @@
             let doc = null;
             try { doc = await getJson(o.aircraft); } catch (e) { return; }      // try again next second
             if (L !== live || !doc || !Array.isArray(doc.aircraft) || !isNum(doc.now)) return;
+            liveDoc = doc;
+            // the list is not changed under an open drop-down
+            if (pickLive && document.activeElement !== pick) fillLivePick(doc);
             const ac = doc.aircraft.find(x => x && typeof x.hex === 'string' && x.hex.toLowerCase() === L.hex);
             const raw = L.raw;
             if (L.since === null) L.since = doc.now;
@@ -1730,6 +1783,7 @@
             live.timer = null;
             ++liveSeq;
             if (was === 'live' && mine) title.textContent = flyTitle();
+            if (pickLive && document.activeElement !== pick) fillLivePick(liveDoc);
         }
 
         // SAVE: one HTML file for offline use (see the top of this file)
