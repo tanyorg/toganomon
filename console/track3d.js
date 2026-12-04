@@ -1919,7 +1919,10 @@
         function routeText(flight, pos) {
             const legs = rt && flight ? rt.get(flight) : null;
             if (!Array.isArray(legs)) return '';
-            return ' ' + rt.text(legs) + (rt.check(legs, pos) === false ? ' ?' : '');
+            // ' ?' when contradicted; the labels have no dimming, so a route not
+            // checked (the shown one before its first position) is left out
+            const m = rt.mark(rt.check(legs, pos));
+            return m === 'unverified' ? '' : ' ' + rt.text(legs) + root.Routes.SUFFIX[m];
         }
         function livePos(hex) {
             const a = liveDoc && Array.isArray(liveDoc.aircraft) ? liveDoc.aircraft.find(x => x && x.hex === hex) : null;

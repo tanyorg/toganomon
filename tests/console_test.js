@@ -421,12 +421,13 @@ t('Wx.formatAge / metarLevel / tafLevel', () => {
 
 t('Movements.routeCell: the whole route, stops, a route that does not fit', () => {
     const name = legs => legs.join('→');
-    assert.deepStrictEqual(M.routeCell({ kind: 'arr' }, ['RJTT', 'RJFF'], 'RJFF', name), { text: 'RJTT→RJFF', odd: false });
-    assert.deepStrictEqual(M.routeCell({ kind: 'ga' }, ['RJOO', 'RJOM', 'RJFF'], 'RJFF', name), { text: 'RJOO→RJOM→RJFF', odd: false });
-    assert.deepStrictEqual(M.routeCell({ kind: 'dep' }, ['RJFF', 'RJOM', 'RJOO'], 'RJFF', name), { text: 'RJFF→RJOM→RJOO', odd: false });
-    assert.deepStrictEqual(M.routeCell({ kind: 'dep' }, ['RJOO', 'RJFF'], 'RJFF', name), { text: 'RJOO→RJFF ?', odd: true });
-    assert.deepStrictEqual(M.routeCell({ kind: 'arr' }, ['RJFF', 'RJFM'], 'RJFF', name), { text: 'RJFF→RJFM ?', odd: true });
-    assert.deepStrictEqual(M.routeCell({ kind: 'dep' }, null, 'RJFF', name), { text: '', odd: false });
+    assert.deepStrictEqual(M.routeCell({ kind: 'arr' }, ['RJTT', 'RJFF'], 'RJFF', name), { text: 'RJTT→RJFF', mark: 'ok' });
+    assert.deepStrictEqual(M.routeCell({ kind: 'ga' }, ['RJOO', 'RJOM', 'RJFF'], 'RJFF', name), { text: 'RJOO→RJOM→RJFF', mark: 'ok' });
+    assert.deepStrictEqual(M.routeCell({ kind: 'dep' }, ['RJFF', 'RJOM', 'RJOO'], 'RJFF', name), { text: 'RJFF→RJOM→RJOO', mark: 'ok' });
+    assert.deepStrictEqual(M.routeCell({ kind: 'dep' }, ['RJOO', 'RJFF'], 'RJFF', name), { text: 'RJOO→RJFF ?', mark: 'odd' });
+    assert.deepStrictEqual(M.routeCell({ kind: 'arr' }, ['RJFF', 'RJFM'], 'RJFF', name), { text: 'RJFF→RJFM ?', mark: 'odd' });
+    assert.deepStrictEqual(M.routeCell({ kind: 'arr' }, ['RJTT', 'RJFF'], null, name), { text: 'RJTT→RJFF', mark: 'unverified' });
+    assert.deepStrictEqual(M.routeCell({ kind: 'dep' }, null, 'RJFF', name), { text: '', mark: 'ok' });
     assert.strictEqual(M.matches({ flight: 'JAL300' }, 'rjtt', 'RJFF RJTT'), true);
     assert.deepStrictEqual(M.view(MV, 'ALL', 'hnd', m => (m.flight === 'ANA240' ? 'RJTT HND' : '')).rows.map(m => m.flight), ['ANA240']);
 });
@@ -457,6 +458,11 @@ t('Routes.check: near the leg and heading for it; off it; cannot tell', () => {
     // a stop: the second leg counts
     assert.strictEqual(R.check(['RJOO', 'RJOM', 'RJFF'], RAP, { lat: 33.7, lon: 131.5, track: 260 }), true);
     assert.strictEqual(R.check(legs, RAP, null), null);
+    // a long leg: airways far from the great circle still fit (GTI8530 HKG-ANC, 600 km off)
+    const LONG = { VHHH: ['HKG', 22.3089, 113.915], PANC: ['ANC', 61.1744, -149.996] };
+    assert.strictEqual(R.check(['VHHH', 'PANC'], LONG, { lat: 33.6, lon: 130.4, track: 45 }), true);
+    assert.strictEqual(R.check(['VHHH', 'PANC'], LONG, { lat: 33.6, lon: 130.4, track: 225 }), false);
+    assert.deepStrictEqual([true, false, null].map(R.mark), ['ok', 'odd', 'unverified']);
     assert.strictEqual(R.check(['ZZZZ', 'YYYY'], RAP, { lat: 34, lon: 132 }), null);
 });
 t('Routes.fits: an arrival ends (or stops) at the airport, a departure leaves it', () => {

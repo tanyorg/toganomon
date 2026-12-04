@@ -15,9 +15,14 @@
 //   rt.get('JAL300  ')   -> ['RJFF', 'RJTT'], null (no route), undefined (loading)
 //   rt.text(legs)        -> 'RJFF→RJTT' (or 'FUK→HND')
 //   rt.check(legs, { lat, lon, track })  -> true / false (far off it) / null (cannot tell)
+//   rt.mark(check)       -> 'ok' | 'odd' | 'unverified', and Routes.SUFFIX[mark]
 //
 // The routes are timetable data: a flight can fly something else (an
-// extra flight, a changed schedule), hence check(). A number loses its
+// extra flight, a changed schedule), hence check(). Three states, two marks
+// (design memo v1.3, 9-1): consistent with the position ('ok', shown as
+// is; not proof, only no contradiction), contradicted ('odd', ' ?' in
+// amber) and not checked ('unverified', dimmed: no position, an airport
+// without one). A number loses its
 // leading zeros ("SKY003" is SKY 3), as make_routes.py writes them.
 // Routes.setCodes(c) changes the codes everywhere on the page and keeps
 // the choice in the browser (localStorage); every Routes.create() hears it.
@@ -28,7 +33,9 @@
     const CODES_KEY = 'toganomon.routes.codes';
     const EVENT = 'toganomon-routes-codes';
     const KM_PER_RAD = 6371;
-    const NEAR_KM = 250;         // check(): this far off every leg's great circle is off the route
+    const NEAR_KM = 250;         // check(): this far off every leg's great circle is off the route,
+    const LONG_LEG = 0.10;       // ... or this share of the leg's length when more: airways stray
+                                 // far from the great circle on long legs (GTI8530 HKG-ANC: 622 km)
     const ENDS_KM = 60;          // ... or this far beyond a leg's ends
     const HEAD_TOL = 100;        // ... or heading this far from the next airport (deg)
     const ARRIVING_KM = 60;      // no heading check this close to the next airport (vectors)
@@ -81,12 +88,16 @@
                 Math.sin(dAP / KM_PER_RAD) * Math.sin(rad(bearing(a, P) - bearing(a, b)))))) * KM_PER_RAD;
             const at = Math.acos(Math.max(-1, Math.min(1, Math.cos(dAP / KM_PER_RAD) / Math.cos(xt / KM_PER_RAD)))) * KM_PER_RAD
                 * (angDiff(bearing(a, P), bearing(a, b)) <= 90 ? 1 : -1);
-            if (Math.abs(xt) > NEAR_KM || at < -ENDS_KM || at > dAB + ENDS_KM) continue;
+            if (Math.abs(xt) > Math.max(NEAR_KM, LONG_LEG * dAB) || at < -ENDS_KM || at > dAB + ENDS_KM) continue;
             if (dPB > ARRIVING_KM && Number.isFinite(pos.track) && angDiff(pos.track, bearing(P, b)) > HEAD_TOL) continue;
             return true;
         }
         return known ? false : null;
     }
+
+    // check()'s answer as a state: 'ok', 'odd' (contradicted) or 'unverified'
+    const mark = c => (c === true ? 'ok' : c === false ? 'odd' : 'unverified');
+    const SUFFIX = { ok: '', odd: ' ?', unverified: '' };
 
     // For MOVEMENTS: is the route one of an arrival at (kind 'arr') or a
     // departure from (kind 'dep') icao? null when it cannot tell.
@@ -152,12 +163,13 @@
             text: legs => text(legs, airports, codes),
             check: (legs, pos) => check(legs, airports, pos),
             fits,
+            mark,
             codes: () => codes,
             setCodes,
         };
     }
 
-    const Routes = { create, parse, text, check, fits, dist, bearing, setCodes, codesOf, CODES_KEY };
+    const Routes = { create, parse, text, check, mark, SUFFIX, fits, dist, bearing, setCodes, codesOf, CODES_KEY };
     if (typeof module !== 'undefined' && module.exports) {
         module.exports = Routes;
         return;

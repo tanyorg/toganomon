@@ -94,7 +94,8 @@
 }
 .mv-routes .mv-row { grid-template-columns: 5.2ch calc(3.2ch + 10px) 3.2ch minmax(7ch, 1fr) 9.6ch 4.4ch 8.2ch 5.4ch calc(3ch + 12px); }
 .mv-row > .mv-route { color: #c9d1d9; }
-.mv-row > .mv-route.odd { color: #6e7681; }
+.mv-row > .mv-route.odd { color: #d29922; }          /* contradicted: '?' (routes.js) */
+.mv-row > .mv-route.unverified { color: #6e7681; }   /* not checked: dimmed */
 .mv-codes { font: inherit; font-size: 0.62rem; letter-spacing: 0.04em; padding: 1px 5px; background: none;
     color: #8b949e; border: 1px solid #30363d; border-radius: 3px; cursor: pointer; }
 .mv-row:hover { background: #161b22; }
