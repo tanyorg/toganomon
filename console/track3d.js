@@ -72,6 +72,8 @@
     const FLY_MAX_POINTS = 20000;     // per live record (one a second: 5.5 hours); the oldest go
     const LIVE_FREEZE_S = 120;        // no new position this long: the live view freezes
     const LIVE_POS_AGE_S = 2;         // aircraft.json seen_pos at most this: a new position
+    const FLY_LEG_GAP_S = 1800;       // no position this long in a trace: a new leg (landed and left out of range)
+    const FLY_TICKS_KM = 20;          // live view: km marks along the runway up to this
     const FT_PER_HPA = 27.0;          // as toganomon.py qnh_offset_ft
     const STD_HPA = 1013.25;
     const MAX_RECORDS = 3000;         // per file
@@ -236,7 +238,9 @@
     // The live record of one aircraft from readsb's trace files (trace_full,
     // trace_recent: { icao, timestamp, trace: [[dt, lat, lon, alt, gs, track,
     // flags, vrate, details, type, ...]] }): its last leg (flags & 2 starts
-    // one), stale points (flags & 1) and points without a position or a
+    // one, and so does a position after none for FLY_LEG_GAP_S: readsb
+    // marks a leg when it sees the aircraft on the ground, not when it
+    // landed and took off again out of range), stale points (flags & 1) and points without a position or a
     // height left out, MLAT (type "mlat") marked. ctx: { arp, elev, qnh,
     // hex, flight, reg, type }. Kind "fly", no points when the traces have
     // none (validateRecord wants one).
@@ -255,8 +259,13 @@
             if (pts.length && t - pts[pts.length - 1].t < 0.05) continue;      // in both files
             pts.push({ t, q });
         }
-        let start = 0;
-        pts.forEach((x, i) => { if (isNum(x.q[6]) && (x.q[6] & 2)) start = i; });
+        let start = 0, lastPos = null;
+        pts.forEach((x, i) => {
+            if (isNum(x.q[6]) && (x.q[6] & 2)) start = i;
+            if (!isNum(x.q[1]) || !isNum(x.q[2])) return;
+            if (lastPos !== null && x.t - lastPos >= FLY_LEG_GAP_S) start = i;
+            lastPos = x.t;
+        });
         const t0 = pts.length ? pts[start].t : null;
         const p = [];
         for (const { t, q } of pts.slice(start)) {
@@ -594,7 +603,7 @@
         validateRecord, parseLines, parseFile, saveDoc, saveName, offlineHtml, dayName, partnerOf, chainOf, reframe,
         phaseAt, buildSamples, segments, sampleAt, oppositeEnd, groundFrame, spanSide, movementItems, clock, day, copyText, esc, addLayer,
         parseCoverage, coverageBoxes, hasDay, GAP_S, MAX_POINTS, COV_LEVELS, COV_MIN_BAD,
-        enOf, heightOf, fromTrace, livePoint, liveState, LIVE_FREEZE_S, FLY_MAX_POINTS,
+        enOf, heightOf, fromTrace, livePoint, liveState, LIVE_FREEZE_S, FLY_MAX_POINTS, FLY_LEG_GAP_S,
     };
     if (typeof module !== 'undefined' && module.exports) {
         module.exports = Track3D;
@@ -832,7 +841,8 @@
             rw.rotation.x = -Math.PI / 2;
             rw.position.set(0, 0.003, 0);
             groundG.add(rw);
-            const ext = Math.max(10, Math.ceil(Math.max(-b.a0, b.a1)));
+            const far = Math.max(10, Math.ceil(Math.max(-b.a0, b.a1)));
+            const ext = recs && recs[0].kind === 'fly' ? Math.min(far, FLY_TICKS_KM) : far;
             groundG.add(dashed([new THREE.Vector3(-ext, 0.004, 0), new THREE.Vector3(-half, 0.004, 0)], COL.faint, 0.4));
             groundG.add(dashed([new THREE.Vector3(half, 0.004, 0), new THREE.Vector3(ext, 0.004, 0)], COL.faint, 0.4));
             const l1 = label(`RWY ${frame0.rwy}`, COL.fg, 17);

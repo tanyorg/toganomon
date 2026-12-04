@@ -301,6 +301,17 @@ t('fromTrace: both files merged, the last leg, stale and position-less points ou
     assert.strictEqual(T.validateRecord(T.fromTrace([], CTX)), null);   // nothing to draw yet
 });
 
+t('fromTrace: a long time without a position starts a new leg (landed and left out of range)', () => {
+    const G = T.FLY_LEG_GAP_S;
+    const d = { timestamp: 1796100000, trace: [tp(0, 0, 0), tp(60, 0.2, 16000), tp(70, 0.3, 16000, { 1: null }),
+        tp(60 + G, 0.3, 13000), tp(70 + G, 0.2, 12000)] };
+    const r = T.fromTrace([d], CTX);
+    assert.strictEqual(r.t0, 1796100000 + 60 + G);
+    assert.deepStrictEqual(r.p.map(q => q[3]), [13000 + 240, 12000 + 240]);
+    d.trace[3][0] = 59 + G;                 // a second short: one leg
+    assert.strictEqual(T.fromTrace([d], CTX).p.length, 4);
+});
+
 t('livePoint: a new position only, at the time it was heard', () => {
     const ac = { hex: 'abc123', lat: ARP[0] + 0.01, lon: ARP[1], seen_pos: 0.4, alt_baro: 2000, gs: 180, baro_rate: -700,
         nav_altitude_mcp: 3000 };
