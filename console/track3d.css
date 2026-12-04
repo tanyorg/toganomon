@@ -25,6 +25,7 @@
     --t3-mlat: #bc8cff; --t3-gap: #6e7681; --t3-event: #e3b341; --t3-mcp: #8b949e; --t3-north: #f85149;
     --t3-cov: #ff7b72;
     --t3-fly: #7d93b2; --t3-live: #2fd4c4;   /* a live record: the traces (thinned), then live */
+    --t3-mlatlive: #e4d0ff;                  /* MLAT in the live part */
     --t3-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
     display: flex; flex-direction: column; gap: 6px; height: 100%; min-height: 0;
     color: var(--t3-fg); font-size: 12px; outline: none;

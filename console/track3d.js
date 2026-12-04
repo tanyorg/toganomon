@@ -46,6 +46,8 @@
 // drawn in its own colour (LIVE), the past as RECORDED. No new position for
 // LIVE_FREEZE_S, or the aircraft gone from aircraft.json, freezes it; so
 // does closing the window. SAVE works while live too (what is there so far).
+// MLAT in the live part is a lighter purple (MLAT LIVE); layers are read
+// again every LAYER_REFRESH_S while live, so new messages show.
 //   v.openLive({ hex, flight, reg, type })   needs the options aircraft and traces
 //   v.append(points)  // record points [dt, a, c, h, gs, vs, mlat, mcp]
 //   v.stopLive()
@@ -74,6 +76,7 @@
     const LIVE_POS_AGE_S = 2;         // aircraft.json seen_pos at most this: a new position
     const FLY_LEG_GAP_S = 1800;       // no position this long in a trace: a new leg (landed and left out of range)
     const FLY_TICKS_KM = 20;          // live view: km marks along the runway up to this
+    const LAYER_REFRESH_S = 30;       // live view: layers (addLayer) read again this often
     const FT_PER_HPA = 27.0;          // as toganomon.py qnh_offset_ft
     const STD_HPA = 1013.25;
     const MAX_RECORDS = 3000;         // per file
@@ -675,7 +678,7 @@
         const css = name => getComputedStyle(el).getPropertyValue(name).trim() || '#888';
         const COL = {};
         function readColors() {
-            for (const k of ['bg', 'fg', 'dim', 'faint', 'grid', 'grid2', 'runway', 'cursor', 'app', 'ldg', 'dep', 'ga', 'fly', 'live', 'mlat', 'gap', 'event', 'mcp', 'cov'])
+            for (const k of ['bg', 'fg', 'dim', 'faint', 'grid', 'grid2', 'runway', 'cursor', 'app', 'ldg', 'dep', 'ga', 'fly', 'live', 'mlat', 'mlatlive', 'gap', 'event', 'mcp', 'cov'])
                 COL[k] = css('--t3-' + k);
         }
         readColors();
@@ -981,7 +984,7 @@
                     // dashed: every other piece between points
                     const pairs = [];
                     for (let i = r.i0; i < r.i1; i += 2) pairs.push(P(S[i]), P(S[i + 1]));
-                    const m = fatSegments(pairs, COL.mlat);
+                    const m = fatSegments(pairs, mlatColor(r));
                     trackG.add(m);
                     pickTracks.push(m);
                     continue;
@@ -1006,6 +1009,10 @@
             placeAircraft();
         }
 
+        // MLAT dashes: the live part of a live record lighter, so the seam shows
+        function mlatColor(r) {
+            return r.phase === 'live' ? COL.mlatlive : COL.mlat;
+        }
         function rowColor(key) {
             const r = rows.find(x => x.key === key);
             return r ? r.color : COL.event;
@@ -1194,7 +1201,7 @@
             cx.stroke();
             for (const r of RUNS) {
                 cx.setLineDash(r.gap ? [2, 3] : r.mlat ? [5, 3] : []);
-                cx.strokeStyle = r.gap ? COL.gap : r.mlat ? COL.mlat : COL[r.phase];
+                cx.strokeStyle = r.gap ? COL.gap : r.mlat ? mlatColor(r) : COL[r.phase];
                 cx.lineWidth = 2;
                 cx.beginPath();
                 for (let i = r.i0; i <= r.i1; i++) { const x = X(S[i].t), y = ay(S[i].h); i === r.i0 ? cx.moveTo(x, y) : cx.lineTo(x, y); }
@@ -1204,7 +1211,7 @@
             const rs = ROWY.src;
             for (const r of RUNS) {
                 const x0 = X(S[r.i0].t), w = Math.max(1, X(S[r.i1].t) - x0);
-                cx.fillStyle = r.gap ? COL.gap : r.mlat ? COL.mlat : COL.fg;
+                cx.fillStyle = r.gap ? COL.gap : r.mlat ? mlatColor(r) : COL.fg;
                 cx.globalAlpha = r.gap ? 0.5 : r.mlat ? 0.9 : 0.35;
                 cx.fillRect(x0, rs.y, w, rs.h);
             }
@@ -1379,7 +1386,8 @@
             const dot = (c, t, key) => `<button type="button" class="t3-leg" data-row="${esc(key)}" aria-pressed="${show[key] !== false}"><i class="t3-dot" style="background:${esc(c)}"></i>${esc(t)}</button>`;
             const phases = recs ? [...new Set(S.map(s => s.phase))] : [];
             $('.t3-legend').innerHTML = phases.map(p => sw(COL[p], PHASE_NAME[p])).join('') +
-                (S && S.some(x => x.mlat) ? sw(COL.mlat, 'MLAT', 't3-dash') : '') + sw(COL.gap, 'NO POS', 't3-dash') + sw(COL.mcp, 'SEL ALT', 't3-dash') +
+                (S && S.some(x => x.mlat && x.phase !== 'live') ? sw(COL.mlat, 'MLAT', 't3-dash') : '') +
+                (S && S.some(x => x.mlat && x.phase === 'live') ? sw(COL.mlatlive, 'MLAT LIVE', 't3-dash') : '') + sw(COL.gap, 'NO POS', 't3-dash') + sw(COL.mcp, 'SEL ALT', 't3-dash') +
                 (covOn ? sw(COL.cov, `LOST ≥${cov.gapS || 60}s` + (cov.note ? ` · ${cov.note}` : ''), 't3-box') : '') +
                 rows.map(r => dot(r.color, r.label, r.key)).join('');
             $('.t3-legend').querySelectorAll('.t3-leg').forEach(b => {
@@ -1544,9 +1552,11 @@
             const ga = items.find(x => x.tag === 'G/A');
             setT(a.kind === 'fly' ? T1() : ga ? ga.t - 40 : a.kind === 'arr' ? a.t - 60 : T0());
             saveBtn.hidden = !canSave();
+            layersAt = Date.now();
             loadLayers(++loadSeq);
             loadCoverage();
         }
+        let layersAt = 0;
         // No track to show (not saved yet): the map and the runway only, in
         // the frame of the runway the movement used (from another record of
         // the day; the opposite end turned round), or nothing without one.
@@ -1573,6 +1583,9 @@
                 try { got = await l.load(ctx); } catch (e) { got = []; }
                 if (seq !== loadSeq || !Array.isArray(got)) return;
                 const keys = new Set(l.rows.map(r => r.key));
+                // a layer read again (live) replaces its items; the selection follows
+                const was = sel && keys.has(sel.row) ? sel : null;
+                items = items.filter(it => !keys.has(it.row));
                 for (const it of got) {
                     if (!it || !isNum(it.t) || !keys.has(it.row)) continue;
                     items.push({ t: it.t, dur: isNum(it.dur) && it.dur > 0 ? it.dur : 0, row: it.row,
@@ -1580,6 +1593,10 @@
                         text: it.text ? String(it.text).slice(0, 4000) : '', action: it.action && typeof it.action.run === 'function' ? it.action : null });
                 }
                 items.sort((x, y) => x.t - y.t);
+                if (was) {
+                    sel = items.find(it => it.row === was.row && it.t === was.t && it.title === was.title) || null;
+                    renderDetail(); buildSel();
+                }
                 buildMarks(); renderList(); drawStrip(); updateNote();
             }
         }
@@ -1659,6 +1676,10 @@
             }
             sel = was;
             buildTrack();
+            if (Date.now() - layersAt >= LAYER_REFRESH_S * 1000) {      // messages heard since
+                layersAt = Date.now();
+                loadLayers(++loadSeq);
+            }
             title.textContent = flyTitle();
             renderLegend();
             saveBtn.hidden = !canSave();
