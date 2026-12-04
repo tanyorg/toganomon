@@ -32,9 +32,9 @@
 // count what it keeps. Esc or × clears it.
 // The list has a line for each day (in timeZone).
 // With routes (console/routes.js loaded, tools/make_routes.py's files): a
-// ROUTE column, where an arrival came from (←RJTT) and where a departure
-// goes (→RJTT), the stops too; a route that does not fit the row (an
-// arrival whose route does not end here) is shown whole, dimmed, with "?".
+// ROUTE column, the whole route (RJTT→RJFF, the stops too); a route that
+// does not fit the row (an arrival whose route does not end here) is
+// dimmed, with "?".
 // The ICAO / IATA button switches the codes on the whole page (Routes.setCodes).
 // The search also looks in the route.
 // Everything but mount() is DOM-free (tests/console_test.js).
@@ -202,16 +202,16 @@
     }
 
     // The ROUTE cell of a row from its route (legs, ICAO codes) and the
-    // airport (icao): { text, odd } — '←RJTT' for an arrival (a go-around
-    // too), '→RJTT' for a departure, stops included; a route that does not
-    // fit is shown whole with ' ?', odd. name(legs) writes the codes.
+    // airport (icao): { text, odd } — the whole route, 'RJTT→RJFF', stops
+    // included; one that does not fit the row (an arrival, or a go-around,
+    // not ending or stopping here; a departure not leaving from here) gets
+    // ' ?' and odd. name(legs) writes the codes.
     function routeCell(m, legs, icao, name) {
         if (!Array.isArray(legs) || legs.length < 2) return { text: '', odd: false };
         const kind = m.kind === 'ga' ? 'arr' : m.kind;
         const i = kind === 'arr' ? legs.lastIndexOf(icao) : legs.indexOf(icao);
-        if (kind === 'arr' && i > 0) return { text: '←' + name(legs.slice(0, i)), odd: false };
-        if (kind === 'dep' && i >= 0 && i < legs.length - 1) return { text: '→' + name(legs.slice(i + 1)), odd: false };
-        return { text: name(legs) + ' ?', odd: true };
+        const fits = kind === 'arr' ? i > 0 : kind === 'dep' && i >= 0 && i < legs.length - 1;
+        return fits ? { text: name(legs), odd: false } : { text: name(legs) + ' ?', odd: true };
     }
 
     function mount(el, options) {

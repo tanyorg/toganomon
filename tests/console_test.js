@@ -419,11 +419,12 @@ t('Wx.formatAge / metarLevel / tafLevel', () => {
     assert.strictEqual(X.tafLevel(null), 'alert');
 });
 
-t('Movements.routeCell: where from / where to, stops, a route that does not fit', () => {
+t('Movements.routeCell: the whole route, stops, a route that does not fit', () => {
     const name = legs => legs.join('→');
-    assert.deepStrictEqual(M.routeCell({ kind: 'arr' }, ['RJTT', 'RJFF'], 'RJFF', name), { text: '←RJTT', odd: false });
-    assert.deepStrictEqual(M.routeCell({ kind: 'ga' }, ['RJOO', 'RJOM', 'RJFF'], 'RJFF', name), { text: '←RJOO→RJOM', odd: false });
-    assert.deepStrictEqual(M.routeCell({ kind: 'dep' }, ['RJFF', 'RJOM', 'RJOO'], 'RJFF', name), { text: '→RJOM→RJOO', odd: false });
+    assert.deepStrictEqual(M.routeCell({ kind: 'arr' }, ['RJTT', 'RJFF'], 'RJFF', name), { text: 'RJTT→RJFF', odd: false });
+    assert.deepStrictEqual(M.routeCell({ kind: 'ga' }, ['RJOO', 'RJOM', 'RJFF'], 'RJFF', name), { text: 'RJOO→RJOM→RJFF', odd: false });
+    assert.deepStrictEqual(M.routeCell({ kind: 'dep' }, ['RJFF', 'RJOM', 'RJOO'], 'RJFF', name), { text: 'RJFF→RJOM→RJOO', odd: false });
+    assert.deepStrictEqual(M.routeCell({ kind: 'dep' }, ['RJOO', 'RJFF'], 'RJFF', name), { text: 'RJOO→RJFF ?', odd: true });
     assert.deepStrictEqual(M.routeCell({ kind: 'arr' }, ['RJFF', 'RJFM'], 'RJFF', name), { text: 'RJFF→RJFM ?', odd: true });
     assert.deepStrictEqual(M.routeCell({ kind: 'dep' }, null, 'RJFF', name), { text: '', odd: false });
     assert.strictEqual(M.matches({ flight: 'JAL300' }, 'rjtt', 'RJFF RJTT'), true);

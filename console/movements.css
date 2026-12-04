@@ -2,7 +2,7 @@
    .mv-window on the window (with float.css's .float .float-fill) sizes it;
    a page may override the size. */
 .mv-window {
-    width: 410px;
+    width: 490px;              /* with the ROUTE column (routes.js) */
     height: 60vh;
     min-width: 260px;
     min-height: 160px;
@@ -92,7 +92,7 @@
     white-space: nowrap;
     cursor: pointer;
 }
-.mv-routes .mv-row { grid-template-columns: 5.2ch calc(3.2ch + 10px) 3.2ch minmax(7ch, 1fr) 6.4ch 4.4ch 8.2ch 5.4ch calc(3ch + 12px); }
+.mv-routes .mv-row { grid-template-columns: 5.2ch calc(3.2ch + 10px) 3.2ch minmax(7ch, 1fr) 9.6ch 4.4ch 8.2ch 5.4ch calc(3ch + 12px); }
 .mv-row > .mv-route { color: #c9d1d9; }
 .mv-row > .mv-route.odd { color: #6e7681; }
 .mv-codes { font: inherit; font-size: 0.62rem; letter-spacing: 0.04em; padding: 1px 5px; background: none;
