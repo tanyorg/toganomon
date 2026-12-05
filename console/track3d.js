@@ -66,6 +66,9 @@
 // TOP is a plan view (an orthographic camera: one scale everywhere, an
 // aircraft straight above its position whatever its height); there a drag
 // moves the map, a right drag (two fingers) turns it, the wheel zooms.
+// 3D and TOP each keep their own scale (and turn, and 3D its tilt) while
+// the page is open: back in one, it is as you left it, looking at where
+// the other looked; its button pressed again starts it afresh.
 // MAP ONLY (or the m key) gives the whole window to the view: the side
 // panel and the time strip are hidden until it is pressed again (or Esc).
 //   v.openLive({ hex, flight, reg, type })   needs the options aircraft and traces
@@ -1307,11 +1310,35 @@
                 top: [south(0.002).setY(ns * 1.1), mid.clone()],
             };
         }
+        // 3D and TOP each keep their own scale: 3D the camera's offset from
+        // what it looks at, TOP the height it sees and its turn; what is
+        // looked at is shared. Not while flying (the last kept stays).
+        let view = '3d';
+        const kept = { '3d': null, top: null };
+        function keepView() {
+            if (anim || !(view in kept)) return;
+            const off = camera.position.clone().sub(controls.target);
+            kept[view] = view === 'top' ? { h: seenHeight(), az: Math.atan2(off.x, off.z) } : { off };
+        }
+        // the kept view of name around the present target ([pos, tgt]), or null
+        function keptView(name) {
+            const k = kept[name], t = controls.target.clone();
+            if (!k) return null;
+            if (name === '3d') return [t.clone().add(k.off), t];
+            // straight above, a hair off towards az so the turn is kept
+            const d = k.h / (2 * Math.tan(persp.fov * Math.PI / 360));
+            const off = new THREE.Vector3(Math.sin(k.az) * 0.002, 1, Math.cos(k.az) * 0.002).setLength(d);
+            return [t.clone().add(off), t];
+        }
         // TOP: the perspective camera flies over, then the orthographic one
         // takes over showing the same; the other views start from the
-        // perspective one showing what TOP showed
+        // perspective one showing what TOP showed. The view's own button
+        // again (or instant: a new track, the ground changed) starts it afresh.
         function setView(name, instant) {
-            const v = views()[name];
+            if (instant) { kept['3d'] = kept.top = null; }
+            else if (name !== view) keepView();
+            const v = (name !== view && !instant && keptView(name)) || views()[name];
+            view = name;
             const zoom = 2 / (2 * Math.tan(persp.fov * Math.PI / 360) * v[0].distanceTo(v[1]));
             if (name !== 'top') useCamera(persp);
             if (instant) {
