@@ -453,6 +453,19 @@
         b.n += add;
         return full ? { full } : { from: at * 3, count: add * 3 };
     }
+    // What is still to be sent to the GPU after trailSync's change ch, when
+    // pend was not sent yet: null (nothing), 'full', or { from, count }
+    // spanning both. A view not drawn (a tab in the background, the window
+    // hidden) uploads nothing for many seconds, while a range given to
+    // three.js is replaced, not added to: the points between were never
+    // sent and stayed 0, lines to the frame's centre.
+    function pendRange(pend, ch) {
+        if (!ch) return pend;
+        if (ch.full || pend === 'full') return 'full';
+        if (!pend) return { from: ch.from, count: ch.count };
+        const from = Math.min(pend.from, ch.from);
+        return { from, count: Math.max(pend.from + pend.count, ch.from + ch.count) - from };
+    }
 
     // ---------- geometry and time line ----------
 
@@ -744,7 +757,7 @@
         validateRecord, parseLines, parseFile, saveDoc, saveName, offlineHtml, dayName, partnerOf, chainOf, reframe,
         phaseAt, buildSamples, segments, sampleAt, oppositeEnd, groundFrame, spanSide, movementItems, clock, day, copyText, esc, addLayer,
         parseCoverage, coverageBoxes, hasDay, GAP_S, MAX_POINTS, COV_LEVELS, COV_MIN_BAD,
-        enOf, heightOf, fromTrace, livePoint, liveState, liveList, altHsl, skyUpdate, trailBuf, trailSync, OTHERS_TRAIL_S, LIVE_FREEZE_S, FLY_MAX_POINTS, FLY_LEG_GAP_S,
+        enOf, heightOf, fromTrace, livePoint, liveState, liveList, altHsl, skyUpdate, trailBuf, trailSync, pendRange, OTHERS_TRAIL_S, LIVE_FREEZE_S, FLY_MAX_POINTS, FLY_LEG_GAP_S,
     };
     if (typeof module !== 'undefined' && module.exports) {
         module.exports = Track3D;
@@ -2084,8 +2097,13 @@
             if (!L.line || b.pos !== was) {      // first, or grown: new arrays
                 if (L.line) { othersG.remove(L.line); L.line.geometry.dispose(); }
                 const g = new THREE.BufferGeometry();
-                g.setAttribute('position', new THREE.BufferAttribute(b.pos, 3).setUsage(THREE.DynamicDrawUsage));
-                g.setAttribute('color', new THREE.BufferAttribute(b.col, 3).setUsage(THREE.DynamicDrawUsage));
+                // the whole array goes up on the first draw; then pendRange
+                for (const [name, arr] of [['position', b.pos], ['color', b.col]]) {
+                    const at = new THREE.BufferAttribute(arr, 3).setUsage(THREE.DynamicDrawUsage);
+                    at.pend = null;
+                    at.onUpload(() => { at.pend = null; });
+                    g.setAttribute(name, at);
+                }
                 L.line = new THREE.Line(g, othersMat);
                 L.line.userData.hex = tr.hex;
                 L.line.frustumCulled = false;
@@ -2093,8 +2111,9 @@
             } else if (ch) {
                 for (const name of ['position', 'color']) {
                     const at = L.line.geometry.getAttribute(name);
-                    if (ch.full) at.updateRange.count = -1;
-                    else { at.updateRange.offset = ch.from; at.updateRange.count = ch.count; }
+                    at.pend = pendRange(at.pend, ch);
+                    if (at.pend === 'full') at.updateRange.count = -1;
+                    else { at.updateRange.offset = at.pend.from; at.updateRange.count = at.pend.count; }
                     at.needsUpdate = true;
                 }
             }
