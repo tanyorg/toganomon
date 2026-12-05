@@ -34,8 +34,9 @@
     const EVENT = 'toganomon-routes-codes';
     const KM_PER_RAD = 6371;
     const NEAR_KM = 250;         // check(): this far off every leg's great circle is off the route,
-    const LONG_LEG = 0.10;       // ... or this share of the leg's length when more: airways stray
-                                 // far from the great circle on long legs (GTI8530 HKG-ANC: 622 km)
+    const LONG_LEG = 0.15;       // ... or this share of the leg's length when more: airways stray
+                                 // far from the great circle on long legs (GTI8530 HKG-ANC 7.6%,
+                                 // CSS182 ANC-EHU over Japan 12.3%; measured at midday 2026-12-05)
     const ENDS_KM = 60;          // ... or this far beyond a leg's ends
     const HEAD_TOL = 100;        // ... or heading this far from the next airport (deg)
     const ARRIVING_KM = 60;      // no heading check this close to the next airport (vectors)
