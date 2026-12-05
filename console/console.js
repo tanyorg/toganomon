@@ -4,7 +4,8 @@
 // TRACKED AIRCRAFT (Tracked: a row selects that aircraft on the map, its
 // 3D shows it live in TRACK 3D) and TRACK 3D (Track3D: one movement in
 // 3D, or aircraft live; while it is open a MOVEMENTS row shows that
-// movement there too).
+// movement there too). The ground under the windows is the tar1090 map or
+// TRACK 3D's SKY, every aircraft live (the tar1090 / 3D switch).
 // Data, all from the same origin (docker/nginx.conf):
 //   /toganomon/summary.json, /toganomon/go-arounds.json,
 //   /toganomon/movements.json, /toganomon/tracks/         (toganomon.py)
@@ -24,6 +25,7 @@
     const WX_MS = 300000;
     const MAP_ZOOM = 10;
     const TAR1090_DATA = '/tar1090/data/';
+    const BASE_KEY = 'toganomon.base';      // the ground: 'tar1090' or '3d' (localStorage)
     // a ROUTE column / line when tools/make_routes.py writes to DATA/routes/
     const ROUTES = { base: DATA + 'routes/' };
 
@@ -196,8 +198,10 @@
     // page): setAirport then hands it over.
     t3 = (() => {
         const el = $('t3Float');
-        if (!el || typeof Track3D === 'undefined' || typeof THREE === 'undefined') return { show() {}, open() {}, setAirport() {}, live: null, liveHex: () => null };
-        let v = null, opened = false, pendingLive = null;
+        if (!el || typeof Track3D === 'undefined' || typeof THREE === 'undefined') {
+            return { show() {}, open() {}, setAirport() {}, live: null, liveHex: () => null, base: null, sky() {}, isBase: () => false };
+        }
+        let v = null, opened = false, pendingLive = null, pendingSky = false, baseWas = null;
         const mapOf = a => (a && a.icao ? `${DATA}track3d-map-${a.icao}.json` : null);
         // live (TRACKED AIRCRAFT's 3D, the picker's SKY) from tar1090's data
         const ensure = () => v || (v = Track3D.mount($('t3Body'), { base: DATA + 'tracks/', timeZone, map: mapOf(airport),
@@ -207,7 +211,8 @@
             at: w => ({ left: Math.max(Float.MARGIN, (window.innerWidth - w.offsetWidth) / 2), top: top() }),
             onOpen: () => {
                 ensure();
-                if (pendingLive) { v.openLive(pendingLive); pendingLive = null; }
+                if (pendingSky) { pendingSky = false; v.openSky(); }
+                else if (pendingLive) { v.openLive(pendingLive); pendingLive = null; }
                 else if (!opened) v.openDay(new Date().toISOString().slice(0, 10));
                 opened = true;
             },
@@ -242,6 +247,37 @@
                 if (pendingLive) return pendingLive.hex.toLowerCase();
                 return win.isOpen() && v && v.liveHex ? v.liveHex() : null;
             },
+            // MAP ONLY on / off (false before the view is made)
+            mapOnly(on) {
+                return v && v.mapOnly ? v.mapOnly(on) : false;
+            },
+            // as the page's ground (the base switch): pinned under the other
+            // windows, showing SKY (every aircraft live) unless one aircraft
+            // is live, MAP ONLY; false puts the window back as it was
+            base(on) {
+                if (on) {
+                    if (!win.isPinned()) baseWas = { open: win.isOpen(), max: this.mapOnly() };
+                    win.pin(true);
+                    opened = true;
+                    if (!win.isOpen()) { pendingLive = null; pendingSky = true; win.open(); }
+                    else if (!this.liveHex()) { ensure(); v.openSky(); }
+                    if (v && v.mapOnly) v.mapOnly(true);
+                    return;
+                }
+                if (!win.isPinned()) return;
+                win.pin(false);
+                if (baseWas && v && v.mapOnly) v.mapOnly(baseWas.max);
+                if (baseWas && !baseWas.open) win.close();
+                baseWas = null;
+            },
+            // SKY again (the base's 3D pressed again, MOVEMENTS' × LIVE MAP)
+            sky() {
+                if (!win.isOpen()) return;
+                ensure();
+                opened = true;
+                v.openSky();
+            },
+            isBase: () => win.isPinned(),
         };
     })();
     // MOVEMENTS: left of GO-AROUNDS when that is open, else at the right edge
@@ -262,6 +298,7 @@
             if (m) $('map').src = traceUrl(v.params, airport);
             else if (airport) $('map').src = mapUrl(airport);
             if (m) t3.show(m);
+            else if (t3.isBase()) t3.sky();
         },
         onGa: id => {
             ga.open();
@@ -283,12 +320,48 @@
         key: 'tk', button: $('tkBtn'), resizable: true,
         at: el => ({ left: window.innerWidth - el.offsetWidth - Float.MARGIN, top: top() }),
     });
+    // a row: the aircraft on the map, or live in 3D when TRACK 3D is the ground
+    const live3d = ac => t3.live({ hex: ac.hex, flight: Tracked.callsignOf(ac), reg: ac.r || null, type: ac.t || null });
     Tracked.mount($('tkBody'), {
         url: TAR1090_DATA + 'aircraft.json', routes: ROUTES, counts: $('tkCounts'),
-        onSelect: ac => { $('map').src = aircraftUrl(ac.hex, airport, zoomOf($('map').src)); },
-        onLive: t3.live ? ac => t3.live({ hex: ac.hex, flight: Tracked.callsignOf(ac), reg: ac.r || null, type: ac.t || null }) : null,
+        onSelect: ac => {
+            if (t3.isBase() && Tracked.srcOf(ac) !== 'nopos') live3d(ac);
+            else $('map').src = aircraftUrl(ac.hex, airport, zoomOf($('map').src));
+        },
+        onLive: t3.live ? live3d : null,
         liveHex: () => t3.liveHex(),
     });
+    // The ground under the windows: tar1090 or TRACK 3D (pinned full size,
+    // SKY). Remembered in the browser; with 3D the other windows stay
+    // below TRACK 3D's tool row, the tar1090 map is hidden (still loaded).
+    (() => {
+        const group = $('baseGroup');
+        if (!group || !t3.base) { if (group) group.hidden = true; return; }
+        const t3el = $('t3Float');
+        Float.configure({
+            top: () => {
+                if (!t3.isBase()) return null;
+                const tools = t3el.querySelector('.t3-tools');
+                return tools ? tools.getBoundingClientRect().bottom + 4 : null;
+            },
+        });
+        function set(base, again) {
+            const is3d = base === '3d';
+            if (is3d && again && t3.isBase()) { t3.sky(); return; }
+            document.body.classList.toggle('base-3d', is3d);
+            t3.base(is3d);
+            for (const b of group.querySelectorAll('.base-btn')) b.classList.toggle('active', b.dataset.base === base);
+            try { localStorage.setItem(BASE_KEY, base); } catch (e) { /* not kept */ }
+            requestAnimationFrame(() => Float.reflow());
+        }
+        group.addEventListener('click', e => {
+            const b = e.target.closest('.base-btn');
+            if (b) set(b.dataset.base, true);
+        });
+        let first = 'tar1090';
+        try { if (localStorage.getItem(BASE_KEY) === '3d') first = '3d'; } catch (e) { /* tar1090 */ }
+        set(first, false);
+    })();
     stats = Stats.mount($('statsBody'), {
         url: DATA + 'summary.json', historyUrl: DATA + 'go-arounds.json', timeZone, pollMs: SUMMARY_MS,
         onGa: () => ga.toggle(),

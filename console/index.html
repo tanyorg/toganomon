@@ -14,7 +14,7 @@
     <link rel="stylesheet" href="movements.css?v=8f25f70b">
     <link rel="stylesheet" href="tracked.css?v=293955be">
     <link rel="stylesheet" href="track3d.css?v=547767eb">
-    <link rel="stylesheet" href="console.css?v=8bf1a050">
+    <link rel="stylesheet" href="console.css?v=1185fb6d">
 </head>
 <body>
     <header>
@@ -29,6 +29,9 @@
         <div class="clocks">
             <div class="clock"><span class="clock-label">UTC</span><span id="clockUtc" class="clock-val">--:--:--</span></div>
             <div class="clock"><span class="clock-label" id="clockLocalLabel">LOCAL</span><span id="clockLocal" class="clock-val">--:--:--</span></div>
+        </div>
+        <div class="base-group" id="baseGroup" role="group" aria-label="ground map">
+            <button class="base-btn" data-base="tar1090" title="the ground: the tar1090 map">tar1090</button><button class="base-btn" data-base="3d" title="the ground: TRACK 3D (again: SKY, every aircraft live)">3D</button>
         </div>
         <nav class="buttons" aria-label="windows">
             <button class="win-btn" id="windBtn" title="RWY/WIND" aria-label="RWY/WIND">🛬</button>
@@ -90,6 +93,6 @@
     <script src="lib/three-0.147.0/LineSegments2.js?v=281c6bc3"></script>
     <script src="lib/three-0.147.0/Line2.js?v=69ea3ded"></script>
     <script src="track3d.js?v=2ceb6ee5"></script>
-    <script src="console.js?v=b67c7a6e"></script>
+    <script src="console.js?v=640be1c9"></script>
 </body>
 </html>
