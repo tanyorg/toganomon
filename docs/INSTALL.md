@@ -440,6 +440,35 @@ Docker, write them to a directory and copy them into the output volume:
 `docker cp track3d-map-RJFF.json toganomon:/srv/toganomon/` and the same
 for the two PNG files.
 
+### Flight routes (optional)
+
+The console shows a flight's route by its callsign (RJTT→RJFF, the stops
+too): MOVEMENTS' ROUTE column, under the callsign in TRACKED AIRCRAFT and
+in TRACK 3D's labels. `tools/make_routes.py` writes the files from
+[Virtual Radar Server's standing data](https://github.com/vradarserver/standing-data)
+(CC0 1.0), into `routes/` next to `summary.json`, where the console looks
+for them. Only routes and airports are read, so a sparse checkout is
+enough (about 35 MB; the files written are about 17 MB):
+
+```sh
+sudo git clone --depth 1 --filter=blob:none --sparse \
+    https://github.com/vradarserver/standing-data.git /var/lib/standing-data
+sudo git -C /var/lib/standing-data sparse-checkout set routes/schema-01 airports/schema-01
+sudo install -m 0755 tools/make_routes.py /usr/local/bin/make_routes.py
+sudo make_routes.py --src /var/lib/standing-data --out /var/www/html/toganomon/routes
+```
+
+Then once a day from cron (`--update` pulls the data first; it takes a few
+seconds and about 100 MB of memory):
+
+```
+17 4 * * *   root  /usr/local/bin/make_routes.py --update --src /var/lib/standing-data --out /var/www/html/toganomon/routes >> /var/log/make-routes.log 2>&1
+```
+
+`--codes iata` shows IATA codes (FUK) by default instead of ICAO (RJFF);
+a viewer can switch with the ICAO / IATA button either way. Docker does
+all this by itself (`TOGANOMON_ROUTES`, on by default).
+
 ### Turning on COVERAGE
 
 COVERAGE shows where your receiver loses aircraft, from the saved tracks

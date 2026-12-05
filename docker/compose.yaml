@@ -51,6 +51,7 @@ services:
       TZ: ${FEEDER_TZ:-UTC}
       TOGANOMON_ICAO: ${TOGANOMON_ICAO:?set TOGANOMON_ICAO in .env}
       TOGANOMON_COVERAGE: ${TOGANOMON_COVERAGE:-0}
+      TOGANOMON_ROUTES: ${TOGANOMON_ROUTES:-1}
     volumes:
       - readsb-run:/run/readsb:ro
       - globe-history:/var/globe_history:ro

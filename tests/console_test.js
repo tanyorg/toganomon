@@ -467,6 +467,11 @@ t('Routes.check: near the leg and heading for it; off it; cannot tell', () => {
     const LONG = { VHHH: ['HKG', 22.3089, 113.915], PANC: ['ANC', 61.1744, -149.996] };
     assert.strictEqual(R.check(['VHHH', 'PANC'], LONG, { lat: 33.6, lon: 130.4, track: 45 }), true);
     assert.strictEqual(R.check(['VHHH', 'PANC'], LONG, { lat: 33.6, lon: 130.4, track: 225 }), false);
+    // Anchorage to China over Japan: 959 km off a 7,341 km leg (13%), heading for it
+    LONG.ZHEC = ['EHU', 30.3428, 115.0297];
+    assert.strictEqual(R.check(['PANC', 'ZHEC'], LONG, { lat: 33.6, lon: 130.4, track: 255 }), true);
+    // ... but not 19% off (east of Luzon), even heading for it
+    assert.strictEqual(R.check(['PANC', 'ZHEC'], LONG, { lat: 20.0, lon: 124.0, track: 324 }), false);
     assert.deepStrictEqual([true, false, null].map(R.mark), ['ok', 'odd', 'unverified']);
     assert.strictEqual(R.check(['ZZZZ', 'YYYY'], RAP, { lat: 34, lon: 132 }), null);
 });
