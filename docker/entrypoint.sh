@@ -1,6 +1,7 @@
 #!/bin/sh
 # toganomon container loop: toganomon.py once a minute, the METAR every
-# 10 minutes and the TAF every 30 minutes (fetch_wx.py).
+# 10 minutes and the TAF every 30 minutes (fetch_wx.py), and the flight
+# routes at start and once a day (make_routes.py, in the background).
 #
 # Configuration: mount your own file at /etc/toganomon.toml, or set
 # TOGANOMON_ICAO (an airport in airports.json) and a minimal one is written
@@ -12,12 +13,19 @@
 #                    (TRACK 3D COVERAGE; default 0)
 #   AIRCRAFT_DB      tar1090-db directory (default: ultrafeeder's copy)
 #   FETCH_WX         0 = do not fetch METAR/TAF (default 1)
+#   TOGANOMON_ROUTES 0 = no flight routes (default 1): otherwise a sparse
+#                    clone of github.com/vradarserver/standing-data (CC0,
+#                    about 35 MB, in the state volume) is pulled once a day
+#                    and the console's routes written to /srv/toganomon/routes/
 set -u
 
 STATE=/var/lib/toganomon
 OUT=/srv/toganomon
 AIRCRAFT_DB=${AIRCRAFT_DB:-/var/globe_history/tar1090-update/git-db/db}
 FETCH_WX=${FETCH_WX:-1}
+ROUTES=${TOGANOMON_ROUTES:-1}
+SD=/var/lib/toganomon/standing-data
+SD_URL=https://github.com/vradarserver/standing-data.git
 
 log() { echo "$(date '+%Y-%m-%d %H:%M:%S') $*"; }
 
@@ -61,8 +69,32 @@ wx() {
     python3 /app/fetch_wx.py --archive "$STATE/wx" "$ICAO" "$1" "$OUT/$1.txt"
 }
 
+# the routes (tools/make_routes.py): clone once, then pull and rebuild;
+# a failed clone is removed and tried again the next day
+make_routes() {
+    python3 /app/make_routes.py "$@" --src "$SD" --out "$OUT/routes" 2>&1 \
+        | while IFS= read -r line; do log "routes: $line"; done
+}
+routes() {
+    [ "$ROUTES" = 1 ] || return 0
+    if [ -d "$SD/.git" ]; then
+        make_routes --update
+        return 0
+    fi
+    rm -rf /var/lib/toganomon/standing-data
+    log "routes: cloning $SD_URL (sparse, about 35 MB)"
+    if git clone -q --depth 1 --filter=blob:none --sparse "$SD_URL" "$SD" \
+            && git -C "$SD" sparse-checkout set routes/schema-01 airports/schema-01; then
+        make_routes
+    else
+        log "routes: clone failed; trying again tomorrow" >&2
+        rm -rf /var/lib/toganomon/standing-data
+    fi
+}
+
 n=0
 while :; do
+    if [ $((n % 1440)) -eq 0 ]; then routes & fi
     [ $((n % 10)) -eq 0 ] && wx metar
     [ $((n % 30)) -eq 0 ] && wx taf
     python3 /app/toganomon.py -c "$CONFIG" || log "toganomon.py exited $?" >&2

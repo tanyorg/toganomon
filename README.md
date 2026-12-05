@@ -153,6 +153,17 @@ This starts three containers:
   window by its title bar; GO-AROUNDS, MOVEMENTS, TRACKED AIRCRAFT and
   TRACK 3D resize from the bottom-right corner. Which windows are open,
   and where, is remembered in the browser (localStorage).
+- **Routes.** With the routes on (Docker: `TOGANOMON_ROUTES`, on by
+  default; without Docker see docs/INSTALL.md), a flight's route by its
+  callsign shows in MOVEMENTS' ROUTE column, under the callsign in TRACKED
+  AIRCRAFT and in TRACK 3D's labels: RJTT→RJFF, the stops too.
+  They are timetable data (Virtual Radar Server's standing data), so a
+  flight can fly something else. A route that is contradicted gets **?**
+  in amber (in TRACKED AIRCRAFT and TRACK 3D by the position or heading,
+  in MOVEMENTS by the row: an arrival whose route does not come here), one
+  that cannot be checked (no position) is dimmed; otherwise it is shown as
+  is, which means only that nothing contradicts it. **ICAO / IATA** switches the codes on the whole
+  page. Looked up on your own server: no callsign is sent anywhere.
 - **The ground.** **tar1090 | 3D** at the top picks what lies under the
   windows: the tar1090 map, or TRACK 3D full size showing SKY, every
   aircraft live (press 3D again, or MOVEMENTS' × LIVE MAP, to come back
@@ -281,6 +292,8 @@ and mount it at `/etc/toganomon.toml` (the commented line in
 | `FEEDER_TZ` | time zone of the containers, e.g. `Asia/Tokyo` |
 | `BEAST_HOST`, `BEAST_PORT` | where ultrafeeder takes Beast from (port 30005 on most receivers) |
 | `WEB_PORT` | port of the console on this host (8080) |
+| `TOGANOMON_ROUTES` | flight routes by callsign (1, on): once a day the container pulls [Virtual Radar Server's standing data](https://github.com/vradarserver/standing-data) (CC0) from GitHub, about 35 MB the first time; nothing is sent. 0 turns it off |
+| `TOGANOMON_COVERAGE` | TRACK 3D COVERAGE (0, off); see [Turning on COVERAGE](docs/INSTALL.md#turning-on-coverage) |
 | `TRACE_HISTORY_DAYS` | days of readsb day traces kept for **TRACE** (2, the least that covers the previous UTC day; about 10 MB a day at RJFF). ultrafeeder removes older days whole, heatmap included |
 
 The console shows times in the browser's zone; add `?tz=Asia/Tokyo` to the
@@ -413,4 +426,5 @@ again (the tests fail until it is run).
 
 MIT. `console/lib/three-0.147.0/` is three.js r147 (MIT, its `LICENSE`
 there). A ground map made by `tools/make_track3d_map.py` is OpenStreetMap
-data (ODbL).
+data (ODbL). The flight routes written by `tools/make_routes.py` are
+Virtual Radar Server's standing data (CC0 1.0).
