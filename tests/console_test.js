@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Tests for the DOM-free parts of console/wind.js, console/stats.js,
-// console/clock.js, console/float.js, console/movements.js, console/wx.js, console/routes.js and console/console.js. Run: node tests/console_test.js
+// console/clock.js, console/float.js, console/movements.js, console/wx.js, console/routes.js, console/tracked.js and console/console.js. Run: node tests/console_test.js
 'use strict';
 const assert = require('assert');
 const path = require('path');
@@ -12,6 +12,7 @@ const K = require(path.join(__dirname, '..', 'console', 'clock.js'));
 const M = require(path.join(__dirname, '..', 'console', 'movements.js'));
 const X = require(path.join(__dirname, '..', 'console', 'wx.js'));
 const R = require(path.join(__dirname, '..', 'console', 'routes.js'));
+const TK = require(path.join(__dirname, '..', 'console', 'tracked.js'));
 
 let failed = 0;
 function t(label, fn) {
@@ -478,6 +479,58 @@ t('Routes.fits: an arrival ends (or stops) at the airport, a departure leaves it
     assert.strictEqual(R.fits(['RJOO', 'RJFF'], 'arr', null), null);
 });
 
+
+t('aircraftUrl: one aircraft selected, followed (no lat/lon), the ARP its site; zoomOf', () => {
+    assert.strictEqual(C.aircraftUrl('ABC123', AP, '8'), '/tar1090/?icao=abc123&zoom=8&SiteLat=10.5000&SiteLon=20.2500');
+    assert.strictEqual(C.aircraftUrl('abc123', null), '/tar1090/?icao=abc123&zoom=10');
+    assert.strictEqual(C.zoomOf('/tar1090/?zoom=9.5&lat=1'), '9.5');
+    assert.strictEqual(C.zoomOf('/tar1090/?lat=1'), null);
+    assert.strictEqual(C.zoomOf('about:blank'), null);
+});
+
+t('Tracked: callsign, altitude and where the position comes from', () => {
+    assert.strictEqual(TK.callsignOf({ flight: 'JAL300  ' }), 'JAL300');
+    assert.strictEqual(TK.callsignOf({ flight: '@@@@@@@@' }), null);
+    assert.strictEqual(TK.callsignOf({}), null);
+    assert.strictEqual(TK.altOf({ alt_baro: 'ground' }), 0);
+    assert.strictEqual(TK.altOf({ alt_baro: 3025 }), 3025);
+    assert.strictEqual(TK.altOf({}), null);
+    assert.strictEqual(TK.srcOf({ lat: 1, lon: 2, type: 'adsb_icao' }), 'adsb');
+    assert.strictEqual(TK.srcOf({ lat: 1, lon: 2, type: 'mlat' }), 'mlat');
+    assert.strictEqual(TK.srcOf({ lat: 1, lon: 2, type: 'tisb_icao' }), 'adsb');
+    assert.strictEqual(TK.srcOf({ type: 'mode_s' }), 'nopos');
+    const list = [{ lat: 1, lon: 2 }, { lat: 1, lon: 2, type: 'mlat' }, {}, {}];
+    assert.deepStrictEqual(TK.srcCounts(list), { adsb: 1, mlat: 1, nopos: 2 });
+    assert.strictEqual(TK.countsText(list), '4 AIRCRAFT · ADS-B 1 · MLAT 1 · NO POS 2');
+    assert.strictEqual(TK.countsText([]), '');
+});
+
+t('Tracked rowOf: GND, arrows beyond 250 ft/min, unknowns as ---', () => {
+    assert.deepStrictEqual(TK.rowOf({ flight: 'ANA247 ', squawk: '2041', alt_baro: 13600, baro_rate: -1200, gs: 301.4, lat: 1, lon: 2 }),
+        { callsign: 'ANA247', squawk: '2041', alt: '13600', arrow: 'down', speed: '301k', src: 'adsb' });
+    assert.strictEqual(TK.rowOf({ alt_baro: 5000, baro_rate: 250 }).arrow, null);
+    assert.strictEqual(TK.rowOf({ alt_baro: 5000, baro_rate: 1500 }).arrow, 'up');
+    assert.deepStrictEqual(TK.rowOf({ alt_baro: 'ground', baro_rate: 600 }),
+        { callsign: '---', squawk: '---', alt: 'GND', arrow: null, speed: '---', src: 'nopos' });
+});
+
+t('Tracked sortList: by each key, unknowns last going up, a copy, stable', () => {
+    const a = { hex: 'a', flight: 'JAL300', squawk: '1200', alt_baro: 30000, gs: 450 };
+    const b = { hex: 'b', flight: 'ANA247', alt_baro: 'ground', gs: 12 };
+    const c = { hex: 'c', squawk: '7700', alt_baro: 9000 };
+    const d = { hex: 'd', flight: 'SKY141', squawk: '2041', gs: 300 };
+    const list = [a, b, c, d];
+    const hex = l => l.map(x => x.hex).join('');
+    assert.strictEqual(hex(TK.sortList(list, 'altitude', 'asc')), 'bcad');
+    assert.strictEqual(hex(TK.sortList(list, 'altitude', 'desc')), 'dacb');
+    assert.strictEqual(hex(TK.sortList(list, 'callsign', 'asc')), 'badc');
+    assert.strictEqual(hex(TK.sortList(list, 'squawk', 'asc')), 'adcb');
+    assert.strictEqual(hex(TK.sortList(list, 'speed', 'desc')), 'adbc');
+    assert.strictEqual(hex(list), 'abcd');                        // not sorted in place
+    const e = { hex: 'e', alt_baro: 9000 };
+    assert.strictEqual(hex(TK.sortList([c, e], 'altitude', 'asc')), 'ce');
+    assert.strictEqual(hex(TK.sortList([e, c], 'altitude', 'asc')), 'ec');
+});
 if (failed) {
     console.log(`${failed} failed`);
     process.exit(1);

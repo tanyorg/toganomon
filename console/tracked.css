@@ -1,0 +1,59 @@
+/* toganomon TRACKED AIRCRAFT window (tracked.js): one scrolling table.
+   .tk-window on the window (with float.css's .float .float-fill) sizes it;
+   a page may override the size. */
+.tk-window {
+    width: 380px;
+    height: 55vh;
+    min-width: 240px;
+    min-height: 120px;
+    max-width: calc(100vw - 24px);
+    max-height: calc(100vh - 80px);
+    resize: both;               /* float.js keeps the size */
+}
+.tk-window .float-body { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; padding: 0; }
+.tk-counts { margin-left: 6px; font-weight: normal; letter-spacing: 0; color: #6e7681; }
+.tk-view { display: flex; flex-direction: column; min-height: 0; }
+.tk-window .tk-view { flex: 1; }
+.tk-list { flex: 1; min-height: 0; overflow-y: auto; }
+.tk-table { width: 100%; border-collapse: collapse; font-size: 0.7rem; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.tk-table th {
+    position: sticky;
+    top: 0;
+    background: #0d1117;
+    color: #8b949e;
+    padding: 6px 8px;
+    border-bottom: 1px solid #30363d;
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+}
+.tk-table th:hover { background: #161b22; color: #fff; }
+.tk-sort { font-size: 0.72rem; color: #c9d1d9; }
+.tk-table td { padding: 5px 8px; border-bottom: 1px solid #21262d; color: #c9d1d9; }
+.tk-table tbody tr:hover { background: rgba(88, 166, 255, 0.1); cursor: pointer; }
+.tk-table td.tk-msg { text-align: center; color: #8b949e; padding: 15px; }
+.tk-table td.tk-msg.error { color: #f85149; padding: 10px; font-weight: bold; }
+.tk-callsign { font-weight: bold; color: #58a6ff; }
+.tk-up { color: #3fb950; margin-left: 2px; }
+.tk-down { color: #ffa657; margin-left: 2px; }
+/* where the position comes from (MLAT in MOVEMENTS' purple); a row without one dimmed */
+.tk-src { margin-left: 4px; font-size: 0.8em; font-weight: normal; }
+.tk-src.mlat { color: #bc8cff; }
+.tk-src.nopos { color: #6e7681; }
+.tk-table tr.tk-nopos td, .tk-table tr.tk-nopos .tk-callsign { color: #6e7681; }
+/* the route under the callsign (routes.js): "?" in amber, not checked dimmed */
+.tk-route { display: block; font-size: 0.72em; font-weight: normal; color: #8b949e; letter-spacing: 0.02em; }
+.tk-route.odd { color: #d29922; }
+.tk-route.unverified, .tk-table tr.tk-nopos .tk-route { color: #484f58; }
+/* a page's own marks after the callsign */
+.tk-mark { margin-left: 4px; font-size: 0.7em; font-weight: normal; cursor: pointer; opacity: 0.8; }
+.tk-mark:hover { opacity: 1; }
+/* 3D before the callsign: the aircraft live in TRACK 3D (a blank one keeps
+   the callsigns in line); the row shown live in TRACK 3D's colour */
+.tk-3d { margin-right: 5px; padding: 0 3px; font-size: 0.7em; font-weight: normal; color: #2fd4c4;
+    border: 1px solid #2fd4c4; border-radius: 3px; cursor: pointer; opacity: 0.75; }
+.tk-3d:hover { opacity: 1; }
+.tk-3d.blank { visibility: hidden; cursor: default; }
+.tk-table tr.tk-live td { background: rgba(47, 212, 196, 0.14); }
+.tk-table tr.tk-live td:first-child { box-shadow: inset 3px 0 0 #2fd4c4; }
+.tk-table tr.tk-live .tk-3d { background: #2fd4c4; color: #0d1117; opacity: 1; }

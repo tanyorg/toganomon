@@ -60,6 +60,11 @@ Part of the same family as [gnomon](https://github.com/tanyorg/gnomon)
     where the position came from (ADS-B, or MLAT in purple); a row shows
     that flight's track on the map, a go-around's ▸ opens it in
     GO-AROUNDS.
+  - **TRACKED AIRCRAFT** (✈️): every aircraft received now, with
+    callsign, squawk, altitude (an arrow when climbing or descending) and
+    ground speed, sorted by any of them; MLAT positions in purple, no
+    position (Mode S only) dimmed. A row selects the aircraft on the map;
+    its **3D** shows it live in TRACK 3D.
   - METAR and TAF in the header with the METAR's age (amber after 90
     minutes, red after 180) and an expired TAF marked; UTC and local
     clocks.
@@ -145,9 +150,9 @@ This starts three containers:
 ## Using the console
 
 - **Windows.** The buttons at the top right open and close them. Drag a
-  window by its title bar; GO-AROUNDS and MOVEMENTS resize from the
-  bottom-right corner. Which windows are open, and where, is remembered in
-  the browser (localStorage).
+  window by its title bar; GO-AROUNDS, MOVEMENTS, TRACKED AIRCRAFT and
+  TRACK 3D resize from the bottom-right corner. Which windows are open,
+  and where, is remembered in the browser (localStorage).
 - **MOVEMENTS** lists the last 24 hours, rolling (not since midnight), with
   a line for each day. A blue bar and badge mark an arrival (ARR), a green
   one a departure (DEP); the ADS-B ones match LAST 24H's counts, the MLAT
