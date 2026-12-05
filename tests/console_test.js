@@ -420,6 +420,15 @@ t('Wx.formatAge / metarLevel / tafLevel', () => {
     assert.strictEqual(X.tafLevel(null), 'alert');
 });
 
+t('Wx.tafLines: one line per change group, PROB with its TEMPO', () => {
+    assert.deepStrictEqual(X.tafLines('TAF RJFF 050505Z 0506/0612 16018KT 9999 FEW020 TEMPO 0508/0513 17023G33KT BECMG 0521/0600 29007KT\n'), [
+        'TAF RJFF 050505Z 0506/0612 16018KT 9999 FEW020', 'TEMPO 0508/0513 17023G33KT', 'BECMG 0521/0600 29007KT']);
+    assert.deepStrictEqual(X.tafLines('TAF EGLL 051100Z 0512/0618 24012KT 9999 SCT030 PROB30 TEMPO 0514/0518 4000 SHRA FM060300 27008KT CAVOK'), [
+        'TAF EGLL 051100Z 0512/0618 24012KT 9999 SCT030', 'PROB30 TEMPO 0514/0518 4000 SHRA', 'FM060300 27008KT CAVOK']);
+    assert.deepStrictEqual(X.tafLines(''), []);
+    assert.deepStrictEqual(X.tafLines(null), []);
+});
+
 t('Movements.routeCell: the whole route, stops, a route that does not fit', () => {
     const name = legs => legs.join('→');
     assert.deepStrictEqual(M.routeCell({ kind: 'arr' }, ['RJTT', 'RJFF'], 'RJFF', name), { text: 'RJTT→RJFF', mark: 'ok' });
