@@ -60,6 +60,8 @@
 // opened, the last OTHERS_TRAIL_S of them, an aircraft dropped after
 // LIVE_FREEZE_S without a position (skyUpdate). Pointing at one shows its
 // callsign; a click makes it the one shown live. They are never saved.
+// × SKY (or Esc) lets go of the one shown: every aircraft again, the
+// camera (and 3D's and 2D's kept scales) left where it is.
 // LABELS on: each of them, and the one shown, carries its callsign and
 // height all the time (off: only when pointed at); remembered in the browser like COVERAGE.
 // COVERAGE on or off is remembered in the browser (localStorage).
@@ -805,7 +807,7 @@
     <div class="t3-cross" hidden></div>
     <div class="t3-tools">
       <span class="t3-grp"><button type="button" data-view="3d">3D</button><button type="button" data-view="2d" title="A plan view: one scale over the whole screen">2D</button></span>
-      <span class="t3-grp"><button type="button" class="t3-follow" aria-pressed="true">FOLLOW</button></span>
+      <span class="t3-grp"><button type="button" class="t3-follow" aria-pressed="true">FOLLOW</button><button type="button" class="t3-unpick" hidden title="Let go of this aircraft: every aircraft again (Esc)">× SKY</button></span>
       <span class="t3-grp"><button type="button" class="t3-labels" aria-pressed="false" hidden title="The other aircraft's callsign and height: always (on) or when pointed at (off)">LABELS</button><button type="button" class="t3-codes" hidden title="Airport codes of the routes: ICAO or IATA (the whole page)"></button></span>
       <span class="t3-grp"><label>HEIGHT ×<select class="t3-exag">${EXAGS.map(x => `<option${x === 3 ? ' selected' : ''}>${x}</option>`).join('')}</select></label><button type="button" class="t3-cov" aria-pressed="false" hidden title="Where the receiver lost aircraft (saved tracks)">COVERAGE</button><label class="t3-covlbl" hidden>BELOW<select class="t3-covmax">${COV_HEIGHTS.map(x => `<option value="${x}"${x === COV_HEIGHTS[COV_HEIGHTS.length - 1] ? ' selected' : ''}>${x.toLocaleString('en-US')}</option>`).join('')}</select>FT</label></span>
       <span class="t3-grp t3-grp-max"><button type="button" class="t3-maxbtn" aria-pressed="false" title="The view alone, without the side panel and the time strip (m; Esc back)">⤢ MAP ONLY</button></span>
@@ -1712,6 +1714,11 @@
         }
         el.querySelectorAll('[data-view]').forEach(b => { b.onclick = () => { if (frame0) { setFollow(false); setView(b.dataset.view); } }; });
         const followBtn = $('.t3-follow');
+        // × SKY: shown while an aircraft is in front of the live sky
+        const unpickBtn = $('.t3-unpick');
+        const canUnpick = () => !!(sky && live);
+        function unpick() { if (canUnpick()) openSky(); }
+        unpickBtn.onclick = unpick;
         function setFollow(f) { follow = f; followBtn.setAttribute('aria-pressed', String(f)); if (f) anim = null; showCross(); }
         followBtn.onclick = () => setFollow(!follow);
         $('.t3-exag').onchange = ev => { exag = +ev.target.value; if (S) buildTrack(); buildCoverage(); buildOthers(); };
@@ -1728,6 +1735,8 @@
         el.tabIndex = -1;
         el.addEventListener('keydown', e => {
             if (e.target.closest && e.target.closest('select, input')) return;
+            // Esc: first let go of the aircraft (SKY), then MAP ONLY
+            if (e.key === 'Escape' && canUnpick()) { unpick(); return; }
             if (e.key === 'Escape' && el.classList.contains('t3-max')) { setMax(false); return; }
             if ((e.key === 'm' || e.key === 'M') && !e.ctrlKey && !e.metaKey && !e.altKey) { setMax(!el.classList.contains('t3-max')); return; }
             if (!S || (e.target.closest && e.target.closest('select, button, input, li'))) return;
@@ -1889,7 +1898,11 @@
         // No track to show (not saved yet): the map and the runway only, in
         // the frame of the runway the movement used (from another record of
         // the day; the opposite end turned round), or nothing without one.
-        function showGround(frame, text) {
+        // keep: the camera stays (and 3D's and 2D's kept scales) when the
+        // frame is the one shown (back to SKY from an aircraft)
+        function showGround(frame, text, keep) {
+            keep = !!(keep && frame && frame0 && frame.true_track === frame0.true_track
+                && frame.center[0] === frame0.center[0] && frame.center[1] === frame0.center[1]);
             ++loadSeq;
             setPlaying(false);
             recs = null; S = null; RUNS = null; items = []; sel = null;
@@ -1901,7 +1914,7 @@
             title.textContent = text || '';
             clockEl.textContent = '';
             note.textContent = '';
-            if (frame0) { buildGround(); setFollow(false); setView('3d', true); } else { dispose(groundG); dispose(covG); }
+            if (frame0) { buildGround(); setFollow(false); if (!keep) setView('3d', true); } else { dispose(groundG); dispose(covG); }
             renderLegend(); renderList(); renderDetail(); updateReadout(); resize();
         }
 
@@ -1987,6 +2000,7 @@
         // ground of today's last movement (else north up around the ARP)
         async function openSky() {
             if (!o.aircraft) { message('Live needs the aircraft option.'); return; }
+            const fromLive = !!(sky && live);       // letting go of an aircraft: the camera stays
             stopLive();
             live = null;
             const seq = ++liveSeq;
@@ -1998,7 +2012,7 @@
             if (!c.arp) { message('Live needs the airport\'s reference point (the map, coverage.json or the arp option).'); return; }
             if (c.day) day = c.day;
             const ctx = { arp: c.arp, elev: c.elev, qnh: c.qnh };
-            showGround(c.ground || { center: c.arp, true_track: 0, rwy: null }, 'SKY · ● LIVE');
+            showGround(c.ground || { center: c.arp, true_track: 0, rwy: null }, 'SKY · ● LIVE', fromLive);
             message('');
             startSky(ctx);
             fillLivePick(liveDoc);
@@ -2422,6 +2436,7 @@
                 scaleLabels();
                 scaleAircraft();
                 if (frame0) turnCompass(frame0);
+                if (unpickBtn.hidden === canUnpick()) unpickBtn.hidden = !canUnpick();
                 renderer.render(scene, camera);
             }
             requestAnimationFrame(loop);
