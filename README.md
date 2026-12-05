@@ -200,6 +200,8 @@ This starts three containers:
   faint cross marks the middle, where 3D will look). 3D and 2D each keep
   their own scale while the page is open, looking at the same place; a
   view's button pressed again resets it,
+  **× SKY** (or Esc) lets go of the aircraft shown live, back to every
+  aircraft with the camera where it is,
   **FOLLOW** keeps the aircraft in the middle, **HEIGHT ×** stretches
   heights only. The strip below is the height over time with the selected
   altitude (dotted), the position source and the events; click it or the
