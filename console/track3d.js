@@ -26,6 +26,9 @@
 //   v.setMap(url)                      // the ground map, when it is known only later
 //   options for live: aircraft: 'data/aircraft.json', traces: 'data/traces/'
 //   (readsb's), arp: [lat, lon] (else the map's or coverage's)
+//   routes: { base: '/routes/', codes: 'icao' } (console/routes.js loaded):
+//   the route in the live labels and when pointed at, " ?" when the
+//   aircraft is far off it (Routes.check); an ICAO / IATA button
 //
 // Layers add rows of timed items (shown in the strip, as markers on the
 // track and in the list):
@@ -379,7 +382,11 @@
             tr.flight = str(ac.flight) || tr.flight;
             const last = tr.p.length ? tr.p[tr.p.length - 1][0] : null;
             const q = livePoint(ac, last, 0, ctx, now);
-            if (q) { tr.p.push(q); tr.lastPosT = q[0]; }
+            if (q) {
+                tr.p.push(q);
+                tr.lastPosT = q[0];
+                tr.pos = { lat: ac.lat, lon: ac.lon, track: isNum(ac.track) ? ac.track : null };    // for Routes.check
+            }
             if (tr.p.length) trails.set(hex, tr);
         }
         for (const [hex, tr] of trails) {
@@ -725,6 +732,7 @@
       <label>HEIGHT ×<select class="t3-exag">${EXAGS.map(x => `<option${x === 3 ? ' selected' : ''}>${x}</option>`).join('')}</select></label>
       <button type="button" class="t3-cov" aria-pressed="false" hidden title="Where the receiver lost aircraft (saved tracks)">COVERAGE</button>
       <label class="t3-covlbl" hidden>BELOW<select class="t3-covmax">${COV_HEIGHTS.map(x => `<option value="${x}"${x === COV_HEIGHTS[COV_HEIGHTS.length - 1] ? ' selected' : ''}>${x.toLocaleString('en-US')}</option>`).join('')}</select>FT</label>
+      <button type="button" class="t3-codes" hidden title="Airport codes of the routes: ICAO or IATA (the whole page)"></button>
       <button type="button" class="t3-labels" aria-pressed="false" hidden title="The other aircraft's callsign and height: always (on) or when pointed at (off)">LABELS</button>
       <button type="button" class="t3-maxbtn" aria-pressed="false" title="The view alone, without the side panel and the time strip (m; Esc back)">⤢ MAP ONLY</button>
     </div>
@@ -1234,7 +1242,7 @@
             if (!h) { tip3.hidden = true; return; }
             if (h.other) {
                 const q = h.other.p[h.other.p.length - 1];
-                tip3.innerHTML = `<time>${clock(q[0], o.timeZone)}</time>${esc(h.other.flight || h.other.hex.toUpperCase())} · ` +
+                tip3.innerHTML = `<time>${clock(q[0], o.timeZone)}</time>${esc((h.other.flight || h.other.hex.toUpperCase()) + routeText(h.other.flight, h.other.pos))} · ` +
                     `${fmtN(q[3])} ft · ${q[6] ? 'MLAT' : 'ADS-B'} · click: show live`;
             } else {
                 const s = sampleAt(S, h.item ? h.item.t : h.t);
@@ -1899,11 +1907,29 @@
             placeAircraft();
         };
         const labelOf = new Map();       // hex -> { text, sp }
+        // routes (console/routes.js): ' RJFF→RJTT', ' … ?' far off it, '' none
+        const rt = o.routes && root.Routes && !off ? root.Routes.create(Object.assign({}, o.routes, {
+            onLoad: () => { codesBtn.textContent = rt.codes().toUpperCase(); buildOthers(); placeAircraft(); },
+        })) : null;
+        const codesBtn = $('.t3-codes');
+        if (rt) {
+            codesBtn.textContent = rt.codes().toUpperCase();
+            codesBtn.onclick = () => rt.setCodes(rt.codes() === 'icao' ? 'iata' : 'icao');
+        }
+        function routeText(flight, pos) {
+            const legs = rt && flight ? rt.get(flight) : null;
+            if (!Array.isArray(legs)) return '';
+            return ' ' + rt.text(legs) + (rt.check(legs, pos) === false ? ' ?' : '');
+        }
+        function livePos(hex) {
+            const a = liveDoc && Array.isArray(liveDoc.aircraft) ? liveDoc.aircraft.find(x => x && x.hex === hex) : null;
+            return a && isNum(a.lat) ? { lat: a.lat, lon: a.lon, track: isNum(a.track) ? a.track : null } : null;
+        }
         // the one shown: the same label, white, above the aircraft
         function labelMain(s, p) {
             const r = recs && recs[0];
             const text = labelsOn && sky && r && s && isNum(s.h)
-                ? `${r.flight || String(r.hex).toUpperCase()} ${fmtN(Math.round(s.h / 100) * 100)}` : null;
+                ? `${r.flight || String(r.hex).toUpperCase()}${routeText(r.flight, livePos(r.hex))} ${fmtN(Math.round(s.h / 100) * 100)}` : null;
             if (mainLabel && mainLabel.text !== text) {
                 labelsG.remove(mainLabel.sp);
                 mainLabel.sp.material.map.dispose();
@@ -1923,7 +1949,7 @@
             if (labelsOn) {
                 for (const { tr, x, y, z, color } of heads) {
                     const q = tr.p[tr.p.length - 1];
-                    const text = `${tr.flight || tr.hex.toUpperCase()} ${fmtN(Math.round(q[3] / 100) * 100)}`;
+                    const text = `${tr.flight || tr.hex.toUpperCase()}${routeText(tr.flight, tr.pos)} ${fmtN(Math.round(q[3] / 100) * 100)}`;
                     let L = labelOf.get(tr.hex);
                     if (!L || L.text !== text) {
                         if (L) { labelsG.remove(L.sp); L.sp.material.map.dispose(); L.sp.material.dispose(); }
@@ -1951,6 +1977,7 @@
             dispose(othersG);
             pickOthers = [];
             labelsBtn.hidden = !sky;
+            codesBtn.hidden = !sky || !rt || !rt.ready();
             if (!sky || !frame0) { placeLabels([]); labelMain(null); return; }
             const north = { center: sky.ctx.arp, true_track: 0 };
             const heads = [], headCol = [], hexes = [], tags = [];
