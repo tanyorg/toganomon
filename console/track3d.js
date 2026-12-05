@@ -63,6 +63,9 @@
 // LABELS on: each of them, and the one shown, carries its callsign and
 // height all the time (off: only when pointed at); remembered in the browser like COVERAGE.
 // COVERAGE on or off is remembered in the browser (localStorage).
+// TOP is a plan view (an orthographic camera: one scale everywhere, an
+// aircraft straight above its position whatever its height); there a drag
+// moves the map, a right drag (two fingers) turns it, the wheel zooms.
 // MAP ONLY (or the m key) gives the whole window to the view: the side
 // panel and the time strip are hidden until it is pressed again (or Esc).
 //   v.openLive({ hex, flight, reg, type })   needs the options aircraft and traces
@@ -854,13 +857,28 @@
         gl.appendChild(renderer.domElement);
         const scene = new THREE.Scene();
         scene.background = new THREE.Color(COL.bg);
-        const camera = new THREE.PerspectiveCamera(42, 1, 0.05, 3000);
+        // Two cameras: perspective for 3D / SIDE / FOLLOW, orthographic for
+        // TOP (a plan view: one scale over the whole screen, an aircraft
+        // where it is whatever its height). The orthographic one sees
+        // 2 / zoom km from top to bottom; the switch keeps what is seen.
+        const persp = new THREE.PerspectiveCamera(42, 1, 0.05, 3000);
+        const ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.05, 3000);
+        let camera = persp, aspect = 1;
+        const ORTHO_D = 800;                 // TOP's camera this far above what it looks at (km; < maxDistance),
+                                             // above every aircraft however high exag puts it
         const controls = new THREE.OrbitControls(camera, renderer.domElement);
         controls.enableDamping = true;
         controls.dampingFactor = 0.08;
         controls.maxPolarAngle = Math.PI * 0.495;
         controls.minDistance = 1;
         controls.maxDistance = 900;
+        controls.minZoom = 2 / 1800;         // TOP: 1800 km to 0.4 km top to bottom
+        controls.maxZoom = 2 / 0.4;
+        const ORBIT = { mouse: { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN },
+            touch: { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN } };
+        // TOP as a map: drag moves it, right drag (two fingers) turns it, no tilt
+        const MAP = { mouse: { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE },
+            touch: { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_ROTATE } };
         scene.add(new THREE.HemisphereLight(0xdde6f0, 0x1a2230, 0.95));
         const sun = new THREE.DirectionalLight(0xffffff, 0.6);
         sun.position.set(-20, 30, -10);
@@ -921,16 +939,24 @@
             sp.renderOrder = 10;
             return sp;
         }
+        // km per screen pixel at distance d from the camera (orthographic:
+        // the same everywhere). Sprites without size attenuation take the
+        // perspective value at d = 1 (three.js multiplies by the depth) and
+        // the orthographic one as it is.
+        function kmPerPx(d) {
+            const h = Math.max(1, gl.clientHeight);
+            if (camera.isOrthographicCamera) return (camera.top - camera.bottom) / camera.zoom / h;
+            return 2 * Math.tan(camera.fov * Math.PI / 360) * d / h;
+        }
         // the aircraft (and its ground ring) AC_PX pixels long on screen
         const AC_PX = 30;
         function scaleAircraft() {
-            const k = 2 * Math.tan(camera.fov * Math.PI / 360) / Math.max(1, gl.clientHeight);
-            const sc = AC_PX * k * camera.position.distanceTo(ac.position) / 0.42;
+            const sc = AC_PX * kmPerPx(camera.position.distanceTo(ac.position)) / 0.42;
             ac.scale.setScalar(sc);
             acDot.scale.setScalar(sc * 0.6);
         }
         function scaleLabels() {
-            const k = 2 * Math.tan(camera.fov * Math.PI / 360) / Math.max(1, gl.clientHeight);
+            const k = kmPerPx(1);
             for (const g of [groundG, selG, labelsG]) {
                 for (const sp of g.children) {
                     if (!sp.isSprite || !sp.userData.px) continue;
@@ -1229,8 +1255,36 @@
 
         // camera
         let anim = null;
-        function flyCam(pos, tgt, ms) {
-            anim = { p0: camera.position.clone(), t0: controls.target.clone(), p1: pos, t1: tgt, s: performance.now(), d: ms || 650 };
+        // fly to pos looking at tgt; zoom: the orthographic camera's at the end;
+        // done: called on arrival
+        function flyCam(pos, tgt, ms, zoom, done) {
+            anim = { p0: camera.position.clone(), t0: controls.target.clone(), p1: pos, t1: tgt, s: performance.now(), d: ms || 650,
+                z0: camera.zoom, z1: camera.isOrthographicCamera && zoom ? zoom : null, done: done || null };
+        }
+        // the visible height (km) at the target, for the other camera
+        const seenHeight = () => (camera.isOrthographicCamera ? (camera.top - camera.bottom) / camera.zoom
+            : 2 * Math.tan(persp.fov * Math.PI / 360) * camera.position.distanceTo(controls.target));
+        function useCamera(cam) {
+            if (cam === camera) return;
+            const h = seenHeight();
+            if (cam.isOrthographicCamera) {
+                cam.position.copy(camera.position);
+                cam.zoom = Math.max(controls.minZoom, Math.min(controls.maxZoom, 2 / h));
+            } else {
+                // back at the distance that shows the same height
+                const off = camera.position.clone().sub(controls.target);
+                cam.position.copy(controls.target).add(off.setLength(h / (2 * Math.tan(cam.fov * Math.PI / 360))));
+            }
+            cam.quaternion.copy(camera.quaternion);
+            cam.updateProjectionMatrix();
+            camera = cam;
+            controls.object = cam;
+            const top = cam.isOrthographicCamera, m = top ? MAP : ORBIT;
+            controls.mouseButtons = Object.assign({}, m.mouse);
+            controls.touches = Object.assign({}, m.touch);
+            controls.minPolarAngle = 0;
+            controls.maxPolarAngle = top ? 0 : Math.PI * 0.495;
+            controls.update();
         }
         function views() {
             // 3D and TOP look north (north up on the screen); SIDE looks
@@ -1253,10 +1307,23 @@
                 top: [south(0.002).setY(ns * 1.1), mid.clone()],
             };
         }
+        // TOP: the perspective camera flies over, then the orthographic one
+        // takes over showing the same; the other views start from the
+        // perspective one showing what TOP showed
         function setView(name, instant) {
             const v = views()[name];
-            if (instant) { camera.position.copy(v[0]); controls.target.copy(v[1]); anim = null; }
-            else flyCam(v[0], v[1]);
+            const zoom = 2 / (2 * Math.tan(persp.fov * Math.PI / 360) * v[0].distanceTo(v[1]));
+            if (name !== 'top') useCamera(persp);
+            if (instant) {
+                if (camera.isOrthographicCamera) camera.zoom = zoom;
+                camera.position.copy(v[0]); controls.target.copy(v[1]); anim = null;
+                camera.updateProjectionMatrix();
+                if (name === 'top') useCamera(ortho);
+            } else if (name === 'top' && !camera.isOrthographicCamera) {
+                flyCam(v[0], v[1], 0, 0, () => useCamera(ortho));
+            } else {
+                flyCam(v[0], v[1], 0, zoom);
+            }
         }
         function flyTo(t) {
             const p = P(sampleAt(S, t));
@@ -1279,8 +1346,7 @@
             if (!ht.length) {
                 if (!pickOthers.length) return null;
                 // the other aircraft: about 6 px around their lines and heads
-                const k = 6 * 2 * Math.tan(camera.fov * Math.PI / 360) / Math.max(1, gl.clientHeight);
-                ray.params.Line.threshold = ray.params.Points.threshold = k * camera.position.distanceTo(controls.target);
+                ray.params.Line.threshold = ray.params.Points.threshold = 6 * kmPerPx(camera.position.distanceTo(controls.target));
                 const ho = ray.intersectObjects(pickOthers, false);
                 if (!ho.length) return null;
                 const h0 = ho[0], ob = h0.object;
@@ -2268,8 +2334,8 @@
             vA.project(camera);
             vB.project(camera);
             const dx = vB.x - vA.x, dy = vB.y - vA.y;
-            compass.style.opacity = Math.hypot(dx * camera.aspect, dy) < 1e-4 ? '0.3' : '1';
-            needle.setAttribute('transform', `rotate(${Math.atan2(dx * camera.aspect, dy) * 180 / Math.PI})`);
+            compass.style.opacity = Math.hypot(dx * aspect, dy) < 1e-4 ? '0.3' : '1';
+            needle.setAttribute('transform', `rotate(${Math.atan2(dx * aspect, dy) * 180 / Math.PI})`);
         }
 
         // size and loop
@@ -2279,8 +2345,12 @@
                 renderer.setSize(w, h, false);
                 renderer.domElement.style.width = w + 'px';
                 renderer.domElement.style.height = h + 'px';
-                camera.aspect = w / h;
-                camera.updateProjectionMatrix();
+                aspect = w / h;
+                persp.aspect = aspect;
+                persp.updateProjectionMatrix();
+                ortho.left = -aspect;
+                ortho.right = aspect;
+                ortho.updateProjectionMatrix();
                 for (const m of lineMats) m.resolution.set(w, h);
             }
             const dpr = root.devicePixelRatio || 1;
@@ -2306,11 +2376,19 @@
                     const f = Math.min(1, (now - anim.s) / anim.d), k = ease(f);
                     camera.position.lerpVectors(anim.p0, anim.p1, k);
                     controls.target.lerpVectors(anim.t0, anim.t1, k);
-                    if (f >= 1) anim = null;
+                    if (anim.z1 && camera.isOrthographicCamera) {
+                        camera.zoom = anim.z0 + (anim.z1 - anim.z0) * k;
+                        camera.updateProjectionMatrix();
+                    }
+                    if (f >= 1) { const done = anim.done; anim = null; if (done) done(); }
                 } else if (follow && S) {
                     const d = ac.position.clone().sub(controls.target).multiplyScalar(0.12);
                     controls.target.add(d);
                     camera.position.add(d);
+                }
+                if (camera.isOrthographicCamera) {
+                    const off = camera.position.clone().sub(controls.target);
+                    if (Math.abs(off.length() - ORTHO_D) > 1e-3) camera.position.copy(controls.target).add(off.setLength(ORTHO_D));
                 }
                 controls.update();
                 scaleLabels();
