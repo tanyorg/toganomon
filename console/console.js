@@ -302,7 +302,7 @@
     });
     // The ground under the windows: tar1090 or TRACK 3D (pinned full size,
     // SKY). Remembered in the browser; with 3D the other windows stay
-    // below TRACK 3D's tool row, the tar1090 map is hidden (still loaded).
+    // below TRACK 3D's top row, the tar1090 map is hidden (still loaded).
     (() => {
         const group = $('baseGroup');
         if (!group || !t3.base) { if (group) group.hidden = true; return; }
@@ -310,8 +310,8 @@
         Float.configure({
             top: () => {
                 if (!t3.isBase()) return null;
-                const tools = t3el.querySelector('.t3-tools');
-                return tools ? tools.getBoundingClientRect().bottom + 4 : null;
+                const row = t3el.querySelector('.t3-top');      // its top row (the view's buttons)
+                return row ? row.getBoundingClientRect().bottom + 4 : null;
             },
         });
         function set(base, again) {

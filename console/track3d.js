@@ -80,7 +80,7 @@
 //   v.liveHex()       // the aircraft shown live (frozen too), or null
 //
 // Coverage (toganomon.py [tracks] coverage = true writes coverage.json):
-// a COVERAGE button over the view, shown only when the file is there, draws
+// a COVERAGE button in the top row, shown only when the file is there, draws
 // the cells where the receiver lost aircraft (no ADS-B position for GAP_S or
 // more) as boxes, the more often the more opaque, up to a height.
 //
@@ -797,21 +797,21 @@
 <div class="t3-top">
   <input type="date" class="t3-day" aria-label="UTC day">
   <select class="t3-pick" aria-label="Movement"></select>
+  <div class="t3-tools">
+    <span class="t3-grp"><button type="button" data-view="3d">3D</button><button type="button" data-view="2d" title="A plan view: one scale over the whole screen">2D</button></span>
+    <span class="t3-grp"><button type="button" class="t3-follow" aria-pressed="true">FOLLOW</button><button type="button" class="t3-unpick" hidden title="Let go of this aircraft: every aircraft again (Esc)">× SKY</button></span>
+    <span class="t3-grp"><button type="button" class="t3-labels" aria-pressed="false" hidden title="The other aircraft's callsign and height: always (on) or when pointed at (off)">LABELS</button><button type="button" class="t3-codes" hidden title="Airport codes of the routes: ICAO or IATA (the whole page)"></button></span>
+    <span class="t3-grp"><label>HEIGHT ×<select class="t3-exag">${EXAGS.map(x => `<option${x === 3 ? ' selected' : ''}>${x}</option>`).join('')}</select></label><button type="button" class="t3-cov" aria-pressed="false" hidden title="Where the receiver lost aircraft (saved tracks)">COVERAGE</button><label class="t3-covlbl" hidden>BELOW<select class="t3-covmax">${COV_HEIGHTS.map(x => `<option value="${x}"${x === COV_HEIGHTS[COV_HEIGHTS.length - 1] ? ' selected' : ''}>${x.toLocaleString('en-US')}</option>`).join('')}</select>FT</label></span>
+  </div>
   <span class="t3-title"></span>
   <span class="t3-sp"></span>
   <button type="button" class="t3-save" hidden title="Save this track as one HTML file that opens offline (ADS-B positions only)">SAVE</button>
+  <span class="t3-grp t3-grp-max"><button type="button" class="t3-maxbtn" aria-pressed="false" title="The view alone, without the side panel and the time strip (m; Esc back)">⤢ MAP ONLY</button></span>
 </div>
 <div class="t3-main">
   <div class="t3-view">
     <div class="t3-gl"></div>
     <div class="t3-cross" hidden></div>
-    <div class="t3-tools">
-      <span class="t3-grp"><button type="button" data-view="3d">3D</button><button type="button" data-view="2d" title="A plan view: one scale over the whole screen">2D</button></span>
-      <span class="t3-grp"><button type="button" class="t3-follow" aria-pressed="true">FOLLOW</button><button type="button" class="t3-unpick" hidden title="Let go of this aircraft: every aircraft again (Esc)">× SKY</button></span>
-      <span class="t3-grp"><button type="button" class="t3-labels" aria-pressed="false" hidden title="The other aircraft's callsign and height: always (on) or when pointed at (off)">LABELS</button><button type="button" class="t3-codes" hidden title="Airport codes of the routes: ICAO or IATA (the whole page)"></button></span>
-      <span class="t3-grp"><label>HEIGHT ×<select class="t3-exag">${EXAGS.map(x => `<option${x === 3 ? ' selected' : ''}>${x}</option>`).join('')}</select></label><button type="button" class="t3-cov" aria-pressed="false" hidden title="Where the receiver lost aircraft (saved tracks)">COVERAGE</button><label class="t3-covlbl" hidden>BELOW<select class="t3-covmax">${COV_HEIGHTS.map(x => `<option value="${x}"${x === COV_HEIGHTS[COV_HEIGHTS.length - 1] ? ' selected' : ''}>${x.toLocaleString('en-US')}</option>`).join('')}</select>FT</label></span>
-      <span class="t3-grp t3-grp-max"><button type="button" class="t3-maxbtn" aria-pressed="false" title="The view alone, without the side panel and the time strip (m; Esc back)">⤢ MAP ONLY</button></span>
-    </div>
     <div class="t3-legend"></div>
     <svg class="t3-compass" viewBox="-24 -24 48 48" aria-label="North" role="img"><circle r="22"></circle><g class="t3-needle"><path class="t3-n" d="M0 -17 L5 0 L-5 0 Z"></path><path class="t3-s" d="M0 17 L5 0 L-5 0 Z"></path><text class="t3-nt" y="-19" text-anchor="middle">N</text></g></svg>
     <div class="t3-attr" hidden></div>
@@ -1798,7 +1798,7 @@
                 op.textContent = doc ? 'no aircraft with a position' : '—';
                 pick.appendChild(op);
             }
-            pick.value = hex ? 'live:' + hex : '';
+            pick.value = hex ? 'live:' + hex : 'sky';
         }
         pick.onchange = () => {
             if (pickLive) {

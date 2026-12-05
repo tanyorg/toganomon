@@ -55,12 +55,12 @@
 .t3-cross::after { left: -0.5px; top: -10px; width: 1px; height: 20px;
     -webkit-mask: linear-gradient(180deg, #000 8px, transparent 8px 12px, #000 12px);
             mask: linear-gradient(180deg, #000 8px, transparent 8px 12px, #000 12px); }
-.t3-tools { position: absolute; top: 6px; left: 6px; right: 6px; display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; pointer-events: none; }
+/* the view's buttons, in the top row between the picker and the title */
+.t3-tools { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; margin: 0 8px; }
 /* the buttons in groups, a gap between groups (none for a group all hidden) */
 .t3-grp { display: flex; gap: 4px; align-items: center; }
 .t3-grp:not(:has(> :not([hidden]))) { display: none; }
 .t3-grp > label:first-child { margin-left: 0; }
-.t3-tools > * { pointer-events: auto; }
 .t3-tools label { font-family: var(--t3-mono); font-size: 10px; color: var(--t3-dim); display: flex; gap: 3px; align-items: center; margin-left: 6px; }
 .t3-legend { position: absolute; left: 6px; bottom: 6px; right: 6px; display: flex; flex-wrap: wrap; gap: 3px 10px; align-items: center;
     font-family: var(--t3-mono); font-size: 10px; color: var(--t3-dim); pointer-events: none; }
@@ -72,14 +72,13 @@
 .t3-legend i.t3-grad { height: 3px; border: 0; width: 22px;
     background: linear-gradient(90deg, hsl(20 88% 55%), hsl(54 88% 55%), hsl(140 88% 55%), hsl(220 88% 55%), hsl(300 88% 55%)); }
 .t3-tools [hidden] { display: none; }
-.t3-tools .t3-grp-max { margin-left: auto; }   /* MAP ONLY at the right end */
 /* MAP ONLY: the view takes the window; the side panel and the time strip are hidden */
 .t3.t3-max .t3-side, .t3.t3-max .t3-strip { display: none; }
 .t3.t3-max .t3-main { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
 .t3-legend .t3-leg { background: transparent; border: 0; padding: 0; color: var(--t3-dim); font-size: 10px; }
 .t3-legend .t3-leg[aria-pressed="false"] { opacity: 0.4; }
 .t3-legend .t3-dot { width: 8px; height: 8px; border: 0; border-radius: 50%; }
-.t3-compass { position: absolute; top: 38px; left: 8px; width: 60px; height: 60px; pointer-events: none; overflow: visible; }
+.t3-compass { position: absolute; top: 8px; left: 8px; width: 60px; height: 60px; pointer-events: none; overflow: visible; }
 .t3-compass circle { fill: color-mix(in srgb, var(--t3-bg) 75%, transparent); stroke: var(--t3-line); }
 .t3-compass .t3-n, .t3-compass .t3-nt { fill: var(--t3-north); }
 .t3-compass .t3-s { fill: var(--t3-dim); }
