@@ -348,6 +348,46 @@ t('altHsl: tar1090 hues by height, grey on the ground', () => {
     assert.strictEqual(T.altHsl(45000)[0], 300);
 });
 
+t('trailSync: only new points converted; the same lines as built anew', () => {
+    let calls = 0;
+    const conv = q => { calls++; return [q[1], q[3], q[2], q[0] % 1, 0.5, 1]; };
+    const pt = t => [t, t * 2, -t, t * 10];
+    const expect = (b, p) => {
+        assert.strictEqual(b.n, p.length);
+        for (let k = 0; k < p.length; k++) {
+            const j = (b.start + k) * 3, v = conv(p[k]);
+            assert.deepStrictEqual([b.pos[j], b.pos[j + 1], b.pos[j + 2], b.ts[b.start + k]], [v[0], v[1], v[2], p[k][0]]);
+        }
+    };
+    const b = T.trailBuf(16);
+    let p = [pt(1), pt(2), pt(3)];
+    assert.deepStrictEqual(T.trailSync(b, p, conv), { from: 0, count: 9 });
+    calls = 0;
+    assert.strictEqual(T.trailSync(b, p, conv), null);                 // nothing new: nothing converted
+    assert.strictEqual(calls, 0);
+    // a second: one new at the end, one gone from the front
+    p = [pt(2), pt(3), pt(4)];
+    assert.deepStrictEqual(T.trailSync(b, p, conv), { from: 9, count: 3 });
+    assert.strictEqual(calls, 1);
+    assert.strictEqual(b.start, 1);
+    calls = 0; expect(b, p); calls = 0;
+    // running for a long time: moved to the front now and then, never grown
+    for (let t = 5; t < 200; t++) { p.push(pt(t)); p.shift(); T.trailSync(b, p, conv); }
+    assert.strictEqual(b.cap, 16);
+    expect(b, p);
+    // more points than fit: grown, all kept
+    for (let t = 200; t < 240; t++) p.push(pt(t));
+    assert.deepStrictEqual(T.trailSync(b, p, conv), { full: true });
+    assert.ok(b.cap >= p.length);
+    expect(b, p);
+    // a trail that does not continue this one (all its points older): anew
+    p = [pt(50), pt(51)];
+    T.trailSync(b, p, conv);
+    expect(b, p);
+    // all gone
+    assert.strictEqual(T.trailSync(b, [], conv), null);
+    assert.strictEqual(b.n, 0);
+});
 t('skyUpdate: new positions only, the trail kept short, gone aircraft dropped, the live one skipped', () => {
     const trails = new Map();
     const doc = (now, list) => ({ now, aircraft: list });
