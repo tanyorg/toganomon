@@ -18,45 +18,46 @@
 //   -> { setIcao(icao), setVersion(text, title), refresh() }
 //
 // The airport is the METAR's station until setIcao() names it. Needs
-// clock.js, wind.js and wx.js; header.css.
+// clock.js, wind.js and wx.js (in any order); header.css.
 (function (root) {
     'use strict';
 
-    const Wx = root.Wx || (typeof require === 'function' ? require('./wx.js') : null);
+    // wx.js, whenever it was loaded (before or after this file)
+    const W = () => root.Wx || (typeof require === 'function' ? require('./wx.js') : null);
     const AGE_MS = 30000;            // the ages and the TAF's next change drawn again
 
     // the rows' blocks, DOM-free (tests/console_test.js): [{ k, v, cls }]
     // (v a string, or { text, gust } for a wind)
     function metarBlocks(m, now, warn, alert) {
         if (!m) return [];
-        const age = Wx.minutesSince(m.obsTime, now);
+        const age = W().minutesSince(m.obsTime, now);
         return [
-            { k: '', v: `${Wx.formatZulu(m.obsTime)} ${Wx.formatAge(age)}`, cls: 'hd-age ' + levelClass(Wx.metarLevel(age, warn, alert)) },
+            { k: '', v: `${W().formatZulu(m.obsTime)} ${W().formatAge(age)}`, cls: 'hd-age ' + levelClass(W().metarLevel(age, warn, alert)) },
             { k: 'WIND', v: windValue(m.wind), cls: 'hd-wind' },
             { k: 'VIS', v: m.vis || '---', cls: 'hd-vis' },
             { k: 'SKY', v: m.sky || '---', cls: '' },
-            { k: 'T/D', v: Wx.formatTempDew(m), cls: 'hd-temp' },
+            { k: 'T/D', v: W().formatTempDew(m), cls: 'hd-temp' },
             { k: 'QNH', v: m.qnh || '---', cls: 'hd-qnh' },
         ];
     }
 
     function tafBlocks(f, now) {
         if (!f) return [];
-        const level = Wx.tafLevel(f.validTo, now);
+        const level = W().tafLevel(f.validTo, now);
         return [
-            { k: '', v: Wx.formatZulu(f.issueTime), cls: 'hd-issue' },
+            { k: '', v: W().formatZulu(f.issueTime), cls: 'hd-issue' },
             { k: 'VALID', v: (f.validText || '---') + (level === 'alert' ? ' EXPIRED' : ''), cls: levelClass(level) },
             { k: 'WND', v: windValue(f.wind), cls: 'hd-wind' },
-            { k: 'NEXT', v: Wx.formatChange(Wx.nextChange(f, now)), cls: 'hd-change' },
+            { k: 'NEXT', v: W().formatChange(W().nextChange(f, now)), cls: 'hd-change' },
         ];
     }
 
     const levelClass = l => (l === 'warn' ? 'stale-warn' : l === 'alert' ? 'stale-alert' : '');
-    const windValue = w => ({ text: Wx.formatWind(w && Object.assign({}, w, { gust: null })), gust: w && w.gust !== null ? `G${w.gust}` : null });
+    const windValue = w => ({ text: W().formatWind(w && Object.assign({}, w, { gust: null })), gust: w && w.gust !== null ? `G${w.gust}` : null });
 
     // the raw reports for the box: the TAF one change group a line
     function rawText(metar, taf) {
-        return { metar: metar || 'NOT AVAILABLE', taf: taf ? Wx.tafLines(taf).join('\n') : 'NOT AVAILABLE' };
+        return { metar: metar || 'NOT AVAILABLE', taf: taf ? W().tafLines(taf).join('\n') : 'NOT AVAILABLE' };
     }
 
     function mount(header, options) {
@@ -152,7 +153,7 @@
             if (o.metar) {
                 try {
                     const t = await read(o.metar);
-                    const m = t ? Wx.parseMetar(t) : null;
+                    const m = t ? W().parseMetar(t) : null;
                     if (m) { last.metar = m; last.metarRaw = m.raw; }
                     last.metarFailed = !m && !last.metar;
                     if (m && o.onMetar) o.onMetar(m.raw);
@@ -161,7 +162,7 @@
             if (o.taf) {
                 try {
                     const t = await read(o.taf);
-                    const f = t ? Wx.parseTaf(t) : null;
+                    const f = t ? W().parseTaf(t) : null;
                     if (f) { last.taf = f; last.tafRaw = f.raw; }
                     last.tafFailed = !f && !last.taf;
                 } catch (e) { last.tafFailed = !last.taf; }
