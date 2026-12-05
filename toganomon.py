@@ -115,7 +115,9 @@ import math
 import os
 import sys
 import calendar
+import fcntl
 import re
+import statistics
 import tempfile
 import time
 import tomllib
@@ -487,11 +489,28 @@ def write_atomic(path, text, mode=0o644):
         raise
 
 
-def load_state(path, now):
+def lock_run(state_path):
+    """An exclusive lock on state_path + ".lock", so a run started by cron
+    while the last one is still going (the first run rebuilds 24 hours) does
+    not race it for the state. The open file, or None if another run holds
+    it; the lock goes with the process."""
+    os.makedirs(os.path.dirname(state_path) or ".", exist_ok=True)
+    f = open(os.open(state_path + ".lock", os.O_RDWR | os.O_CREAT, 0o600), "r+")
+    try:
+        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        f.close()
+        return None
+    return f
+
+
+def _read_state(path):
+    """The state in path, or None if it is missing or cannot be used."""
     try:
         with open(path, encoding="utf-8") as f:
             state = json.load(f)
-        if isinstance(state.get("aircraft"), dict) and isinstance(state.get("started"), (int, float)):
+        if isinstance(state, dict) and isinstance(state.get("aircraft"), dict) \
+                and isinstance(state.get("started"), (int, float)):
             if not isinstance(state.get("movements", []), list):
                 del state["movements"]      # rebuilt from the traces on this run
             if not isinstance(state.get("go_arounds", []), list):
@@ -499,7 +518,33 @@ def load_state(path, now):
             return state
     except (OSError, ValueError):
         pass
-    return {"started": now, "aircraft": {}}
+    return None
+
+
+def load_state(path, now, found=None):
+    """The state in path, else in the copy save_state kept (path + ".1"),
+    else a new one (the last 24 hours are then rebuilt from the traces).
+    found, a dict, gets "path": the file it came from, or None."""
+    for p in (path, path + ".1"):
+        state = _read_state(p)
+        if state is not None:
+            if p != path:
+                print(f"[{time.strftime('%Y-%m-%d %X')}] cannot use {path}; read {p}", file=sys.stderr)
+            break
+    else:
+        p, state = None, {"started": now, "aircraft": {}}
+    if found is not None:
+        found["path"] = p
+    return state
+
+
+def save_state(path, state, keep):
+    """Write the state; with keep (the state was read from path itself), the
+    file it replaces stays as path + ".1", for load_state when path cannot
+    be used. A state read from the copy or rebuilt never replaces it."""
+    if keep and os.path.exists(path):
+        os.replace(path, path + ".1")
+    write_atomic(path, json.dumps(state, separators=(",", ":")), 0o600)
 
 
 def update(state, snapshot):
@@ -525,9 +570,21 @@ def update(state, snapshot):
     return state
 
 
+_UNKNOWN_RWY = set()     # designators already warned about (once per run)
+
+
 def runway_of(designator):
-    """The configured runway with this designator at either end (or the first one)."""
-    return next((rw for rw in RUNWAYS if designator in rw["ends"]), RUNWAYS[0])
+    """The configured runway with this designator at either end; the first
+    one for None, and also (with a warning on stderr) for a designator no
+    runway has, e.g. a movement recorded before the runways were changed."""
+    rw = next((rw for rw in RUNWAYS if designator in rw["ends"]), None)
+    if rw:
+        return rw
+    if designator is not None and designator not in _UNKNOWN_RWY:
+        _UNKNOWN_RWY.add(designator)
+        print(f"[{time.strftime('%Y-%m-%d %X')}] runway {designator} is not configured; "
+              f"using {'/'.join(RUNWAYS[0]['ends'])}", file=sys.stderr)
+    return RUNWAYS[0]
 
 
 def runway_frame(lat, lon, rw=None):
@@ -598,6 +655,9 @@ def classify_point(p, alt_offset=0.0):
     if len(p) < 8:
         return None
     lat, lon, alt, track, rate = p[1], p[2], p[3], p[5], p[7]
+    # No baro rate (some transponders send only the geometric one): the
+    # geometric rate stands in. The gate only needs the sign and a clear
+    # RATE_FPM, which both rates give on a final or a climb-out.
     if rate is None and len(p) > 11:
         rate = p[11]
     num = (int, float)
@@ -923,7 +983,6 @@ def runway_passes(doc, rw, max_alt_ft=None, cross_km=None):
 def check_runways(paths=None):
     """[{"ends", "true_track", "passes", "measured", "offset_km"}] per
     configured runway; measured / offset_km are medians (None: no pass)."""
-    import statistics
     if paths is None:
         paths = glob.glob(os.path.join(TRACES_DIR, "*", "trace_full_*.json"))
     found = [[] for _ in RUNWAYS]
@@ -1094,8 +1153,9 @@ def movement_lines(moves, known):
     return out
 
 
-def update_go_arounds(state, now, log=None):
-    """Record go-arounds not seen before; returns the new ones."""
+def update_go_arounds(state, now):
+    """Record go-arounds not seen before; returns the new ones (the caller
+    logs them: see write_ga_log)."""
     known = state.setdefault("go_arounds", [])
     new = []
     for ga in find_go_arounds(state.get("movements", []), state.get("missed", [])):
@@ -1105,10 +1165,25 @@ def update_go_arounds(state, now, log=None):
             ga["flight"] = flight_from_trace(ga["hex"], ga["t"])
         known.append(ga)
         new.append(ga)
-        if log:
-            log.write(log_line(ga))
     known[:] = [k for k in known if k["t"] >= now - WINDOW_S]
     return new
+
+
+def write_ga_log(path, new, stamp):
+    """Append the log lines of the new go-arounds to path. They are in the
+    state already, so a line that cannot be written is not tried again:
+    it goes to stderr instead, not lost without a word."""
+    lines = [log_line(ga) for ga in new]
+    if not lines:
+        return True
+    try:
+        with open(path, "a", encoding="utf-8") as log:
+            log.writelines(lines)
+        return True
+    except OSError as e:
+        print(f"[{stamp}] cannot write {path}: {e}; not logged there:", file=sys.stderr)
+        sys.stderr.writelines(lines)
+        return False
 
 
 def parse_metar_wind(text):
@@ -1203,14 +1278,6 @@ def extract_track(doc, t_from, t_to, rwy=None):
     return out
 
 
-def trace_end(doc):
-    """Time of the last point of a trace doc, or None."""
-    t0 = doc.get("timestamp") if doc else None
-    pts = [p for p in (doc.get("trace") or []) if isinstance(p, list) and p and isinstance(p[0], (int, float))] \
-        if isinstance(t0, (int, float)) else []
-    return t0 + pts[-1][0] if pts else None
-
-
 def track_span(h):
     """(start, end) of the track kept for a history entry."""
     start = (h.get("arr_t") or h["t"]) - TRACK_BEFORE_S
@@ -1243,7 +1310,13 @@ def update_history(history, state, now, metar_text=None, trace_loader=None, qnh=
     """Add new go-arounds to the history, settle outcomes and grow tracks.
 
     qnh is the value the gate was corrected with (kept for later checks)."""
-    trace_loader = trace_loader or (lambda hx: load_trace(trace_path(hx, "full")))
+    load = trace_loader or (lambda hx: load_trace(trace_path(hx, "full")))
+    docs = {}       # one read per aircraft and run, as save_tracks
+
+    def trace_loader(hx):
+        if hx not in docs:
+            docs[hx] = load(hx)
+        return docs[hx]
     ids = {h["id"] for h in history}
     for ga in state.get("go_arounds", []):
         gid = f"{ga['hex']}-{int(ga['t'])}"
@@ -2015,6 +2088,10 @@ def main(argv=None):
         results = check_runways()
         print("\n".join(check_report(results)))
         return 0 if all(r["passes"] for r in results) else 1
+    lock = lock_run(STATE_PATH)       # kept open until main returns
+    if lock is None:
+        print(f"[{time.strftime('%Y-%m-%d %X')}] the last run is still going, skipped", file=sys.stderr)
+        return 0
     try:
         with open(AIRCRAFT_JSON, encoding="utf-8") as f:
             snapshot = json.load(f)
@@ -2029,7 +2106,8 @@ def main(argv=None):
     stamp = time.strftime('%Y-%m-%d %X')
     metar = read_text(METAR_PATH) if METAR_PATH else None
     qnh = parse_metar_qnh(metar, now)
-    state = update(load_state(STATE_PATH, now), snapshot)
+    found = {}
+    state = update(load_state(STATE_PATH, now, found), snapshot)
     # A rebuilt state (first run, or the state was lost) logs the rebuilt
     # 24 hours again: a reader may see a movement twice after that.
     known = {movement_key(m) for m in state.get("movements", []) if isinstance(m, list) and len(m) >= 4}
@@ -2041,15 +2119,9 @@ def main(argv=None):
                 log.writelines(movement_lines(state["movements"], known))
         except OSError as e:
             print(f"[{stamp}] cannot write {MOVES_LOG}: {e}", file=sys.stderr)
-    try:
-        if GA_LOG:
-            with open(GA_LOG, "a", encoding="utf-8") as log:
-                update_go_arounds(state, now, log)
-        else:
-            update_go_arounds(state, now)
-    except OSError as e:
-        print(f"[{time.strftime('%Y-%m-%d %X')}] cannot write {GA_LOG}: {e}", file=sys.stderr)
-        update_go_arounds(state, now)
+    new_gas = update_go_arounds(state, now)
+    if GA_LOG:
+        write_ga_log(GA_LOG, new_gas, stamp)
     history = load_history(GA_HISTORY)
     rc = 0
     history_text = None if history is None else json.dumps(history, separators=(",", ":"), ensure_ascii=False)
@@ -2086,7 +2158,7 @@ def main(argv=None):
                 remove_coverage(TRACKS_DIR)
         except OSError as e:
             print(f"[{stamp}] cannot write the coverage under {TRACKS_DIR}: {e}", file=sys.stderr)
-    write_atomic(STATE_PATH, json.dumps(state, separators=(",", ":")), 0o600)
+    save_state(STATE_PATH, state, found["path"] == STATE_PATH)
     if history is not None:
         text = json.dumps(history, separators=(",", ":"), ensure_ascii=False)
         if text != history_text or not os.path.exists(GA_HISTORY):

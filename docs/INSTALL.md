@@ -277,7 +277,7 @@ the URLs before use):
 [paths]
 aircraft = "/run/readsb/aircraft.json"
 traces = "/run/readsb/traces"
-state = "/var/lib/toganomon/state.json"           # internal; if lost, the last 24 hours are rebuilt
+state = "/var/lib/toganomon/state.json"           # internal; .1 (one run back) and .lock beside it
 history = "/var/lib/toganomon/go_arounds.json"    # every go-around, kept forever; do not delete
 summary = "/var/www/html/toganomon/summary.json"
 go_arounds = "/var/www/html/toganomon/go-arounds.json"
@@ -359,7 +359,11 @@ own way.
 
 - On the first run (no state) the arrivals and departures of the last 24
   hours are rebuilt from `trace_full_*`. If readsb does not hold 24 hours
-  of traces, fewer are found.
+  of traces, fewer are found. The same happens if both the state and its
+  copy one run back (`state.json.1`) are lost or broken.
+- Only one run works at a time (a lock on `state.json.lock`): if cron starts
+  one while the last is still going, as the first run may take more than a
+  minute, it exits at once with `the last run is still going, skipped`.
 - After a few minutes look at the summary:
 
   ```sh
@@ -526,4 +530,8 @@ See "Known limitations" in the README.
 | `... is stale, skipped` | readsb stopped, or nothing is received |
 | `configuration: ...` | an error in the configuration file (the message says where) |
 | arrivals and departures stay 0 | `--write-json-globe-index` missing, the `[paths] traces` location, `true_track` and the gate settings |
+| `the last run is still going, skipped` | normal now and then (the first run, a slow disk); every minute means a run that hangs: look for it with `ps` |
+| `cannot use .../state.json; read .../state.json.1` | the state was broken or missing; the copy one run back was used, nothing to do |
+| `cannot write .../events.log: ...; not logged there:` (`[paths] log`) | the log's directory or permissions; the go-arounds are counted all the same, and the lines not written follow on stderr |
+| `runway NN is not configured; using ...` | a movement recorded before the runways in `airports.json` or `[airport]` were changed; it goes once the movement is older than 24 hours |
 | `cannot read ...go_arounds.json; history not updated until it is fixed` | the history file is corrupt. It is not updated until fixed; the last 24 hours remain in the state and are added once it is fixed |
