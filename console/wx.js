@@ -8,6 +8,8 @@
 //   Wx.formatAge(minutes)       "12m", "1h05m", "?"
 //   Wx.metarLevel(minutes, warn, alert)  'ok' | 'warn' | 'alert'
 //   Wx.tafLevel(validTo, now)            'ok' | 'alert' (expired or unknown)
+//   Wx.tafLines(raw)            the TAF cut before each change group (BECMG, TEMPO,
+//                               FMddhhmm, PROBnn, INTER): one line each
 (function (root) {
     'use strict';
 
@@ -69,7 +71,19 @@
         return !validTo || now >= validTo ? 'alert' : 'ok';
     }
 
-    const Wx = { resolveDayTime, metarTime, tafValidTo, minutesSince, formatAge, metarLevel, tafLevel };
+    // "PROB30 TEMPO ..." stays one group
+    function tafLines(raw) {
+        const lines = [];
+        for (const w of tokens(raw)) {
+            const prev = lines.length ? lines[lines.length - 1] : null;
+            const starts = /^(BECMG|TEMPO|INTER|FM\d{6}|PROB\d{2})$/.test(w) && !(prev && /^PROB\d{2}$/.test(prev[prev.length - 1]));
+            if (starts || !prev) lines.push([w]);
+            else prev.push(w);
+        }
+        return lines.map(l => l.join(' '));
+    }
+
+    const Wx = { resolveDayTime, metarTime, tafValidTo, minutesSince, formatAge, metarLevel, tafLevel, tafLines };
     if (typeof module !== 'undefined' && module.exports) {
         module.exports = Wx;
         return;

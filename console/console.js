@@ -15,7 +15,8 @@
 // Query: ?tz=<IANA zone> for the second clock and the list (default: browser);
 //        ?chime=0: no chime for a new go-around.
 // The header shows how old the METAR is (amber after 90 min, red after 180)
-// and marks an expired TAF (Wx, wx.js).
+// and marks an expired TAF (Wx, wx.js); a click on the TAF opens it in
+// full, one change group a line.
 // Pure helpers are in Console (module.exports for node tests).
 (function (root) {
     'use strict';
@@ -147,7 +148,8 @@
             try {
                 const t = await getText(DATA + kind + '.txt');
                 wx[kind] = t || null;
-                $(kind).textContent = t || '--';
+                // the TAF one change group a line: shown as one line until opened
+                $(kind).textContent = (kind === 'taf' && t ? Wx.tafLines(t).join('\n') : t) || '--';
                 $(kind).title = t;
                 if (kind === 'metar') wind.update({ metar: t });
             } catch (e) {
@@ -157,6 +159,9 @@
         }
         showAge();
     }
+
+    // a click on the TAF opens it in full, one change group a line, and closes it
+    $('tafLine').addEventListener('click', () => $('tafLine').classList.toggle('open'));
 
     Clock.start({ utc: $('clockUtc'), local: $('clockLocal'), label: $('clockLocalLabel'), timeZone });
     loadAirport();
