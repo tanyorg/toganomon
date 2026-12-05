@@ -62,6 +62,29 @@ main iframe { display: block; width: 100%; height: 100%; border: 0; }
 .win-btn:hover { border-color: var(--dim); }
 .win-btn.active { filter: none; border-color: var(--accent); }
 
+/* the ground switch: tar1090 or TRACK 3D (console.js); the one in use lit */
+.base-group { display: flex; }
+.base-group[hidden] { display: none; }
+.base-btn {
+    height: 28px;
+    padding: 0 10px;
+    background: var(--bg);
+    border: 1px solid var(--line);
+    color: var(--dim);
+    font: inherit;
+    font-size: 0.68rem;
+    font-weight: bold;
+    cursor: pointer;
+    white-space: nowrap;
+}
+.base-btn:first-child { border-radius: 4px 0 0 4px; }
+.base-btn:last-child { border-radius: 0 4px 4px 0; border-left: 0; }
+.base-btn:hover { color: var(--fg); }
+.base-btn.active { color: #e6edf3; border-color: var(--accent); background: #1f2937; }
+/* TRACK 3D as the ground: tar1090 hidden (still loaded), no TRACK 3D button */
+body.base-3d main iframe { visibility: hidden; }
+body.base-3d #t3Btn { display: none; }
+
 .stats-float { width: 250px; }
 
 .wind-float { width: 216px; }   /* the RWY/WIND diagram fills it */
