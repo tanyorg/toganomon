@@ -33,8 +33,8 @@
 // The list has a line for each day (in timeZone).
 // With routes (console/routes.js loaded, tools/make_routes.py's files): a
 // ROUTE column, the whole route (RJTT→RJFF, the stops too); a route that
-// does not fit the row (an arrival whose route does not end here) is
-// dimmed, with "?".
+// does not fit the row (an arrival whose route does not end here) gets
+// "?" in amber; one that cannot be checked (no airport given) is dimmed.
 // The ICAO / IATA button switches the codes on the whole page (Routes.setCodes).
 // The search also looks in the route.
 // Everything but mount() is DOM-free (tests/console_test.js).
@@ -202,16 +202,18 @@
     }
 
     // The ROUTE cell of a row from its route (legs, ICAO codes) and the
-    // airport (icao): { text, odd } — the whole route, 'RJTT→RJFF', stops
-    // included; one that does not fit the row (an arrival, or a go-around,
-    // not ending or stopping here; a departure not leaving from here) gets
-    // ' ?' and odd. name(legs) writes the codes.
+    // airport (icao): { text, mark } — the whole route, 'RJTT→RJFF', stops
+    // included; mark 'ok', 'odd' when it does not fit the row (an arrival,
+    // or a go-around, not ending or stopping here; a departure not leaving
+    // from here: text + ' ?'), 'unverified' without icao. name(legs) writes
+    // the codes.
     function routeCell(m, legs, icao, name) {
-        if (!Array.isArray(legs) || legs.length < 2) return { text: '', odd: false };
+        if (!Array.isArray(legs) || legs.length < 2) return { text: '', mark: 'ok' };
+        if (!icao) return { text: name(legs), mark: 'unverified' };
         const kind = m.kind === 'ga' ? 'arr' : m.kind;
         const i = kind === 'arr' ? legs.lastIndexOf(icao) : legs.indexOf(icao);
         const fits = kind === 'arr' ? i > 0 : kind === 'dep' && i >= 0 && i < legs.length - 1;
-        return fits ? { text: name(legs), odd: false } : { text: name(legs) + ' ?', odd: true };
+        return fits ? { text: name(legs), mark: 'ok' } : { text: name(legs) + ' ?', mark: 'odd' };
     }
 
     function mount(el, options) {
@@ -307,7 +309,9 @@
                     const rc = routeCell(m, legs, typeof o.icao === 'function' ? o.icao() : o.icao, rt.text);
                     s.textContent = rc.text;
                     if (rc.text) s.title = rt.text(legs);
-                    s.classList.toggle('odd', rc.odd);
+                    s.classList.toggle('odd', rc.mark === 'odd');
+                    s.classList.toggle('unverified', rc.mark === 'unverified');
+                    if (rc.mark === 'odd') s.title += ' — does not fit this row (a timetable route; maybe another flight)';
                 } else {
                     s.textContent = c[k];
                 }
