@@ -46,7 +46,7 @@
 .t3-view { position: relative; border: 1px solid var(--t3-line); border-radius: 6px; overflow: hidden; background: var(--t3-bg); min-width: 0; }
 .t3-gl { position: absolute; inset: 0; }
 .t3-gl canvas { display: block; touch-action: none; }
-/* TOP's middle: four 8px ticks around a 4px gap, faint, never in the way */
+/* 2D's middle: four 8px ticks around a 4px gap, faint, never in the way */
 .t3-cross { position: absolute; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none; opacity: 0.35; }
 .t3-cross::before, .t3-cross::after { content: ""; position: absolute; background: var(--t3-dim); }
 .t3-cross::before { left: -10px; top: -0.5px; width: 20px; height: 1px;
@@ -55,7 +55,11 @@
 .t3-cross::after { left: -0.5px; top: -10px; width: 1px; height: 20px;
     -webkit-mask: linear-gradient(180deg, #000 8px, transparent 8px 12px, #000 12px);
             mask: linear-gradient(180deg, #000 8px, transparent 8px 12px, #000 12px); }
-.t3-tools { position: absolute; top: 6px; left: 6px; right: 6px; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; pointer-events: none; }
+.t3-tools { position: absolute; top: 6px; left: 6px; right: 6px; display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; pointer-events: none; }
+/* the buttons in groups, a gap between groups (none for a group all hidden) */
+.t3-grp { display: flex; gap: 4px; align-items: center; }
+.t3-grp:not(:has(> :not([hidden]))) { display: none; }
+.t3-grp > label:first-child { margin-left: 0; }
 .t3-tools > * { pointer-events: auto; }
 .t3-tools label { font-family: var(--t3-mono); font-size: 10px; color: var(--t3-dim); display: flex; gap: 3px; align-items: center; margin-left: 6px; }
 .t3-legend { position: absolute; left: 6px; bottom: 6px; right: 6px; display: flex; flex-wrap: wrap; gap: 3px 10px; align-items: center;
@@ -68,7 +72,7 @@
 .t3-legend i.t3-grad { height: 3px; border: 0; width: 22px;
     background: linear-gradient(90deg, hsl(20 88% 55%), hsl(54 88% 55%), hsl(140 88% 55%), hsl(220 88% 55%), hsl(300 88% 55%)); }
 .t3-tools [hidden] { display: none; }
-.t3-tools .t3-maxbtn { margin-left: auto; }
+.t3-tools .t3-grp-max { margin-left: auto; }   /* MAP ONLY at the right end */
 /* MAP ONLY: the view takes the window; the side panel and the time strip are hidden */
 .t3.t3-max .t3-side, .t3.t3-max .t3-strip { display: none; }
 .t3.t3-max .t3-main { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }

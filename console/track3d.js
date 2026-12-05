@@ -63,12 +63,12 @@
 // LABELS on: each of them, and the one shown, carries its callsign and
 // height all the time (off: only when pointed at); remembered in the browser like COVERAGE.
 // COVERAGE on or off is remembered in the browser (localStorage).
-// TOP is a plan view (an orthographic camera: one scale everywhere, an
+// 2D is a plan view (an orthographic camera: one scale everywhere, an
 // aircraft straight above its position whatever its height); there a drag
 // moves the map, a right drag (two fingers) turns it, the wheel zooms.
-// 3D and TOP each keep their own scale (and turn, and 3D its tilt) while
+// 3D and 2D each keep their own scale (and turn, and 3D its tilt) while
 // the page is open: back in one, it is as you left it, looking at where
-// the other looked; its button pressed again starts it afresh. TOP marks
+// the other looked; its button pressed again starts it afresh. 2D marks
 // its middle (what 3D will look at) with a faint cross, unless FOLLOW.
 // MAP ONLY (or the m key) gives the whole window to the view: the side
 // panel and the time strip are hidden until it is pressed again (or Esc).
@@ -804,14 +804,11 @@
     <div class="t3-gl"></div>
     <div class="t3-cross" hidden></div>
     <div class="t3-tools">
-      <button type="button" data-view="3d">3D</button><button type="button" data-view="side">SIDE</button><button type="button" data-view="top">TOP</button>
-      <button type="button" class="t3-follow" aria-pressed="true">FOLLOW</button>
-      <label>HEIGHT ×<select class="t3-exag">${EXAGS.map(x => `<option${x === 3 ? ' selected' : ''}>${x}</option>`).join('')}</select></label>
-      <button type="button" class="t3-cov" aria-pressed="false" hidden title="Where the receiver lost aircraft (saved tracks)">COVERAGE</button>
-      <label class="t3-covlbl" hidden>BELOW<select class="t3-covmax">${COV_HEIGHTS.map(x => `<option value="${x}"${x === COV_HEIGHTS[COV_HEIGHTS.length - 1] ? ' selected' : ''}>${x.toLocaleString('en-US')}</option>`).join('')}</select>FT</label>
-      <button type="button" class="t3-codes" hidden title="Airport codes of the routes: ICAO or IATA (the whole page)"></button>
-      <button type="button" class="t3-labels" aria-pressed="false" hidden title="The other aircraft's callsign and height: always (on) or when pointed at (off)">LABELS</button>
-      <button type="button" class="t3-maxbtn" aria-pressed="false" title="The view alone, without the side panel and the time strip (m; Esc back)">⤢ MAP ONLY</button>
+      <span class="t3-grp"><button type="button" data-view="3d">3D</button><button type="button" data-view="2d" title="A plan view: one scale over the whole screen">2D</button></span>
+      <span class="t3-grp"><button type="button" class="t3-follow" aria-pressed="true">FOLLOW</button></span>
+      <span class="t3-grp"><button type="button" class="t3-labels" aria-pressed="false" hidden title="The other aircraft's callsign and height: always (on) or when pointed at (off)">LABELS</button><button type="button" class="t3-codes" hidden title="Airport codes of the routes: ICAO or IATA (the whole page)"></button></span>
+      <span class="t3-grp"><label>HEIGHT ×<select class="t3-exag">${EXAGS.map(x => `<option${x === 3 ? ' selected' : ''}>${x}</option>`).join('')}</select></label><button type="button" class="t3-cov" aria-pressed="false" hidden title="Where the receiver lost aircraft (saved tracks)">COVERAGE</button><label class="t3-covlbl" hidden>BELOW<select class="t3-covmax">${COV_HEIGHTS.map(x => `<option value="${x}"${x === COV_HEIGHTS[COV_HEIGHTS.length - 1] ? ' selected' : ''}>${x.toLocaleString('en-US')}</option>`).join('')}</select>FT</label></span>
+      <span class="t3-grp t3-grp-max"><button type="button" class="t3-maxbtn" aria-pressed="false" title="The view alone, without the side panel and the time strip (m; Esc back)">⤢ MAP ONLY</button></span>
     </div>
     <div class="t3-legend"></div>
     <svg class="t3-compass" viewBox="-24 -24 48 48" aria-label="North" role="img"><circle r="22"></circle><g class="t3-needle"><path class="t3-n" d="M0 -17 L5 0 L-5 0 Z"></path><path class="t3-s" d="M0 17 L5 0 L-5 0 Z"></path><text class="t3-nt" y="-19" text-anchor="middle">N</text></g></svg>
@@ -862,14 +859,14 @@
         gl.appendChild(renderer.domElement);
         const scene = new THREE.Scene();
         scene.background = new THREE.Color(COL.bg);
-        // Two cameras: perspective for 3D / SIDE / FOLLOW, orthographic for
-        // TOP (a plan view: one scale over the whole screen, an aircraft
+        // Two cameras: perspective for 3D / FOLLOW, orthographic for
+        // 2D (a plan view: one scale over the whole screen, an aircraft
         // where it is whatever its height). The orthographic one sees
         // 2 / zoom km from top to bottom; the switch keeps what is seen.
         const persp = new THREE.PerspectiveCamera(42, 1, 0.05, 3000);
         const ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.05, 3000);
         let camera = persp, aspect = 1;
-        const ORTHO_D = 800;                 // TOP's camera this far above what it looks at (km; < maxDistance),
+        const ORTHO_D = 800;                 // 2D's camera this far above what it looks at (km; < maxDistance),
                                              // above every aircraft however high exag puts it
         const controls = new THREE.OrbitControls(camera, renderer.domElement);
         controls.enableDamping = true;
@@ -877,11 +874,11 @@
         controls.maxPolarAngle = Math.PI * 0.495;
         controls.minDistance = 1;
         controls.maxDistance = 900;
-        controls.minZoom = 2 / 1800;         // TOP: 1800 km to 0.4 km top to bottom
+        controls.minZoom = 2 / 1800;         // 2D: 1800 km to 0.4 km top to bottom
         controls.maxZoom = 2 / 0.4;
         const ORBIT = { mouse: { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN },
             touch: { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN } };
-        // TOP as a map: drag moves it, right drag (two fingers) turns it, no tilt
+        // 2D as a map: drag moves it, right drag (two fingers) turns it, no tilt
         const MAP = { mouse: { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE },
             touch: { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_ROTATE } };
         scene.add(new THREE.HemisphereLight(0xdde6f0, 0x1a2230, 0.95));
@@ -1292,14 +1289,13 @@
             controls.update();
             showCross();
         }
-        // TOP's middle: what 3D looks at when switched to
+        // 2D's middle: what 3D looks at when switched to
         const cross = $('.t3-cross');
         function showCross() { cross.hidden = !camera.isOrthographicCamera || follow; }
         function views() {
-            // 3D and TOP look north (north up on the screen); SIDE looks
-            // across the runway. N / E: north / east in the runway frame.
+            // 3D and 2D look north (north up on the screen).
+            // N / E: north / east in the runway frame.
             const b = bounds(), ca = (b.a0 + b.a1) / 2, cc = (b.c0 + b.c1) / 2;
-            const span = Math.max(b.a1 - b.a0, (b.c1 - b.c0) * 1.6, 8);
             const tt = frame0.true_track * Math.PI / 180;
             const N = new THREE.Vector3(Math.cos(tt), 0, -Math.sin(tt)), E = new THREE.Vector3(Math.sin(tt), 0, Math.cos(tt));
             let n0 = Infinity, n1 = -Infinity, e0 = Infinity, e1 = -Infinity;
@@ -1312,19 +1308,18 @@
             const south = (k) => mid.clone().addScaledVector(N, -ns * k);
             return {
                 '3d': [south(0.85).setY(ns * 0.45), mid.clone().setY(0.5)],
-                side: [new THREE.Vector3(ca, span * 0.06, b.c0 - span * 0.9), new THREE.Vector3(ca, 1, cc)],
-                top: [south(0.002).setY(ns * 1.1), mid.clone()],
+                '2d': [south(0.002).setY(ns * 1.1), mid.clone()],
             };
         }
-        // 3D and TOP each keep their own scale: 3D the camera's offset from
-        // what it looks at, TOP the height it sees and its turn; what is
+        // 3D and 2D each keep their own scale: 3D the camera's offset from
+        // what it looks at, 2D the height it sees and its turn; what is
         // looked at is shared. Not while flying (the last kept stays).
         let view = '3d';
-        const kept = { '3d': null, top: null };
+        const kept = { '3d': null, '2d': null };
         function keepView() {
-            if (anim || !(view in kept)) return;
+            if (anim) return;
             const off = camera.position.clone().sub(controls.target);
-            kept[view] = view === 'top' ? { h: seenHeight(), az: Math.atan2(off.x, off.z) } : { off };
+            kept[view] = view === '2d' ? { h: seenHeight(), az: Math.atan2(off.x, off.z) } : { off };
         }
         // the kept view of name around the present target ([pos, tgt]), or null
         function keptView(name) {
@@ -1336,23 +1331,23 @@
             const off = new THREE.Vector3(Math.sin(k.az) * 0.002, 1, Math.cos(k.az) * 0.002).setLength(d);
             return [t.clone().add(off), t];
         }
-        // TOP: the perspective camera flies over, then the orthographic one
-        // takes over showing the same; the other views start from the
-        // perspective one showing what TOP showed. The view's own button
+        // 2D: the perspective camera flies over, then the orthographic one
+        // takes over showing the same; 3D starts from the perspective one
+        // showing what 2D showed. The view's own button
         // again (or instant: a new track, the ground changed) starts it afresh.
         function setView(name, instant) {
-            if (instant) { kept['3d'] = kept.top = null; }
+            if (instant) { kept['3d'] = kept['2d'] = null; }
             else if (name !== view) keepView();
             const v = (name !== view && !instant && keptView(name)) || views()[name];
             view = name;
             const zoom = 2 / (2 * Math.tan(persp.fov * Math.PI / 360) * v[0].distanceTo(v[1]));
-            if (name !== 'top') useCamera(persp);
+            if (name !== '2d') useCamera(persp);
             if (instant) {
                 if (camera.isOrthographicCamera) camera.zoom = zoom;
                 camera.position.copy(v[0]); controls.target.copy(v[1]); anim = null;
                 camera.updateProjectionMatrix();
-                if (name === 'top') useCamera(ortho);
-            } else if (name === 'top' && !camera.isOrthographicCamera) {
+                if (name === '2d') useCamera(ortho);
+            } else if (name === '2d' && !camera.isOrthographicCamera) {
                 flyCam(v[0], v[1], 0, 0, () => useCamera(ortho));
             } else {
                 flyCam(v[0], v[1], 0, zoom);
