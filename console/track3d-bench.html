@@ -26,7 +26,7 @@ nothing is sent anywhere.
                                         as live; with 15 they fill in a minute but hold a
                                         fifteenth of the points)
         &labels=1                       LABELS on
-        &view=top                       the TOP plan view (orthographic) instead of 3D
+        &view=2d                        the 2D plan view (orthographic) instead of 3D
         &map=../track3d-map-RJFF.json   a ground map (else the grid only)
         &arp=33.5859,130.4508           the centre (default: Fukuoka airport's ARP)
     track3d-bench.html?run=all          50, 200 and 500 one after another, then a table
@@ -60,7 +60,7 @@ per second, the mean and the 95th percentile frame time, the longest frame
     const N = run ? SERIES[run.i] : Math.max(1, Math.min(2000, parseInt(q.get('n'), 10) || 200));
     const WARP = Math.max(1, Math.min(60, parseFloat(q.get('warp')) || 1));
     const LABELS = q.get('labels') === '1';
-    const TOP = q.get('view') === 'top';
+    const TWO_D = q.get('view') === '2d' || q.get('view') === 'top';   // top: its old name
     const arp = (q.get('arp') || '33.5859,130.4508').split(',').map(Number);
     const TRAIL_S = 900, FILL_TICKS = Math.ceil(TRAIL_S / WARP) + 2, MEASURE_MS = 20000;
     const box = document.getElementById('bench');
@@ -119,10 +119,10 @@ per second, the mean and the 95th percentile frame time, the longest frame
     });
     view.openSky();
     if (view.mapOnly) view.mapOnly(true);
-    // TOP once the ground is there (its button works from then on)
-    if (TOP) {
-        const topBtn = document.querySelector('[data-view="top"]');
-        const press = () => { topBtn.click(); };
+    // 2D once the ground is there (its button works from then on)
+    if (TWO_D) {
+        const btn2d = document.querySelector('[data-view="2d"]');
+        const press = () => { btn2d.click(); };
         setTimeout(press, 1500);
     }
 
@@ -149,13 +149,13 @@ per second, the mean and the 95th percentile frame time, the longest frame
             n: N, points: points(), labels: LABELS, fps: Math.round(1000 / mean * 10) / 10,
             mean: Math.round(mean * 10) / 10, p95: Math.round(pct(0.95) * 10) / 10, max: Math.round(s[s.length - 1]),
             long: longTasks ? longTasks.length : null, longMax: longTasks && longTasks.length ? Math.round(Math.max(...longTasks)) : null,
-            size: `${innerWidth}x${innerHeight}@${devicePixelRatio}`, top: TOP,
+            size: `${innerWidth}x${innerHeight}@${devicePixelRatio}`, top: TWO_D,
         };
     }
     const line = r => `${String(r.n).padStart(4)} ac ${String(r.points).padStart(7)} pts  ${String(r.fps).padStart(5)} fps  mean ${r.mean} p95 ${r.p95} max ${r.max} ms` +
         (r.long === null ? '' : `  long ${r.long}${r.longMax ? ' (max ' + r.longMax + ' ms)' : ''}`);
     function table(results) {
-        return results.map(line).join('\n') + `\n${results[0].size}${results[0].labels ? ' LABELS' : ''}${results[0].top ? ' TOP' : ''}  ${navigator.userAgent.match(/(Edg|Chrome|Firefox|Version)\/[\d.]+/g)?.join(' ') || ''}`;
+        return results.map(line).join('\n') + `\n${results[0].size}${results[0].labels ? ' LABELS' : ''}${results[0].top ? ' 2D' : ''}  ${navigator.userAgent.match(/(Edg|Chrome|Firefox|Version)\/[\d.]+/g)?.join(' ') || ''}`;
     }
     function show(text, copy) {
         box.innerHTML = '';
@@ -174,7 +174,7 @@ per second, the mean and the 95th percentile frame time, the longest frame
             frames.length = 0;
         }
         if (!measuring) {
-            show(`TRACK 3D bench  ${N} aircraft, warp x${WARP}${LABELS ? ', LABELS' : ''}${TOP ? ', TOP' : ''}\nfilling the lines: ${ticks}/${FILL_TICKS} s  (${points().toLocaleString('en-US')} points)`);
+            show(`TRACK 3D bench  ${N} aircraft, warp x${WARP}${LABELS ? ', LABELS' : ''}${TWO_D ? ', 2D' : ''}\nfilling the lines: ${ticks}/${FILL_TICKS} s  (${points().toLocaleString('en-US')} points)`);
             return;
         }
         const left = Math.ceil((MEASURE_MS - (performance.now() - startAt)) / 1000);

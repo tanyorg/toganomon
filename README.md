@@ -194,11 +194,12 @@ This starts three containers:
   go-around the whole loop (the approach, the climb and the aircraft's
   next arrival within an hour, the go-around part in amber), the runway, a compass and, if you made one, a land/sea map.
   Pick a UTC day and a movement, or click a MOVEMENTS row. Drag to turn the
-  view, wheel to zoom; **3D / SIDE / TOP** switch it (3D and TOP north up;
-  TOP is a plan view, one scale over the whole screen and every aircraft
-  straight above where it is: there a drag moves the map and a right drag
-  turns it). 3D and TOP each keep their own scale while the page is open,
-  looking at the same place; a view's button pressed again resets it,
+  view, wheel to zoom; **3D / 2D** switch it (both north up; 2D is a plan
+  view, one scale over the whole screen and every aircraft straight above
+  where it is: there a drag moves the map and a right drag turns it, and a
+  faint cross marks the middle, where 3D will look). 3D and 2D each keep
+  their own scale while the page is open, looking at the same place; a
+  view's button pressed again resets it,
   **FOLLOW** keeps the aircraft in the middle, **HEIGHT ×** stretches
   heights only. The strip below is the height over time with the selected
   altitude (dotted), the position source and the events; click it or the
