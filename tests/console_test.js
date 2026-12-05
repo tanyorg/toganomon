@@ -11,6 +11,8 @@ const S = require(path.join(__dirname, '..', 'console', 'stats.js'));
 const K = require(path.join(__dirname, '..', 'console', 'clock.js'));
 const M = require(path.join(__dirname, '..', 'console', 'movements.js'));
 const X = require(path.join(__dirname, '..', 'console', 'wx.js'));
+const H = require(path.join(__dirname, '..', 'console', 'header.js'));
+const VERSION = require(path.join(__dirname, '..', 'console', 'version.js'));
 const R = require(path.join(__dirname, '..', 'console', 'routes.js'));
 const TK = require(path.join(__dirname, '..', 'console', 'tracked.js'));
 
@@ -515,6 +517,33 @@ t('Wx.parseTaf: FM groups, PROB30 TEMPO, AMD', () => {
     assert.strictEqual(iso(f.changes[0].to), '2026-10-29T03:00:00.000Z');
     assert.strictEqual(iso(f.changes[2].to), '2026-10-29T12:00:00.000Z');
     assert.strictEqual(X.formatWind(f.wind), '180°/10kt');
+});
+
+t('Header: the METAR and TAF rows, the raw reports', () => {
+    const m = X.parseMetar('RJFF 050600Z 15013G25KT 9999 FEW025 SCT045 BKN060 20/15 Q1016 NOSIG', new Date('2026-12-05T06:21:00Z'));
+    const b = H.metarBlocks(m, new Date('2026-12-05T06:21:00Z'), 90, 180);
+    assert.deepStrictEqual(b.map(x => x.k), ['', 'WIND', 'VIS', 'SKY', 'T/D', 'QNH']);
+    assert.strictEqual(b[0].v, '0600Z 21m');
+    assert.strictEqual(b[0].cls, 'hd-age ');
+    assert.deepStrictEqual(b[1].v, { text: '150°/13kt', gust: 'G25' });
+    assert.deepStrictEqual(b.slice(2).map(x => x.v), ['10km+', 'FEW025', '20/15℃', '1016hPa']);
+    assert.strictEqual(H.metarBlocks(m, new Date('2026-12-05T07:40:00Z'), 90, 180)[0].cls, 'hd-age stale-warn');
+    assert.strictEqual(H.metarBlocks(m, new Date('2026-12-05T08:10:00Z'), 60, 120)[0].cls, 'hd-age stale-alert');
+    assert.deepStrictEqual(H.metarBlocks(null), []);
+
+    const taf = 'TAF RJFF 050505Z 0506/0612 16018KT 9999 FEW020 TEMPO 0508/0513 17023G33KT BECMG 0521/0600 29007KT';
+    const f = X.parseTaf(taf, new Date('2026-12-05T06:21:00Z'));
+    const tb = H.tafBlocks(f, new Date('2026-12-05T06:21:00Z'));
+    assert.deepStrictEqual(tb.map(x => x.v.text || x.v), ['0505Z', '0506/0612', '160°/18kt', 'TEMPO 0508/0513']);
+    assert.strictEqual(H.tafBlocks(f, new Date('2026-12-05T14:00:00Z'))[3].v, 'BECMG 0521/0600');
+    const late = H.tafBlocks(f, new Date('2026-12-06T12:00:00Z'));
+    assert.strictEqual(late[1].v, '0506/0612 EXPIRED');
+    assert.strictEqual(late[1].cls, 'stale-alert');
+
+    assert.deepStrictEqual(H.rawText(m.raw, taf), { metar: m.raw,
+        taf: 'TAF RJFF 050505Z 0506/0612 16018KT 9999 FEW020\nTEMPO 0508/0513 17023G33KT\nBECMG 0521/0600 29007KT' });
+    assert.deepStrictEqual(H.rawText(null, null), { metar: 'NOT AVAILABLE', taf: 'NOT AVAILABLE' });
+    assert.match(VERSION, /^\d+\.\d+\.\d+(\+dev)?$/);
 });
 
 t('Movements.routeCell: the whole route, stops, a route that does not fit', () => {

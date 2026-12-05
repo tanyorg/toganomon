@@ -20,34 +20,8 @@ body {
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
-header {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px 20px;
-    padding: 6px 16px;
-    background: var(--panel);
-    border-bottom: 1px solid var(--line);
-}
-.airport { display: flex; align-items: baseline; gap: 8px; }
-.icao { font-size: 1.3rem; font-weight: bold; color: var(--accent); letter-spacing: 0.05em; }
-.brand { font-size: 0.7rem; color: var(--dim); }
-.wx { flex: 1 1 320px; min-width: 0; font-size: 0.72rem; }
-.wx-line { display: flex; gap: 8px; white-space: nowrap; overflow: hidden; }
-.wx-label { flex: none; width: 3.5em; color: var(--dim); }
-.wx-text { overflow: hidden; text-overflow: ellipsis; }
-/* the TAF: one line (its change groups run on) until clicked open, then a line each */
-.wx-fold { cursor: pointer; }
-.wx-fold.open { white-space: normal; }
-.wx-fold.open .wx-text { white-space: pre-line; }
-.wx-age { flex: none; min-width: 3.5em; color: var(--ok); font-variant-numeric: tabular-nums; }
-.wx-age:empty { display: none; }
-.stale-warn { color: #e3b341; }
-.stale-alert { color: #f85149; }
-.clocks { display: flex; gap: 12px; }
-.clock { display: flex; flex-direction: column; align-items: flex-end; }
-.clock-label { font-size: 0.6rem; color: var(--dim); letter-spacing: 0.08em; }
-.clock-val { font-size: 1.05rem; color: var(--ok); font-variant-numeric: tabular-nums; }
+/* the header: header.css (header.js); its airport in the accent colour */
+header.hd { --hd-accent: var(--accent); }
 
 main { flex: 1; min-height: 0; }
 main iframe { display: block; width: 100%; height: 100%; border: 0; }

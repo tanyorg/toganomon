@@ -14,22 +14,12 @@
     <link rel="stylesheet" href="movements.css?v=8f25f70b">
     <link rel="stylesheet" href="tracked.css?v=293955be">
     <link rel="stylesheet" href="track3d.css?v=547767eb">
-    <link rel="stylesheet" href="console.css?v=c6f3a157">
+    <link rel="stylesheet" href="header.css?v=fc049259">
+    <link rel="stylesheet" href="console.css?v=b1c4b39f">
 </head>
 <body>
     <header>
-        <div class="airport">
-            <span class="icao" id="icao">----</span>
-            <span class="brand">toganomon</span>
-        </div>
-        <div class="wx">
-            <div class="wx-line"><span class="wx-label">METAR</span><span id="metarAge" class="wx-age"></span><span id="metar" class="wx-text">--</span></div>
-            <div class="wx-line wx-fold" id="tafLine" title="click: the whole TAF"><span class="wx-label">TAF</span><span id="tafAge" class="wx-age"></span><span id="taf" class="wx-text">--</span></div>
-        </div>
-        <div class="clocks">
-            <div class="clock"><span class="clock-label">UTC</span><span id="clockUtc" class="clock-val">--:--:--</span></div>
-            <div class="clock"><span class="clock-label" id="clockLocalLabel">LOCAL</span><span id="clockLocal" class="clock-val">--:--:--</span></div>
-        </div>
+        <!-- header.js puts the airport and the software before these, the clocks and the weather after -->
         <div class="base-group" id="baseGroup" role="group" aria-label="ground map">
             <button class="base-btn" data-base="tar1090" title="the ground: the tar1090 map">tar1090</button><button class="base-btn" data-base="3d" title="the ground: TRACK 3D (again: SKY, every aircraft live)">3D</button>
         </div>
@@ -78,9 +68,11 @@
 
     <script src="/web/goaround.js?v=39d2e1a0"></script>
     <script src="clock.js?v=4d61bac0"></script>
-    <script src="wx.js?v=a695d611"></script>
-    <script src="float.js?v=8d56813f"></script>
+    <script src="wx.js?v=3b5bf40d"></script>
+    <script src="float.js?v=305e5790"></script>
     <script src="wind.js?v=c55758f3"></script>
+    <script src="version.js?v=2e41019f"></script>
+    <script src="header.js?v=8fde7f13"></script>
     <script src="stats.js?v=551b8a11"></script>
     <script src="routes.js?v=b75cd2a6"></script>
     <script src="movements.js?v=0584d6e4"></script>
@@ -93,6 +85,6 @@
     <script src="lib/three-0.147.0/LineSegments2.js?v=281c6bc3"></script>
     <script src="lib/three-0.147.0/Line2.js?v=69ea3ded"></script>
     <script src="track3d.js?v=2ceb6ee5"></script>
-    <script src="console.js?v=d6ff4042"></script>
+    <script src="console.js?v=2dadb625"></script>
 </body>
 </html>

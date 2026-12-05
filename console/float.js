@@ -101,6 +101,28 @@
         return Number.isFinite(t) ? Math.max(h, t) : h;
     };
 
+    // The header can grow or shrink after the windows are placed: pinned
+    // windows follow its bottom edge, the others are put back below it.
+    const headerWatchers = [];
+    let headerObserved = false;
+    function watchHeader(fn) {
+        headerWatchers.push(fn);
+        if (headerObserved || typeof ResizeObserver === 'undefined') return;
+        const h = document.querySelector('header');
+        if (!h) return;
+        headerObserved = true;
+        let last = null;
+        new ResizeObserver(() => {
+            const b = h.getBoundingClientRect().bottom;
+            if (b === last) return;
+            const first = last === null;
+            last = b;
+            if (first) return;
+            for (const f of headerWatchers) f();
+            Float.reflow();
+        }).observe(h);
+    }
+
     let zTop = 0;
     const made = new Map();          // key -> { el, handle, resizable }
 
@@ -232,6 +254,7 @@
             Float.save();
         });
         window.addEventListener('resize', () => { if (!el.hidden) position(); });
+        watchHeader(() => { if (!el.hidden && pinned) position(); });
         const initial = remember && typeof s.open === 'boolean' ? s.open : opts.open !== false;
         if (initial) setOpen(true);
         else {

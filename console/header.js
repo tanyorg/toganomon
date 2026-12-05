@@ -1,0 +1,203 @@
+// toganomon console: the header, shared by the toganomon console and
+// soranomon. In one row, never wrapped: the airport large over two lines,
+// the software and its version over two small ones, the page's own parts
+// (the ground switch, its window buttons: whatever the page put in the
+// header), the clocks, then the METAR and the TAF decoded, taking what
+// width is left. A click on the weather shows the raw reports over the
+// page (the TAF one change group a line); a click outside or Esc hides them.
+//
+//   const hd = Header.mount(headerElement, {
+//       name: 'toganomon',              // the software
+//       version: 'v0.7.0',              // its version (and versionTitle: a tooltip)
+//       metar: '/toganomon/metar.txt',  // the raw reports, read every wxMs (300000)
+//       taf: '/toganomon/taf.txt',
+//       metarWarn: 90, metarAlert: 180, // the METAR's age (minutes) in amber, in red
+//       timeZone: 'Asia/Tokyo',         // the second clock (default: the browser's)
+//       onMetar(raw) {},                // each METAR read (the RWY/WIND window)
+//   });
+//   -> { setIcao(icao), setVersion(text, title), refresh() }
+//
+// The airport is the METAR's station until setIcao() names it. Needs
+// clock.js, wind.js and wx.js; header.css.
+(function (root) {
+    'use strict';
+
+    const Wx = root.Wx || (typeof require === 'function' ? require('./wx.js') : null);
+    const AGE_MS = 30000;            // the ages and the TAF's next change drawn again
+
+    // the rows' blocks, DOM-free (tests/console_test.js): [{ k, v, cls }]
+    // (v a string, or { text, gust } for a wind)
+    function metarBlocks(m, now, warn, alert) {
+        if (!m) return [];
+        const age = Wx.minutesSince(m.obsTime, now);
+        return [
+            { k: '', v: `${Wx.formatZulu(m.obsTime)} ${Wx.formatAge(age)}`, cls: 'hd-age ' + levelClass(Wx.metarLevel(age, warn, alert)) },
+            { k: 'WIND', v: windValue(m.wind), cls: 'hd-wind' },
+            { k: 'VIS', v: m.vis || '---', cls: 'hd-vis' },
+            { k: 'SKY', v: m.sky || '---', cls: '' },
+            { k: 'T/D', v: Wx.formatTempDew(m), cls: 'hd-temp' },
+            { k: 'QNH', v: m.qnh || '---', cls: 'hd-qnh' },
+        ];
+    }
+
+    function tafBlocks(f, now) {
+        if (!f) return [];
+        const level = Wx.tafLevel(f.validTo, now);
+        return [
+            { k: '', v: Wx.formatZulu(f.issueTime), cls: 'hd-issue' },
+            { k: 'VALID', v: (f.validText || '---') + (level === 'alert' ? ' EXPIRED' : ''), cls: levelClass(level) },
+            { k: 'WND', v: windValue(f.wind), cls: 'hd-wind' },
+            { k: 'NEXT', v: Wx.formatChange(Wx.nextChange(f, now)), cls: 'hd-change' },
+        ];
+    }
+
+    const levelClass = l => (l === 'warn' ? 'stale-warn' : l === 'alert' ? 'stale-alert' : '');
+    const windValue = w => ({ text: Wx.formatWind(w && Object.assign({}, w, { gust: null })), gust: w && w.gust !== null ? `G${w.gust}` : null });
+
+    // the raw reports for the box: the TAF one change group a line
+    function rawText(metar, taf) {
+        return { metar: metar || 'NOT AVAILABLE', taf: taf ? Wx.tafLines(taf).join('\n') : 'NOT AVAILABLE' };
+    }
+
+    function mount(header, options) {
+        const o = Object.assign({ name: 'toganomon', version: '', versionTitle: '', metar: null, taf: null, wxMs: 300000,
+            metarWarn: 90, metarAlert: 180, timeZone: null, onMetar: null }, options || {});
+        const el = (tag, cls, text) => {
+            const e = document.createElement(tag);
+            if (cls) e.className = cls;
+            if (text !== undefined) e.textContent = text;
+            return e;
+        };
+
+        header.classList.add('hd');
+        // the airport and the software
+        const icao = el('span', 'hd-icao', '----');
+        const name = el('span', 'hd-name', o.name);
+        const version = el('span', 'hd-version', o.version);
+        if (o.versionTitle) version.title = o.versionTitle;
+        const soft = el('div', 'hd-soft');
+        soft.append(name, version);
+        const ident = el('div', 'hd-ident');
+        ident.append(icao, soft);
+        // the clocks
+        const clocks = el('div', 'hd-clocks');
+        const clock = label => {
+            const c = el('div', 'hd-clock');
+            const l = el('span', 'hd-clock-label', label);
+            const v = el('span', 'hd-clock-val', '--:--:--');
+            c.append(l, v);
+            clocks.append(c);
+            return { l, v };
+        };
+        const utc = clock('UTC'), local = clock('LOCAL');
+        // the weather
+        const wx = el('div', 'hd-wx');
+        wx.tabIndex = 0;
+        wx.title = 'click: the raw METAR and TAF';
+        const row = label => {
+            const r = el('div', 'hd-row');
+            r.append(el('span', 'hd-label', label));
+            const body = el('span', 'hd-blocks', '--');
+            r.append(body);
+            wx.append(r);
+            return body;
+        };
+        const metarRow = row('METAR'), tafRow = row('TAF');
+        const raw = el('div', 'hd-raw');
+        raw.hidden = true;
+
+        header.prepend(ident);
+        header.append(clocks, wx, raw);
+
+        let fixedIcao = null;
+        const last = { metar: null, taf: null, metarRaw: null, tafRaw: null, metarFailed: false, tafFailed: false };
+
+        function blocks(target, list, failed) {
+            if (!list.length) { target.textContent = failed ? 'NOT AVAILABLE' : '--'; return; }
+            target.replaceChildren(...list.map(b => {
+                const s = el('span', 'hd-block');
+                if (b.k) s.append(el('span', 'hd-k', b.k));
+                const v = el('span', 'hd-v' + (b.cls ? ' ' + b.cls : ''));
+                if (typeof b.v === 'string') v.textContent = b.v;
+                else {
+                    v.textContent = b.v.text;
+                    if (b.v.gust) v.append(el('span', 'hd-gust', b.v.gust));
+                }
+                s.append(v);
+                return s;
+            }));
+        }
+
+        function draw() {
+            const now = new Date();
+            blocks(metarRow, metarBlocks(last.metar, now, o.metarWarn, o.metarAlert), last.metarFailed);
+            blocks(tafRow, tafBlocks(last.taf, now), last.tafFailed);
+            if (!fixedIcao) icao.textContent = (last.metar && last.metar.icao) || (last.taf && last.taf.icao) || '----';
+            if (!raw.hidden) fillRaw();
+        }
+
+        function fillRaw() {
+            const t = rawText(last.metarRaw, last.tafRaw);
+            raw.replaceChildren(el('span', 'hd-raw-k', 'METAR'), t.metar, el('span', 'hd-raw-k', 'TAF'), t.taf);
+        }
+
+        async function read(url) {
+            const res = await fetch(url, { cache: 'no-store' });
+            if (!res.ok) throw new Error(res.status);
+            return (await res.text()).trim();
+        }
+
+        // a failed read keeps the last report (its age goes on)
+        async function refresh() {
+            if (o.metar) {
+                try {
+                    const t = await read(o.metar);
+                    const m = t ? Wx.parseMetar(t) : null;
+                    if (m) { last.metar = m; last.metarRaw = m.raw; }
+                    last.metarFailed = !m && !last.metar;
+                    if (m && o.onMetar) o.onMetar(m.raw);
+                } catch (e) { last.metarFailed = !last.metar; }
+            }
+            if (o.taf) {
+                try {
+                    const t = await read(o.taf);
+                    const f = t ? Wx.parseTaf(t) : null;
+                    if (f) { last.taf = f; last.tafRaw = f.raw; }
+                    last.tafFailed = !f && !last.taf;
+                } catch (e) { last.tafFailed = !last.taf; }
+            }
+            draw();
+        }
+
+        // the raw reports over the page, under the weather
+        function show(on) {
+            raw.hidden = !on;
+            if (!on) return;
+            fillRaw();
+            raw.style.left = Math.max(16, Math.min(wx.offsetLeft, header.clientWidth - raw.offsetWidth - 16)) + 'px';
+        }
+        wx.addEventListener('click', () => show(raw.hidden));
+        wx.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); show(raw.hidden); } });
+        document.addEventListener('pointerdown', e => { if (!raw.hidden && !wx.contains(e.target) && !raw.contains(e.target)) show(false); });
+        document.addEventListener('keydown', e => { if (e.key === 'Escape' && !raw.hidden) show(false); });
+
+        const zone = o.timeZone || Clock.browserZone();
+        Clock.start({ utc: utc.v, local: local.v, label: local.l, timeZone: zone });
+        refresh();
+        if (o.wxMs > 0) setInterval(refresh, o.wxMs);
+        setInterval(draw, AGE_MS);
+
+        return {
+            setIcao(c) { fixedIcao = c || null; icao.textContent = c || '----'; draw(); },
+            setVersion(text, title) { version.textContent = text || ''; version.title = title || ''; },
+            refresh,
+        };
+    }
+
+    const Header = { mount, metarBlocks, tafBlocks, rawText };
+    if (typeof module !== 'undefined' && module.exports) {
+        module.exports = Header;
+        return;
+    }
+    root.Header = Header;
+})(typeof window !== 'undefined' ? window : globalThis);
