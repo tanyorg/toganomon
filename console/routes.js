@@ -39,6 +39,7 @@
     const ENDS_KM = 60;          // ... or this far beyond a leg's ends
     const HEAD_TOL = 100;        // ... or heading this far from the next airport (deg)
     const ARRIVING_KM = 60;      // no heading check this close to the next airport (vectors)
+                                 // or to the leg's start (a departure turning out, ANA1277 RWY16 for RJCC)
 
     // 'JAL300  ' -> { code: 'JAL', num: '300' }; null for no airline callsign
     function parse(callsign) {
@@ -71,7 +72,7 @@
 
     // Is an aircraft at pos ({ lat, lon, track }) plausibly flying legs?
     // true when it is near one leg (its great circle and between its ends)
-    // and, unless close to that leg's end, heading roughly for it; false
+    // and, unless close to that leg's ends, heading roughly for it; false
     // when near none; null without a position or the airports' positions.
     function check(legs, airports, pos) {
         if (!Array.isArray(legs) || legs.length < 2 || !pos || !Number.isFinite(pos.lat) || !Number.isFinite(pos.lon)) return null;
@@ -89,7 +90,7 @@
             const at = Math.acos(Math.max(-1, Math.min(1, Math.cos(dAP / KM_PER_RAD) / Math.cos(xt / KM_PER_RAD)))) * KM_PER_RAD
                 * (angDiff(bearing(a, P), bearing(a, b)) <= 90 ? 1 : -1);
             if (Math.abs(xt) > Math.max(NEAR_KM, LONG_LEG * dAB) || at < -ENDS_KM || at > dAB + ENDS_KM) continue;
-            if (dPB > ARRIVING_KM && Number.isFinite(pos.track) && angDiff(pos.track, bearing(P, b)) > HEAD_TOL) continue;
+            if (dPB > ARRIVING_KM && dAP > ARRIVING_KM && Number.isFinite(pos.track) && angDiff(pos.track, bearing(P, b)) > HEAD_TOL) continue;
             return true;
         }
         return known ? false : null;

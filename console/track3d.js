@@ -24,6 +24,9 @@
 //                                      // other half of a go-around)
 //   v.openDay('2026-12-01')            // list a UTC day's movements
 //   v.setMap(url)                      // the ground map, when it is known only later
+//   v.mapOnly(on) / v.mapOnly()        // MAP ONLY on or off / is it
+//   v.openSky()                        // live, every aircraft and none in front (SKY):
+//                                      // the picker's first entry; a click on one shows it live
 //   options for live: aircraft: 'data/aircraft.json', traces: 'data/traces/'
 //   (readsb's), arp: [lat, lon] (else the map's or coverage's)
 //   routes: { base: '/routes/', codes: 'icao' } (console/routes.js loaded):
@@ -398,6 +401,59 @@
         return trails;
     }
 
+    // One other aircraft's line in the live view, kept between seconds:
+    // points [start, start + n) of pos / col (xyz and rgb, 3 floats each)
+    // and ts (their times). trailSync brings it in step with the trail's
+    // points p (skyUpdate: new ones at the end, old ones gone from the
+    // front) converting only the new points (conv(q) -> [x, y, z, r, g, b]):
+    // the work of a second is the aircraft's new point, not its 900.
+    // Returns what changed in the arrays: { full: true } (grown, moved or
+    // all new) or { from, count } (floats), or null for nothing.
+    function trailBuf(cap) {
+        cap = Math.max(16, cap | 0);
+        return { cap, start: 0, n: 0, pos: new Float32Array(cap * 3), col: new Float32Array(cap * 3), ts: new Float64Array(cap) };
+    }
+    function trailSync(b, p, conv) {
+        let full = false;
+        // gone from the front (or, if the trail is not a continuation, all of it)
+        const first = p.length ? p[0][0] : Infinity;
+        while (b.n && b.ts[b.start] < first) { b.start++; b.n--; }
+        if (!b.n) b.start = 0;
+        const lastT = b.n ? b.ts[b.start + b.n - 1] : -Infinity;
+        let i = p.length;
+        while (i > 0 && p[i - 1][0] > lastT) i--;
+        if (b.n && (i === 0 || p[i - 1][0] !== lastT)) { b.start = 0; b.n = 0; i = 0; full = true; }    // not ours: anew
+        const add = p.length - i;
+        if (!add) return full ? { full } : null;
+        if (b.start + b.n + add > b.cap) {
+            // to the front, and twice as big if it does not fit
+            if (b.n + add > b.cap) {
+                let cap = b.cap;
+                while (cap < (b.n + add) * 1.25) cap *= 2;
+                const nb = trailBuf(cap);
+                nb.pos.set(b.pos.subarray(b.start * 3, (b.start + b.n) * 3));
+                nb.col.set(b.col.subarray(b.start * 3, (b.start + b.n) * 3));
+                nb.ts.set(b.ts.subarray(b.start, b.start + b.n));
+                Object.assign(b, nb, { n: b.n });
+            } else {
+                b.pos.copyWithin(0, b.start * 3, (b.start + b.n) * 3);
+                b.col.copyWithin(0, b.start * 3, (b.start + b.n) * 3);
+                b.ts.copyWithin(0, b.start, b.start + b.n);
+            }
+            b.start = 0;
+            full = true;
+        }
+        const at = b.start + b.n;
+        for (let k = 0; k < add; k++) {
+            const q = p[i + k], v = conv(q), j = (at + k) * 3;
+            b.pos[j] = v[0]; b.pos[j + 1] = v[1]; b.pos[j + 2] = v[2];
+            b.col[j] = v[3]; b.col[j + 1] = v[4]; b.col[j + 2] = v[5];
+            b.ts[at + k] = q[0];
+        }
+        b.n += add;
+        return full ? { full } : { from: at * 3, count: add * 3 };
+    }
+
     // ---------- geometry and time line ----------
 
     // UTC day file of a time (unix seconds).
@@ -688,7 +744,7 @@
         validateRecord, parseLines, parseFile, saveDoc, saveName, offlineHtml, dayName, partnerOf, chainOf, reframe,
         phaseAt, buildSamples, segments, sampleAt, oppositeEnd, groundFrame, spanSide, movementItems, clock, day, copyText, esc, addLayer,
         parseCoverage, coverageBoxes, hasDay, GAP_S, MAX_POINTS, COV_LEVELS, COV_MIN_BAD,
-        enOf, heightOf, fromTrace, livePoint, liveState, liveList, altHsl, skyUpdate, OTHERS_TRAIL_S, LIVE_FREEZE_S, FLY_MAX_POINTS, FLY_LEG_GAP_S,
+        enOf, heightOf, fromTrace, livePoint, liveState, liveList, altHsl, skyUpdate, trailBuf, trailSync, OTHERS_TRAIL_S, LIVE_FREEZE_S, FLY_MAX_POINTS, FLY_LEG_GAP_S,
     };
     if (typeof module !== 'undefined' && module.exports) {
         module.exports = Track3D;
@@ -1605,6 +1661,10 @@
             pickLive = true;
             pick.innerHTML = '';
             const list = liveList(doc);
+            const all = document.createElement('option');
+            all.value = 'sky';
+            all.textContent = '— SKY: ALL AIRCRAFT —';
+            pick.appendChild(all);
             const hex = live ? live.hex : null;
             if (hex && !list.some(x => x.hex === hex)) {
                 const a = recs && recs[0].kind === 'fly' && recs[0].hex === hex ? recs[0] : null;
@@ -1626,6 +1686,7 @@
         }
         pick.onchange = () => {
             if (pickLive) {
+                if (pick.value === 'sky') { if (live) openSky(); return; }
                 const hex = pick.value.startsWith('live:') ? pick.value.slice(5) : '';
                 const x = liveList(liveDoc).find(y => y.hex === hex);
                 if (hex && (!live || hex !== live.hex || live.state !== 'live')) openLive({ hex, flight: x ? x.flight : null });
@@ -1815,6 +1876,26 @@
             } else message('Waiting for a position…');
             startSky(ctx);
         }
+        // SKY: every aircraft live (the sky's lines), none in front, over the
+        // ground of today's last movement (else north up around the ARP)
+        async function openSky() {
+            if (!o.aircraft) { message('Live needs the aircraft option.'); return; }
+            stopLive();
+            live = null;
+            const seq = ++liveSeq;
+            ++loadSeq;
+            message('Loading…');
+            if (mapLoad) await mapLoad;
+            const c = await liveContext();
+            if (seq !== liveSeq) return;
+            if (!c.arp) { message('Live needs the airport\'s reference point (the map, coverage.json or the arp option).'); return; }
+            if (c.day) day = c.day;
+            const ctx = { arp: c.arp, elev: c.elev, qnh: c.qnh };
+            showGround(c.ground || { center: c.arp, true_track: 0, rwy: null }, 'SKY · ● LIVE');
+            message('');
+            startSky(ctx);
+            fillLivePick(liveDoc);
+        }
         function showLive(r) {
             const head = !S || !recs || recs[0].kind !== 'fly' || cur >= T1() - 0.5;
             const keepCam = !!(recs && recs[0].kind === 'fly' && recs[0].hex === r.hex);
@@ -1976,39 +2057,89 @@
         }
         // the other aircraft: a thin line each, coloured by height, and a dot at its head
         let pickOthers = [];
+        // The other aircraft's lines are kept from one second to the next
+        // (trailSync): a second adds a point to each, it does not build
+        // them all again. Built anew when what the points are drawn in
+        // changes: the ground's frame, HEIGHT x or the airport's elevation.
+        const otherLines = new Map();      // hex -> { tr, buf, line }
+        let othersKey = null;
+        const othersMat = new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.55 });
+        function dropOther(hex) {
+            const L = otherLines.get(hex);
+            if (!L) return;
+            othersG.remove(L.line);
+            L.line.geometry.dispose();
+            otherLines.delete(hex);
+        }
+        function syncOther(tr, conv) {
+            let L = otherLines.get(tr.hex);
+            if (L && L.tr !== tr) { dropOther(tr.hex); L = null; }    // a new trail for the same aircraft
+            if (!L) {
+                L = { tr, buf: trailBuf(Math.ceil(OTHERS_TRAIL_S * 1.25)), line: null };
+                otherLines.set(tr.hex, L);
+            }
+            const was = L.buf.pos;
+            const ch = trailSync(L.buf, tr.p, conv);
+            const b = L.buf;
+            if (!L.line || b.pos !== was) {      // first, or grown: new arrays
+                if (L.line) { othersG.remove(L.line); L.line.geometry.dispose(); }
+                const g = new THREE.BufferGeometry();
+                g.setAttribute('position', new THREE.BufferAttribute(b.pos, 3).setUsage(THREE.DynamicDrawUsage));
+                g.setAttribute('color', new THREE.BufferAttribute(b.col, 3).setUsage(THREE.DynamicDrawUsage));
+                L.line = new THREE.Line(g, othersMat);
+                L.line.userData.hex = tr.hex;
+                L.line.frustumCulled = false;
+                othersG.add(L.line);
+            } else if (ch) {
+                for (const name of ['position', 'color']) {
+                    const at = L.line.geometry.getAttribute(name);
+                    if (ch.full) at.updateRange.count = -1;
+                    else { at.updateRange.offset = ch.from; at.updateRange.count = ch.count; }
+                    at.needsUpdate = true;
+                }
+            }
+            L.line.geometry.setDrawRange(b.start, b.n);
+            if (ch) L.line.geometry.boundingSphere = null;      // picking finds it again
+            return L;
+        }
         function buildOthers() {
-            dispose(othersG);
+            for (let i = othersG.children.length - 1; i >= 0; i--) {     // the heads: anew each time (one point each)
+                const ob = othersG.children[i];
+                if (ob.isPoints) { othersG.remove(ob); ob.geometry.dispose(); ob.material.dispose(); }
+            }
             pickOthers = [];
             labelsBtn.hidden = !sky;
             codesBtn.hidden = !sky || !rt || !rt.ready();
-            if (!sky || !frame0) { placeLabels([]); labelMain(null); return; }
+            if (!sky || !frame0) {
+                for (const hex of [...otherLines.keys()]) dropOther(hex);
+                placeLabels([]); labelMain(null); return;
+            }
             const north = { center: sky.ctx.arp, true_track: 0 };
+            const key = [frame0.center, frame0.true_track, exag, sky.ctx.elev || 0, sky.ctx.arp].join('|');
+            if (key !== othersKey) {
+                for (const hex of [...otherLines.keys()]) dropOther(hex);
+                othersKey = key;
+            }
             const heads = [], headCol = [], hexes = [], tags = [];
             const col = new THREE.Color();
+            const conv = q => {
+                const [a, c] = reframe(q[1], q[2], north, frame0);
+                const [hh, ss, ll] = altHsl(q[3] + (sky.ctx.elev || 0));
+                col.setHSL(hh / 360, ss / 100, ll / 100);
+                return [a, Y(q[3]), c, col.r, col.g, col.b];
+            };
+            for (const hex of [...otherLines.keys()]) if (!sky.trails.has(hex)) dropOther(hex);
             for (const tr of sky.trails.values()) {
-                const pos = [], cols = [];
-                for (const q of tr.p) {
-                    const [a, c] = reframe(q[1], q[2], north, frame0);
-                    const [hh, ss, ll] = altHsl(q[3] + (sky.ctx.elev || 0));
-                    col.setHSL(hh / 360, ss / 100, ll / 100);
-                    pos.push(a, Y(q[3]), c);
-                    cols.push(col.r, col.g, col.b);
-                }
-                if (tr.p.length >= 2) {
-                    const g = new THREE.BufferGeometry();
-                    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-                    g.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
-                    const line = new THREE.Line(g, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.55 }));
-                    line.userData.hex = tr.hex;
-                    othersG.add(line);
-                    pickOthers.push(line);
-                }
-                heads.push(...pos.slice(-3));
-                headCol.push(...cols.slice(-3));
+                if (!tr.p.length) continue;
+                const L = syncOther(tr, conv);
+                const b = L.buf;
+                if (b.n >= 2) pickOthers.push(L.line);
+                const j = (b.start + b.n - 1) * 3;
+                heads.push(b.pos[j], b.pos[j + 1], b.pos[j + 2]);
+                headCol.push(b.col[j], b.col[j + 1], b.col[j + 2]);
                 hexes.push(tr.hex);
-                const n = pos.length;
-                tags.push({ tr, x: pos[n - 3], y: pos[n - 2], z: pos[n - 1],
-                    color: '#' + col.setRGB(cols[n - 3], cols[n - 2], cols[n - 1]).getHexString() });
+                tags.push({ tr, x: b.pos[j], y: b.pos[j + 1], z: b.pos[j + 2],
+                    color: '#' + col.setRGB(b.col[j], b.col[j + 1], b.col[j + 2]).getHexString() });
             }
             placeLabels(tags);
             if (heads.length) {
@@ -2195,7 +2326,11 @@
 
         // the aircraft shown live (frozen too), or null
         const liveHex = () => (recs ? (recs[0].kind === 'fly' ? recs[0].hex : null) : live ? live.hex : null);
-        const api = { openMovement, openDay, openLive, append, stopLive, liveHex, resize, setT, setMap, play: (from, sp) => { if (sp) setSpeed(sp); if (isNum(from)) setT(from); setPlaying(true); } };
+        const mapOnly = on => {
+            if (on !== undefined && !!on !== el.classList.contains('t3-max')) setMax(!!on);
+            return el.classList.contains('t3-max');
+        };
+        const api = { openMovement, openDay, openLive, openSky, append, stopLive, liveHex, resize, setT, setMap, mapOnly, play: (from, sp) => { if (sp) setSpeed(sp); if (isNum(from)) setT(from); setPlaying(true); } };
         return api;
     };
 })(typeof window !== 'undefined' ? window : globalThis);

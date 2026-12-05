@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TRACK 3D bench · toganomon</title>
+<link rel="stylesheet" href="track3d.css">
+<style>
+    html, body { margin: 0; height: 100%; background: #0d1117; color: #c9d1d9; font: 12px ui-monospace, Menlo, Consolas, monospace; }
+    #view { position: fixed; inset: 0; display: flex; flex-direction: column; }
+    #bench { position: fixed; right: 10px; bottom: 10px; z-index: 10; background: rgba(13, 17, 23, 0.92); border: 1px solid #30363d;
+        border-radius: 6px; padding: 8px 10px; min-width: 330px; white-space: pre; line-height: 1.45; }
+    #bench b { color: #e6edf3; }
+    #bench button { font: inherit; background: #21262d; color: #c9d1d9; border: 1px solid #30363d; border-radius: 4px; padding: 2px 8px; cursor: pointer; }
+</style>
+</head>
+<body>
+<!--
+TRACK 3D load test: the live SKY view (track3d.js openSky) fed with made-up
+aircraft instead of aircraft.json. Nothing is fetched from a receiver and
+nothing is sent anywhere.
+
+    track3d-bench.html?n=200            200 aircraft
+        &warp=15                        seconds of flight per real second (default 1: the
+                                        900 s lines take 15 min to fill, one point a second
+                                        as live; with 15 they fill in a minute but hold a
+                                        fifteenth of the points)
+        &labels=1                       LABELS on
+        &map=../track3d-map-RJFF.json   a ground map (else the grid only)
+        &arp=33.5859,130.4508           the centre (default: Fukuoka airport's ARP)
+    track3d-bench.html?run=all          50, 200 and 500 one after another, then a table
+
+It fills the lines first (900 s of flight), then measures for 20 s: frames
+per second, the mean and the 95th percentile frame time, the longest frame
+(the once-a-second rebuild shows there) and long tasks (Chromium only).
+-->
+<div id="view"></div>
+<div id="bench">starting…</div>
+<script src="lib/three-0.147.0/three.min.js"></script>
+<script src="lib/three-0.147.0/OrbitControls.js"></script>
+<script src="lib/three-0.147.0/LineSegmentsGeometry.js"></script>
+<script src="lib/three-0.147.0/LineGeometry.js"></script>
+<script src="lib/three-0.147.0/LineMaterial.js"></script>
+<script src="lib/three-0.147.0/LineSegments2.js"></script>
+<script src="lib/three-0.147.0/Line2.js"></script>
+<script src="track3d.js"></script>
+<script>
+'use strict';
+(function () {
+    const q = new URLSearchParams(location.search);
+    const RUN_KEY = 'toganomon.bench.run';
+    const SERIES = [50, 200, 500];
+    let run = null;
+    try { run = JSON.parse(sessionStorage.getItem(RUN_KEY)); } catch (e) { run = null; }
+    if (q.get('run') === 'all') {
+        run = { i: 0, results: [] };
+        sessionStorage.setItem(RUN_KEY, JSON.stringify(run));
+    }
+    const N = run ? SERIES[run.i] : Math.max(1, Math.min(2000, parseInt(q.get('n'), 10) || 200));
+    const WARP = Math.max(1, Math.min(60, parseFloat(q.get('warp')) || 1));
+    const LABELS = q.get('labels') === '1';
+    const arp = (q.get('arp') || '33.5859,130.4508').split(',').map(Number);
+    const TRAIL_S = 900, FILL_TICKS = Math.ceil(TRAIL_S / WARP) + 2, MEASURE_MS = 20000;
+    const box = document.getElementById('bench');
+    try { localStorage.setItem('toganomon.track3d.labels', LABELS ? 'on' : 'off'); } catch (e) { /* default */ }
+
+    // made-up aircraft: straight lines at 250-480 kt inside +-200 km, turning back at the edge
+    let seed = 12345;
+    const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+    const KM_LAT = 111.2, KM_LON = 111.2 * Math.cos(arp[0] * Math.PI / 180);
+    const fleet = [];
+    for (let i = 0; i < N; i++) {
+        fleet.push({
+            hex: 'f' + (0x10000 + i).toString(16).slice(-5),
+            flight: 'BEN' + (100 + i),
+            x: (rnd() * 2 - 1) * 180, y: (rnd() * 2 - 1) * 180,
+            trk: rnd() * 360, gs: 250 + rnd() * 230,
+            alt: Math.round((1000 + rnd() * 39000) / 25) * 25, vs: Math.round((rnd() * 2 - 1) * 1500),
+        });
+    }
+    const t0 = Math.floor(Date.now() / 1000);
+    let ticks = 0;
+    function step(dt) {
+        for (const a of fleet) {
+            const km = a.gs * 1.852 * dt / 3600, r = a.trk * Math.PI / 180;
+            a.x += km * Math.sin(r);
+            a.y += km * Math.cos(r);
+            if (Math.abs(a.x) > 200 || Math.abs(a.y) > 200) { a.trk = (a.trk + 180) % 360; a.x = Math.max(-200, Math.min(200, a.x)); a.y = Math.max(-200, Math.min(200, a.y)); }
+            a.alt = Math.max(500, Math.min(41000, a.alt + a.vs * dt / 60));
+            if (a.alt <= 500 || a.alt >= 41000) a.vs = -a.vs;
+        }
+    }
+    function doc() {
+        if (ticks) step(WARP);
+        const now = t0 + ticks * WARP;
+        ticks++;
+        return {
+            now, messages: 0,
+            aircraft: fleet.map(a => ({
+                hex: a.hex, flight: a.flight + '  ', alt_baro: Math.round(a.alt), gs: a.gs, track: a.trk, baro_rate: a.vs,
+                lat: arp[0] + a.y / KM_LAT, lon: arp[1] + a.x / KM_LON, seen_pos: 0.1, seen: 0.1, mlat: [], tisb: [],
+            })),
+        };
+    }
+    const realFetch = window.fetch.bind(window);
+    window.fetch = (url, init) => {
+        if (String(url).includes('bench-aircraft.json')) {
+            return Promise.resolve(new Response(JSON.stringify(doc()), { headers: { 'Content-Type': 'application/json' } }));
+        }
+        if (String(url).includes('bench-none/')) return Promise.resolve(new Response('', { status: 404 }));
+        return realFetch(url, init);
+    };
+
+    const view = Track3D.mount(document.getElementById('view'), {
+        base: 'bench-none/', aircraft: 'bench-aircraft.json', traces: 'bench-none/', coverage: 'bench-none/coverage.json',
+        map: q.get('map') || null, arp,
+    });
+    view.openSky();
+    if (view.mapOnly) view.mapOnly(true);
+
+    // frames
+    const frames = [];
+    let measuring = false, lastF = performance.now(), longTasks = [], startAt = 0;
+    function frame(now) {
+        if (measuring) frames.push(now - lastF);
+        lastF = now;
+        requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+    try {
+        new PerformanceObserver(l => { if (measuring) for (const e of l.getEntries()) longTasks.push(e.duration); })
+            .observe({ type: 'longtask', buffered: false });
+    } catch (e) { longTasks = null; }
+
+    const points = () => N * Math.min(ticks, Math.floor(TRAIL_S / WARP) + 1);
+    function result() {
+        const s = frames.slice().sort((a, b) => a - b);
+        const mean = s.reduce((x, y) => x + y, 0) / s.length;
+        const pct = p => s[Math.min(s.length - 1, Math.floor(p * s.length))];
+        return {
+            n: N, points: points(), labels: LABELS, fps: Math.round(1000 / mean * 10) / 10,
+            mean: Math.round(mean * 10) / 10, p95: Math.round(pct(0.95) * 10) / 10, max: Math.round(s[s.length - 1]),
+            long: longTasks ? longTasks.length : null, longMax: longTasks && longTasks.length ? Math.round(Math.max(...longTasks)) : null,
+            size: `${innerWidth}x${innerHeight}@${devicePixelRatio}`,
+        };
+    }
+    const line = r => `${String(r.n).padStart(4)} ac ${String(r.points).padStart(7)} pts  ${String(r.fps).padStart(5)} fps  mean ${r.mean} p95 ${r.p95} max ${r.max} ms` +
+        (r.long === null ? '' : `  long ${r.long}${r.longMax ? ' (max ' + r.longMax + ' ms)' : ''}`);
+    function table(results) {
+        return results.map(line).join('\n') + `\n${results[0].size}${results[0].labels ? ' LABELS' : ''}  ${navigator.userAgent.match(/(Edg|Chrome|Firefox|Version)\/[\d.]+/g)?.join(' ') || ''}`;
+    }
+    function show(text, copy) {
+        box.innerHTML = '';
+        box.append(text);
+        if (copy) {
+            const b = document.createElement('button');
+            b.textContent = 'COPY';
+            b.onclick = () => navigator.clipboard.writeText(copy).then(() => { b.textContent = 'COPIED'; }, () => { b.textContent = 'select the text'; });
+            box.append('\n', b);
+        }
+    }
+    const timer = setInterval(() => {
+        if (!measuring && ticks >= FILL_TICKS) {
+            measuring = true;
+            startAt = performance.now();
+            frames.length = 0;
+        }
+        if (!measuring) {
+            show(`TRACK 3D bench  ${N} aircraft, warp x${WARP}${LABELS ? ', LABELS' : ''}\nfilling the lines: ${ticks}/${FILL_TICKS} s  (${points().toLocaleString('en-US')} points)`);
+            return;
+        }
+        const left = Math.ceil((MEASURE_MS - (performance.now() - startAt)) / 1000);
+        if (left > 0) { show(`TRACK 3D bench  ${N} aircraft\nmeasuring… ${left} s  (${points().toLocaleString('en-US')} points)`); return; }
+        clearInterval(timer);
+        measuring = false;
+        const r = result();
+        if (run) {
+            run.results.push(r);
+            run.i++;
+            if (run.i < SERIES.length) {
+                sessionStorage.setItem(RUN_KEY, JSON.stringify(run));
+                location.replace(location.pathname + location.search.replace(/([?&])run=all&?/, '$1'));
+                return;
+            }
+            sessionStorage.removeItem(RUN_KEY);
+            const t = table(run.results);
+            show('TRACK 3D bench: done\n' + t, t);
+            console.log('BENCH\n' + t);
+            return;
+        }
+        const t = table([r]);
+        show('TRACK 3D bench: done\n' + t, t);
+        console.log('BENCH\n' + t);
+    }, 500);
+})();
+</script>
+</body>
+</html>
