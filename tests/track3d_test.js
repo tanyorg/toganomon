@@ -264,6 +264,149 @@ t('coverageBoxes: lost share, level, height limit', () => {
     assert.deepStrictEqual(T.coverageBoxes(null, 5000), []);
 });
 
+// ---------- live ----------
+
+const ARP = [33.5859, 130.4510];
+const CTX = { arp: ARP, elev: 30, qnh: 1023.25, hex: 'abc123', flight: 'TST1', reg: 'JA01AB', type: 'B738' };
+// a trace point: [dt, lat, lon, alt, gs, track, flags, vrate, details, type]
+const tp = (dt, dlat, alt, over) => Object.assign([dt, ARP[0] + dlat, ARP[1], alt, 250, 0, 0, -500, null, 'adsb_icao'], over || {});
+
+t('enOf / heightOf: north-up km from the reference point, feet above the airport on QNH', () => {
+    const [n, e] = T.enOf(ARP[0] + 0.1, ARP[1] + 0.1, ARP);
+    assert.ok(Math.abs(n - 11.12) < 1e-9);
+    assert.ok(Math.abs(e - 11.12 * Math.cos((ARP[0] + 0.05) * Math.PI / 180)) < 1e-9);
+    assert.strictEqual(T.heightOf(3000, CTX), 3000 + 270 - 30);          // 10 hPa above standard
+    assert.strictEqual(T.heightOf('ground', CTX), 0);
+    assert.strictEqual(T.heightOf(null, CTX), null);
+    assert.strictEqual(T.heightOf(1000, { arp: ARP }), 1000);
+});
+
+t('fromTrace: both files merged, the last leg, stale and position-less points out, MLAT marked', () => {
+    const full = { icao: 'abc123', timestamp: 1796100000, trace: [
+        tp(0, -0.5, 9000), tp(10, -0.4, 8000, { 6: 2 }), tp(20, -0.3, 7000), tp(30, -0.2, 6000, { 6: 1 }),
+        tp(40, null, 5000, { 1: null }), tp(50, -0.1, 4000, { 9: 'mlat' }), tp(55, -0.09, null)] };
+    const recent = { icao: 'abc123', timestamp: 1796100040, trace: [tp(10, -0.1, 4000, { 9: 'mlat' }), tp(20, -0.05, 3000)] };
+    const r = T.fromTrace([full, recent, null, { trace: 'x' }], CTX);
+    assert.strictEqual(r.kind, 'fly');
+    assert.strictEqual(r.t0, 1796100010);                            // the new leg starts there
+    assert.deepStrictEqual(r.p.map(q => q[0]), [0, 10, 40, 50]);     // 30 stale, 40 no lat, 55 no height; 50 once
+    assert.deepStrictEqual(r.p.map(q => q[6]), [0, 0, 1, 0]);
+    assert.strictEqual(r.p[0][3], 8000 + 270 - 30);
+    assert.deepStrictEqual(r.frame, { rwy: null, center: ARP, true_track: 0 });
+    const v = T.validateRecord(r);
+    assert.strictEqual(v.key, 'abc123|fly|1796100010');
+    assert.strictEqual(v.rwy, null);
+    assert.strictEqual(v.liveFrom, null);
+    assert.strictEqual(T.fromTrace([], CTX).p.length, 0);
+    assert.strictEqual(T.validateRecord(T.fromTrace([], CTX)), null);   // nothing to draw yet
+});
+
+t('fromTrace: a long time without a position starts a new leg (landed and left out of range)', () => {
+    const G = T.FLY_LEG_GAP_S;
+    const d = { timestamp: 1796100000, trace: [tp(0, 0, 0), tp(60, 0.2, 16000), tp(70, 0.3, 16000, { 1: null }),
+        tp(60 + G, 0.3, 13000), tp(70 + G, 0.2, 12000)] };
+    const r = T.fromTrace([d], CTX);
+    assert.strictEqual(r.t0, 1796100000 + 60 + G);
+    assert.deepStrictEqual(r.p.map(q => q[3]), [13000 + 240, 12000 + 240]);
+    d.trace[3][0] = 59 + G;                 // a second short: one leg
+    assert.strictEqual(T.fromTrace([d], CTX).p.length, 4);
+});
+
+t('livePoint: a new position only, at the time it was heard', () => {
+    const ac = { hex: 'abc123', lat: ARP[0] + 0.01, lon: ARP[1], seen_pos: 0.4, alt_baro: 2000, gs: 180, baro_rate: -700,
+        nav_altitude_mcp: 3000 };
+    const q = T.livePoint(ac, 1796100090, 1796100000, CTX, 1796100100.4);
+    assert.deepStrictEqual(q.map(x => (typeof x === 'number' ? Math.round(x * 1000) / 1000 : x)),
+        [100, 1.112, 0, 2240, 180, -700, 0, 3000]);
+    assert.strictEqual(T.livePoint(ac, 1796100099.8, 1796100000, CTX, 1796100100.4), null);     // already have it
+    assert.strictEqual(T.livePoint(Object.assign({}, ac, { seen_pos: 5 }), null, 1796100000, CTX, 1796100100), null);   // old
+    assert.strictEqual(T.livePoint(Object.assign({}, ac, { lat: undefined }), null, 1796100000, CTX, 1796100100), null);
+    assert.strictEqual(T.livePoint(Object.assign({}, ac, { alt_baro: undefined }), null, 1796100000, CTX, 1796100100), null);
+    assert.strictEqual(T.livePoint(Object.assign({}, ac, { mlat: ['lat', 'lon'] }), null, 1796100000, CTX, 1796100100)[6], 1);
+    assert.strictEqual(T.livePoint(Object.assign({}, ac, { alt_baro: 'ground' }), null, 1796100000, CTX, 1796100100)[3], 0);
+});
+
+t('liveList: aircraft with a position, by callsign, hex-only last', () => {
+    const doc = { now: 1, aircraft: [
+        { hex: '86dd00', lat: 1, lon: 2, alt_baro: 4925, mlat: ['lat', 'lon'] },
+        { hex: 'ABC123', flight: 'JJP587  ', lat: 1, lon: 2, alt_baro: 12000 },
+        { hex: '8500aa', flight: 'ANA240', lat: 1, lon: 2, alt_baro: 'ground' },
+        { hex: '8500bb', flight: 'NOPOS1', alt_baro: 3000 },
+        { hex: '<x>', lat: 1, lon: 2 }, null] };
+    assert.deepStrictEqual(T.liveList(doc).map(x => [x.hex, x.label]), [
+        ['8500aa', 'ANA240 · GND'], ['abc123', 'JJP587 · 12,000 ft'], ['86dd00', '86DD00 · 4,925 ft (MLAT)']]);
+    assert.deepStrictEqual(T.liveList(null), []);
+});
+
+t('altHsl: tar1090 hues by height, grey on the ground', () => {
+    assert.deepStrictEqual(T.altHsl(0), [0, 0, 45]);
+    assert.deepStrictEqual(T.altHsl(null), [0, 0, 40]);
+    assert.strictEqual(T.altHsl(1000)[0], 26.3);
+    assert.strictEqual(T.altHsl(2000)[0], 32.5);
+    assert.strictEqual(T.altHsl(10000)[0], 112.5);          // halfway 9000 -> 11000: 85 -> 140
+    assert.strictEqual(T.altHsl(40000)[0], 300);
+    assert.strictEqual(T.altHsl(45000)[0], 300);
+});
+
+t('skyUpdate: new positions only, the trail kept short, gone aircraft dropped, the live one skipped', () => {
+    const trails = new Map();
+    const doc = (now, list) => ({ now, aircraft: list });
+    const a = (hex, lat, seen, over) => Object.assign({ hex, flight: 'F' + hex, lat, lon: ARP[1], seen_pos: seen, alt_baro: 5000 }, over || {});
+    T.skyUpdate(trails, doc(1000, [a('aaa111', ARP[0], 0.5), a('bbb222', ARP[0], 0.5), a('ccc333', ARP[0], 30)]), CTX, 'bbb222', 900);
+    assert.deepStrictEqual([...trails.keys()], ['aaa111']);          // bbb222 shown live, ccc333 position too old
+    assert.strictEqual(trails.get('aaa111').p[0][0], 999.5);         // absolute time it was heard
+    T.skyUpdate(trails, doc(1001, [a('aaa111', ARP[0] + 0.01, 1.5)]), CTX, null, 900);
+    assert.strictEqual(trails.get('aaa111').p.length, 1);            // the same position again
+    T.skyUpdate(trails, doc(1002, [a('aaa111', ARP[0] + 0.01, 0.2)]), CTX, null, 900);
+    assert.strictEqual(trails.get('aaa111').p.length, 2);
+    T.skyUpdate(trails, doc(1950, [a('aaa111', ARP[0] + 0.02, 0.1)]), CTX, null, 900);
+    assert.deepStrictEqual(trails.get('aaa111').p.map(q => q[0]), [1949.9]);   // older than 900 s gone
+    T.skyUpdate(trails, doc(1950 + T.LIVE_FREEZE_S, [a('aaa111', ARP[0] + 0.02, 99)]), CTX, null, 900);
+    assert.strictEqual(trails.has('aaa111'), false);                 // no new position for LIVE_FREEZE_S
+    T.skyUpdate(trails, doc(3000, [a('ddd444', ARP[0], 0)]), CTX, null, 900);
+    T.skyUpdate(trails, doc(3001, []), CTX, null, 900);
+    assert.strictEqual(trails.size, 0);                              // gone from aircraft.json
+    assert.strictEqual(T.skyUpdate(trails, null, CTX, null, 900), trails);
+});
+
+t('liveState: frozen when gone or silent for LIVE_FREEZE_S', () => {
+    assert.strictEqual(T.liveState(1000, true, 1000 + T.LIVE_FREEZE_S - 1), 'live');
+    assert.strictEqual(T.liveState(1000, true, 1000 + T.LIVE_FREEZE_S), 'frozen');
+    assert.strictEqual(T.liveState(1000, false, 1001), 'frozen');
+    assert.strictEqual(T.liveState(null, true, 1001), 'frozen');
+});
+
+t('a live record: phases, the LIVE event, SAVE without MLAT, its name', () => {
+    const raw = T.fromTrace([{ timestamp: 1796100000, trace: [tp(0, -0.3, 6000), tp(10, -0.2, 5000), tp(20, -0.1, 4000, { 9: 'mlat' })] }], CTX);
+    raw.p.push([30, -5, 0, 3000, 200, null, 0, null]);
+    raw.live_from = 1796100030;
+    const r = T.validateRecord(raw);
+    assert.strictEqual(r.liveFrom, 1796100030);
+    assert.deepStrictEqual(T.buildSamples([r]).map(s => s.phase), ['fly', 'fly', 'fly', 'live']);
+    const it = T.movementItems([r]);
+    assert.deepStrictEqual(it.map(x => [x.t, x.tag]), [[1796100030, 'LIVE']]);
+    assert.deepStrictEqual(T.movementItems([T.validateRecord(Object.assign({}, raw, { live_from: null }))]), []);
+    const doc = T.saveDoc([r]);
+    assert.deepStrictEqual(doc.records[0].p.map(q => q[0]), [0, 10, 30]);
+    assert.strictEqual(doc.records[0].live_from, 1796100030);
+    assert.strictEqual(doc.records[0].kind, 'fly');
+    assert.strictEqual(T.validateRecord(doc.records[0]).liveFrom, 1796100030);      // the saved file reads it back
+    assert.match(T.saveName([r]), /^track-\d{8}T\d{4}Z-TST1-live\.html$/);
+    // only arrivals, departures and live records
+    assert.strictEqual(T.validateRecord(Object.assign({}, raw, { kind: 'taxi' })), null);
+    // an arrival still needs its runway
+    assert.strictEqual(T.validateRecord(rec({ rwy: null })), null);
+});
+
+t('buildSamples: a live record drawn in a runway frame', () => {
+    const r = T.validateRecord(T.fromTrace([{ timestamp: 1796100000, trace: [tp(0, -0.1, 3000), tp(10, 0, 2000)] }], CTX));
+    const ground = { rwy: '34', center: ARP, true_track: 0, length_m: 2800 };
+    const s = T.buildSamples([r], ground);
+    assert.ok(Math.abs(s[1].a) < 1e-9 && Math.abs(s[0].a + 11.12) < 1e-9);
+    const turned = T.buildSamples([r], Object.assign({}, ground, { true_track: 90 }));
+    assert.ok(Math.abs(turned[0].c - 11.12) < 1e-6);      // south of the centre is right of an eastward runway
+});
+
 if (failed) {
     console.log(`${failed} failed`);
     process.exit(1);
