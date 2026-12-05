@@ -65,9 +65,12 @@ Part of the same family as [gnomon](https://github.com/tanyorg/gnomon)
     ground speed, sorted by any of them; MLAT positions in purple, no
     position (Mode S only) dimmed. A row selects the aircraft on the map;
     its **3D** shows it live in TRACK 3D.
-  - METAR and TAF in the header with the METAR's age (amber after 90
-    minutes, red after 180) and an expired TAF marked; UTC and local
-    clocks.
+  - The header: the airport, toganomon's version, UTC and local clocks,
+    and the METAR and TAF decoded (wind with its gust, visibility, cloud,
+    temperature/dew point, QNH; the TAF's validity, wind and the change
+    group in force or next). The METAR's age turns amber after 90
+    minutes, red after 180; an expired TAF is marked. A click on them
+    shows the raw reports, the TAF one change group a line.
   - A chime when a new go-around appears (after the first click on the
     page, as browsers require; `?chime=0` turns it off).
 
@@ -323,6 +326,8 @@ git checkout "$(git describe --tags --abbrev=0 origin/main)"   # the latest rele
 ```
 
 The [releases](https://github.com/tanyorg/toganomon/releases) say what changed.
+The console's header shows the version: a release as `v0.8.0`, `main`
+between releases as `v0.8.0+dev`.
 Until 1.0, a new minor version (0.2.0) may change the detection or the JSON
 output; a patch (0.1.1) only fixes bugs.
 

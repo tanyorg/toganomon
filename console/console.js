@@ -1,4 +1,4 @@
-// toganomon console: header (METAR / TAF / clocks), tar1090 map centred on
+// toganomon console: header (header.js), tar1090 map centred on
 // the airport, LAST 24H (Stats), WIND (Wind), GO-AROUNDS (GoAroundView) and
 // MOVEMENTS (Movements: a row shows that flight's trace on the map),
 // TRACKED AIRCRAFT (Tracked: a row selects that aircraft on the map, its
@@ -14,9 +14,10 @@
 //   /tar1090/, its data/aircraft.json and data/traces/    (ultrafeeder)
 // Query: ?tz=<IANA zone> for the second clock and the list (default: browser);
 //        ?chime=0: no chime for a new go-around.
-// The header shows how old the METAR is (amber after 90 min, red after 180)
-// and marks an expired TAF (Wx, wx.js); a click on the TAF opens it in
-// full, one change group a line.
+// The header (Header, header.js) shows the airport, the version
+// (version.js), the clocks and the METAR / TAF decoded: the METAR's age in
+// amber after 90 min, red after 180, an expired TAF marked; a click on
+// them shows the raw reports.
 // Pure helpers are in Console (module.exports for node tests).
 (function (root) {
     'use strict';
@@ -94,15 +95,18 @@
         return res.json();
     }
 
-    async function getText(url) {
-        const res = await fetch(url, { cache: 'no-store' });
-        if (!res.ok) throw new Error(res.status);
-        return (await res.text()).trim();
-    }
 
 
-    // WIND panel (wind.js); fed by loadAirport, loadWx and Stats' runway
+    // WIND panel (wind.js); fed by loadAirport, the header's METAR and Stats' runway
     const wind = Wind.mount($('windBody'));
+    // the header (header.js): the airport, the version, the clocks, METAR / TAF
+    const header = Header.mount(document.querySelector('header'), {
+        name: 'toganomon',
+        version: 'v' + root.TOGANOMON_VERSION,
+        metar: DATA + 'metar.txt', taf: DATA + 'taf.txt', wxMs: WX_MS,
+        timeZone,
+        onMetar: raw => wind.update({ metar: raw }),
+    });
     let stats = { setAirport() {} };     // Stats.mount below
 
     let mapSet = false, airport = null;
@@ -116,7 +120,7 @@
             if (a) wind.update({ airport: a });
             if (a && a.icao) stats.setAirport(a.icao);
             if (a && a.icao) {
-                $('icao').textContent = a.icao;
+                header.setIcao(a.icao);
                 document.title = `${a.icao} · toganomon console`;
             }
             if (!mapSet && a && a.arp) {
@@ -127,47 +131,7 @@
         if (!mapSet) setTimeout(loadAirport, 15000);
     }
 
-    // the raw reports as last read; their age is redrawn every AGE_MS
-    const wx = { metar: null, taf: null };
-    const AGE_MS = 30000;
-    const LEVEL_CLASS = { warn: 'stale-warn', alert: 'stale-alert' };
-
-    function showAge() {
-        const now = new Date();
-        const metarAge = Wx.minutesSince(Wx.metarTime(wx.metar, now), now);
-        const ml = wx.metar ? Wx.metarLevel(metarAge) : null;
-        $('metarAge').textContent = wx.metar ? Wx.formatAge(metarAge) : '';
-        $('metarAge').className = 'wx-age ' + (LEVEL_CLASS[ml] || '');
-        const tl = wx.taf ? Wx.tafLevel(Wx.tafValidTo(wx.taf, now), now) : null;
-        $('tafAge').textContent = tl === 'alert' ? 'EXPIRED' : '';
-        $('tafAge').className = 'wx-age ' + (LEVEL_CLASS[tl] || '');
-    }
-
-    async function loadWx() {
-        for (const kind of ['metar', 'taf']) {
-            try {
-                const t = await getText(DATA + kind + '.txt');
-                wx[kind] = t || null;
-                // the TAF one change group a line: shown as one line until opened
-                $(kind).textContent = (kind === 'taf' && t ? Wx.tafLines(t).join('\n') : t) || '--';
-                $(kind).title = t;
-                if (kind === 'metar') wind.update({ metar: t });
-            } catch (e) {
-                wx[kind] = null;
-                $(kind).textContent = 'NOT AVAILABLE';
-            }
-        }
-        showAge();
-    }
-
-    // a click on the TAF opens it in full, one change group a line, and closes it
-    $('tafLine').addEventListener('click', () => $('tafLine').classList.toggle('open'));
-
-    Clock.start({ utc: $('clockUtc'), local: $('clockLocal'), label: $('clockLocalLabel'), timeZone });
     loadAirport();
-    loadWx();
-    setInterval(loadWx, WX_MS);
-    setInterval(showAge, AGE_MS);
     const chimeOn = q.get('chime') !== '0';
     if (chimeOn) document.addEventListener('pointerdown', () => GoAroundView.unlockChime(), { once: true });
 
