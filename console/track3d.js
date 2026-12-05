@@ -1243,7 +1243,7 @@
             selG.add(lb);
         }
         function placeAircraft() {
-            if (!S) return;
+            if (!S) { labelMain(null); return; }
             const s = sampleAt(S, cur), p = P(s);
             ac.position.copy(p);
             ac.rotation.y = -s.hd;
@@ -1911,6 +1911,7 @@
             dispose(trackG); dispose(markG); dispose(selG);
             pickTracks = []; pickMarks = [];
             acG.visible = false;
+            labelMain(null);                    // no aircraft shown: its white label goes too
             title.textContent = text || '';
             clockEl.textContent = '';
             note.textContent = '';
