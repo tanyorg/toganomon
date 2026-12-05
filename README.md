@@ -306,10 +306,16 @@ go-around window, candidate radius, paths) is described in
 ```sh
 cd toganomon && git pull
 cd docker && docker compose pull --ignore-buildable && docker compose up -d --build
+docker compose restart web
 ```
 
+`restart web` makes nginx read `nginx.conf` again: it is mounted as a
+single file, and `git pull` replaces that file, so a running container
+keeps the old one (`up -d` does not recreate it, `nginx -s reload` does not
+help).
+
 That follows `main`. To stay on a release instead, check out its tag, then
-run the same `docker compose up -d --build`:
+run the same `docker compose up -d --build` and `docker compose restart web`:
 
 ```sh
 git fetch --tags
