@@ -34,21 +34,25 @@ header.hd > * { flex: none; }
 .hd-clock-val { font-size: 1.05rem; color: #3fb950; font-variant-numeric: tabular-nums; }
 
 /* the weather: two rows of blocks */
+/* a grid: the labels' column as wide as the widest label in the font the
+   browser has (a fixed width let METAR run into its time in Edge) */
 header.hd > .hd-wx {
     flex: 1 1 0;
     min-width: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 3px;
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    column-gap: 8px;
+    row-gap: 3px;
+    align-items: baseline;
     overflow: hidden;
     cursor: pointer;
     font-size: 0.72rem;
     outline: none;
 }
 .hd-wx:focus-visible { box-shadow: 0 0 0 1px #30363d; border-radius: 3px; }
-.hd-row { display: flex; align-items: baseline; white-space: nowrap; overflow: hidden; }
-.hd-label { flex: none; width: 3.8em; color: #8b949e; }
-.hd-blocks { min-width: 0; }
+.hd-row { display: contents; }
+.hd-label { color: #8b949e; white-space: nowrap; }
+.hd-blocks { min-width: 0; white-space: nowrap; overflow: hidden; }
 .hd-block { margin-right: 12px; }
 .hd-k { margin-right: 4px; color: #8b949e; font-size: 0.62rem; font-weight: bold; letter-spacing: 0.04em; }
 .hd-v { font-weight: bold; color: #c9d1d9; }
