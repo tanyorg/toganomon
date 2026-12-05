@@ -388,6 +388,17 @@ t('trailSync: only new points converted; the same lines as built anew', () => {
     assert.strictEqual(T.trailSync(b, [], conv), null);
     assert.strictEqual(b.n, 0);
 });
+t('pendRange: seconds not drawn add up; a full change wins', () => {
+    assert.strictEqual(T.pendRange(null, null), null);
+    assert.deepStrictEqual(T.pendRange(null, { from: 30, count: 3 }), { from: 30, count: 3 });
+    // three seconds in a background tab: one range over all three points
+    let p = null;
+    for (const from of [30, 33, 36]) p = T.pendRange(p, { from, count: 3 });
+    assert.deepStrictEqual(p, { from: 30, count: 9 });
+    assert.deepStrictEqual(T.pendRange(p, null), p);                       // nothing new
+    assert.strictEqual(T.pendRange(p, { full: true }), 'full');
+    assert.strictEqual(T.pendRange('full', { from: 39, count: 3 }), 'full');
+});
 t('skyUpdate: new positions only, the trail kept short, gone aircraft dropped, the live one skipped', () => {
     const trails = new Map();
     const doc = (now, list) => ({ now, aircraft: list });
