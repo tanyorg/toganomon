@@ -2091,7 +2091,8 @@
             // the list is not changed under an open drop-down
             if (pickLive && document.activeElement !== pick) fillLivePick(doc);
             const had = pickOthers.length > 0;
-            skyUpdate(K.trails, doc, K.ctx, live ? live.hex : null, OTHERS_TRAIL_S);
+            // the one shown is kept too (not drawn, buildOthers): let go, its line is there
+            skyUpdate(K.trails, doc, K.ctx, null, OTHERS_TRAIL_S);
             buildOthers();
             if (had !== pickOthers.length > 0) renderLegend();
             if (live && live.state === 'live') pollLive(doc);
@@ -2257,7 +2258,9 @@
                 return [a, Y(q[3]), c, col.r, col.g, col.b];
             };
             for (const hex of [...otherLines.keys()]) if (!sky.trails.has(hex)) dropOther(hex);
+            const shown = live ? live.hex : null;      // drawn as the one shown, not twice
             for (const tr of sky.trails.values()) {
+                if (tr.hex === shown) { dropOther(tr.hex); continue; }
                 if (!tr.p.length) continue;
                 const L = syncOther(tr, conv);
                 const b = L.buf;
