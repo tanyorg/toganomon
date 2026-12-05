@@ -1,14 +1,16 @@
 // toganomon console: header (METAR / TAF / clocks), tar1090 map centred on
 // the airport, LAST 24H (Stats), WIND (Wind), GO-AROUNDS (GoAroundView) and
-// MOVEMENTS (Movements: a row shows that flight's trace on the map) and
-// TRACK 3D (Track3D: one movement in 3D; while it is open a MOVEMENTS row
-// shows that movement there too).
+// MOVEMENTS (Movements: a row shows that flight's trace on the map),
+// TRACKED AIRCRAFT (Tracked: a row selects that aircraft on the map, its
+// 3D shows it live in TRACK 3D) and TRACK 3D (Track3D: one movement in
+// 3D, or aircraft live; while it is open a MOVEMENTS row shows that
+// movement there too).
 // Data, all from the same origin (docker/nginx.conf):
 //   /toganomon/summary.json, /toganomon/go-arounds.json,
 //   /toganomon/movements.json, /toganomon/tracks/         (toganomon.py)
 //   /toganomon/track3d-map-<ICAO>.json and its images      (tools/make_track3d_map.py, optional)
 //   /toganomon/metar.txt, /toganomon/taf.txt              (fetch_wx.py)
-//   /tar1090/                                             (ultrafeeder)
+//   /tar1090/, its data/aircraft.json and data/traces/    (ultrafeeder)
 // Query: ?tz=<IANA zone> for the second clock and the list (default: browser);
 //        ?chime=0: no chime for a new go-around.
 // The header shows how old the METAR is (amber after 90 min, red after 180)
@@ -21,6 +23,9 @@
     const SUMMARY_MS = 30000;
     const WX_MS = 300000;
     const MAP_ZOOM = 10;
+    const TAR1090_DATA = '/tar1090/data/';
+    // a ROUTE column / line when tools/make_routes.py writes to DATA/routes/
+    const ROUTES = { base: DATA + 'routes/' };
 
     // The airport's ARP as tar1090's view centre (lat, lon) and as its site
     // (SiteLat, SiteLon): its H button then comes back to the airport, and
@@ -52,7 +57,23 @@
         return '/tar1090/?' + p.toString();
     }
 
-    const Console = { mapUrl, traceUrl };
+    // tar1090 with one aircraft selected (TRACKED AIRCRAFT), at the zoom
+    // the map has: no lat/lon, so tar1090 follows the aircraft
+    function aircraftUrl(hex, airport, zoom) {
+        const p = new URLSearchParams({ icao: String(hex).toLowerCase(), zoom: String(zoom || MAP_ZOOM) });
+        setAirport(p, airport);
+        p.delete('lat');
+        p.delete('lon');
+        return '/tar1090/?' + p.toString();
+    }
+
+    // the zoom of a tar1090 URL, or null
+    function zoomOf(url) {
+        const m = /[?&]zoom=([0-9.]+)/.exec(String(url || ''));
+        return m ? m[1] : null;
+    }
+
+    const Console = { mapUrl, traceUrl, aircraftUrl, zoomOf };
     if (typeof module !== 'undefined' && module.exports) {
         module.exports = Console;
         return;
@@ -175,16 +196,19 @@
     // page): setAirport then hands it over.
     t3 = (() => {
         const el = $('t3Float');
-        if (!el || typeof Track3D === 'undefined' || typeof THREE === 'undefined') return { show() {}, open() {}, setAirport() {} };
-        let v = null, opened = false;
+        if (!el || typeof Track3D === 'undefined' || typeof THREE === 'undefined') return { show() {}, open() {}, setAirport() {}, live: null, liveHex: () => null };
+        let v = null, opened = false, pendingLive = null;
         const mapOf = a => (a && a.icao ? `${DATA}track3d-map-${a.icao}.json` : null);
-        const ensure = () => v || (v = Track3D.mount($('t3Body'), { base: DATA + 'tracks/', timeZone, map: mapOf(airport) }));
+        // live (TRACKED AIRCRAFT's 3D, the picker's SKY) from tar1090's data
+        const ensure = () => v || (v = Track3D.mount($('t3Body'), { base: DATA + 'tracks/', timeZone, map: mapOf(airport),
+            aircraft: TAR1090_DATA + 'aircraft.json', traces: TAR1090_DATA + 'traces/', routes: ROUTES }));
         const win = Float.make(el, {
             key: 't3', button: $('t3Btn'), resizable: true,
             at: w => ({ left: Math.max(Float.MARGIN, (window.innerWidth - w.offsetWidth) / 2), top: top() }),
             onOpen: () => {
                 ensure();
-                if (!opened) v.openDay(new Date().toISOString().slice(0, 10));
+                if (pendingLive) { v.openLive(pendingLive); pendingLive = null; }
+                else if (!opened) v.openDay(new Date().toISOString().slice(0, 10));
                 opened = true;
             },
             onResize: () => { if (v) v.resize(); },
@@ -206,6 +230,18 @@
             setAirport(a) {
                 if (v) v.setMap(mapOf(a));
             },
+            // one aircraft live ({ hex, flight, reg, type }), opening the window if needed
+            live(a) {
+                opened = true;
+                if (win.isOpen()) { ensure(); v.openLive(a); return; }
+                pendingLive = a;        // onOpen shows it
+                win.open();
+            },
+            // the aircraft shown live while the window is open, or null
+            liveHex() {
+                if (pendingLive) return pendingLive.hex.toLowerCase();
+                return win.isOpen() && v && v.liveHex ? v.liveHex() : null;
+            },
         };
     })();
     // MOVEMENTS: left of GO-AROUNDS when that is open, else at the right edge
@@ -221,7 +257,7 @@
     Movements.mount($('mvBody'), {
         url: DATA + 'movements.json', timeZone, pollMs: SUMMARY_MS,
         // a ROUTE column when tools/make_routes.py writes to DATA/routes/
-        routes: { base: DATA + 'routes/' }, icao: () => airport && airport.icao,
+        routes: ROUTES, icao: () => airport && airport.icao,
         onSelect: (m, v) => {
             if (m) $('map').src = traceUrl(v.params, airport);
             else if (airport) $('map').src = mapUrl(airport);
@@ -241,6 +277,17 @@
             const p = Movements.pulseOf(m, timeZone);
             wind.pulse(p.end, p.kind, p.text);
         }, i * 900)),
+    });
+    // TRACKED AIRCRAFT: below GO-AROUNDS' top, at the right edge (default)
+    Float.make($('tkFloat'), {
+        key: 'tk', button: $('tkBtn'), resizable: true,
+        at: el => ({ left: window.innerWidth - el.offsetWidth - Float.MARGIN, top: top() }),
+    });
+    Tracked.mount($('tkBody'), {
+        url: TAR1090_DATA + 'aircraft.json', routes: ROUTES, counts: $('tkCounts'),
+        onSelect: ac => { $('map').src = aircraftUrl(ac.hex, airport, zoomOf($('map').src)); },
+        onLive: t3.live ? ac => t3.live({ hex: ac.hex, flight: Tracked.callsignOf(ac), reg: ac.r || null, type: ac.t || null }) : null,
+        liveHex: () => t3.liveHex(),
     });
     stats = Stats.mount($('statsBody'), {
         url: DATA + 'summary.json', historyUrl: DATA + 'go-arounds.json', timeZone, pollMs: SUMMARY_MS,

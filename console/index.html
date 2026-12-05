@@ -12,6 +12,7 @@
     <link rel="stylesheet" href="stats.css?v=3e7ab781">
     <link rel="stylesheet" href="wind.css?v=d99efe32">
     <link rel="stylesheet" href="movements.css?v=8f25f70b">
+    <link rel="stylesheet" href="tracked.css?v=293955be">
     <link rel="stylesheet" href="track3d.css?v=547767eb">
     <link rel="stylesheet" href="console.css?v=8bf1a050">
 </head>
@@ -34,6 +35,7 @@
             <button class="win-btn" id="statsBtn" title="LAST 24H" aria-label="LAST 24H">📊</button>
             <button class="win-btn" id="gaBtn" title="GO-AROUNDS" aria-label="GO-AROUNDS">🛫</button>
             <button class="win-btn" id="mvBtn" title="MOVEMENTS" aria-label="MOVEMENTS">📋</button>
+            <button class="win-btn" id="tkBtn" title="TRACKED AIRCRAFT" aria-label="TRACKED AIRCRAFT">✈️</button>
             <button class="win-btn" id="t3Btn" title="TRACK 3D" aria-label="TRACK 3D">🧭</button>
         </nav>
     </header>
@@ -61,6 +63,11 @@
         <div class="float-body" id="mvBody"></div>
     </section>
 
+    <section class="float float-fill tk-window" id="tkFloat" aria-label="TRACKED AIRCRAFT" hidden>
+        <div class="float-bar"><span>TRACKED AIRCRAFT<span class="tk-counts" id="tkCounts"></span></span><button class="float-close" aria-label="close">×</button></div>
+        <div class="float-body" id="tkBody"></div>
+    </section>
+
     <section class="float float-fill t3-window" id="t3Float" aria-label="TRACK 3D" hidden>
         <div class="float-bar"><span>TRACK 3D</span><button class="float-close" aria-label="close">×</button></div>
         <div class="float-body" id="t3Body"></div>
@@ -74,6 +81,7 @@
     <script src="stats.js?v=551b8a11"></script>
     <script src="routes.js?v=14a2cd0c"></script>
     <script src="movements.js?v=0584d6e4"></script>
+    <script src="tracked.js?v=a53aa398"></script>
     <script src="lib/three-0.147.0/three.min.js?v=f34446bf"></script>
     <script src="lib/three-0.147.0/OrbitControls.js?v=b4c6e53f"></script>
     <script src="lib/three-0.147.0/LineSegmentsGeometry.js?v=3d263747"></script>
@@ -82,6 +90,6 @@
     <script src="lib/three-0.147.0/LineSegments2.js?v=281c6bc3"></script>
     <script src="lib/three-0.147.0/Line2.js?v=69ea3ded"></script>
     <script src="track3d.js?v=2ceb6ee5"></script>
-    <script src="console.js?v=9edbc32a"></script>
+    <script src="console.js?v=b67c7a6e"></script>
 </body>
 </html>
