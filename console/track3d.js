@@ -68,7 +68,8 @@
 // moves the map, a right drag (two fingers) turns it, the wheel zooms.
 // 3D and TOP each keep their own scale (and turn, and 3D its tilt) while
 // the page is open: back in one, it is as you left it, looking at where
-// the other looked; its button pressed again starts it afresh.
+// the other looked; its button pressed again starts it afresh. TOP marks
+// its middle (what 3D will look at) with a faint cross, unless FOLLOW.
 // MAP ONLY (or the m key) gives the whole window to the view: the side
 // panel and the time strip are hidden until it is pressed again (or Esc).
 //   v.openLive({ hex, flight, reg, type })   needs the options aircraft and traces
@@ -801,6 +802,7 @@
 <div class="t3-main">
   <div class="t3-view">
     <div class="t3-gl"></div>
+    <div class="t3-cross" hidden></div>
     <div class="t3-tools">
       <button type="button" data-view="3d">3D</button><button type="button" data-view="side">SIDE</button><button type="button" data-view="top">TOP</button>
       <button type="button" class="t3-follow" aria-pressed="true">FOLLOW</button>
@@ -1288,7 +1290,11 @@
             controls.minPolarAngle = 0;
             controls.maxPolarAngle = top ? 0 : Math.PI * 0.495;
             controls.update();
+            showCross();
         }
+        // TOP's middle: what 3D looks at when switched to
+        const cross = $('.t3-cross');
+        function showCross() { cross.hidden = !camera.isOrthographicCamera || follow; }
         function views() {
             // 3D and TOP look north (north up on the screen); SIDE looks
             // across the runway. N / E: north / east in the runway frame.
@@ -1711,7 +1717,7 @@
         }
         el.querySelectorAll('[data-view]').forEach(b => { b.onclick = () => { if (frame0) { setFollow(false); setView(b.dataset.view); } }; });
         const followBtn = $('.t3-follow');
-        function setFollow(f) { follow = f; followBtn.setAttribute('aria-pressed', String(f)); if (f) anim = null; }
+        function setFollow(f) { follow = f; followBtn.setAttribute('aria-pressed', String(f)); if (f) anim = null; showCross(); }
         followBtn.onclick = () => setFollow(!follow);
         $('.t3-exag').onchange = ev => { exag = +ev.target.value; if (S) buildTrack(); buildCoverage(); buildOthers(); };
         // MAP ONLY: the view alone in the window
