@@ -203,6 +203,12 @@ This starts three containers:
   **Keep these pictures to yourself:** the pattern of holes shows where
   the receiver is (terrain and buildings around it), even though no
   position is stored. MLAT positions are not used for it.
+  How heavy is the live view? On an ordinary laptop (Ryzen 7 5700U with
+  its built-in Radeon, 16 GB, Edge), 500 aircraft with 15 minutes of
+  lines each (450,000 points) kept 60 fps with LABELS on or off, and
+  turning the view with the mouse stayed smooth.
+  `console/track3d-bench.html?n=500&labels=1` measures it on your own
+  computer with made-up aircraft; nothing is fetched or sent.
 - **The map is tar1090.** toganomon only tells it which aircraft, day,
   time span and zoom to show; tar1090 draws the rest:
   - The track colour is the barometric altitude, as in the ALTITUDE bar at
