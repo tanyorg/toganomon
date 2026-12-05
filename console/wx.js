@@ -1,7 +1,16 @@
-// toganomon console: how old the METAR is and whether the TAF still holds,
-// from the raw text (metar.txt / taf.txt). DOM-free (tests/console_test.js);
-// also used by airband's METAR / TAF decoders.
+// toganomon console: the METAR and TAF decoded for the header (header.js),
+// how old the METAR is and whether the TAF still holds, from the raw text
+// (metar.txt / taf.txt). DOM-free (tests/console_test.js). The wind groups
+// are read by Wind.parseWindToken (wind.js, loaded first).
 //
+//   Wx.parseMetar(raw, now)     { raw, icao, obsTime, wind, vis, sky, temp, dew, qnh, trend } or null
+//   Wx.parseTaf(raw, now)       { raw, icao, issueTime, validFrom, validTo, validText, wind,
+//                                 changes: [{ type, period, from, to, wind }] } or null
+//   Wx.nextChange(taf, now)     the change group in force now or next, or null
+//   Wx.formatWind(w)            "040°/5kt G15", "VRB/3kt", "CALM", "---"
+//   Wx.formatZulu(date)         "0930Z"
+//   Wx.formatTempDew(m)         "16/08℃", "-02/-05℃"
+//   Wx.formatChange(c)          "TEMPO 0508/0513", "FM060300", "NONE"
 //   Wx.metarTime(raw, now)      observation time (Date) of a METAR, or null
 //   Wx.tafValidTo(raw, now)     end of a TAF's validity (Date), or null
 //   Wx.minutesSince(date, now)  whole minutes, or null without a date
@@ -83,7 +92,134 @@
         return lines.map(l => l.join(' '));
     }
 
-    const Wx = { resolveDayTime, metarTime, tafValidTo, minutesSince, formatAge, metarLevel, tafLevel, tafLines };
+    // ---------- decoding (moved from soranomon's metar.js / taf.js) ----------
+    function windToken(t) {
+        const W = root.Wind || (typeof require === 'function' ? require('./wind.js') : null);
+        return W ? W.parseWindToken(t) : null;
+    }
+    const temp = s => (s.startsWith('M') ? -parseInt(s.slice(1), 10) : parseInt(s, 10));
+    const TREND = ['NOSIG', 'BECMG', 'TEMPO'];
+
+    function parseMetar(raw, now = new Date()) {
+        const tk = tokens(raw);
+        if (tk.length < 2) return null;
+        const r = { raw: tk.join(' '), icao: null, obsTime: null, wind: null, vis: null, sky: null, temp: null, dew: null, qnh: null, trend: null };
+        // the station by its place (SHRA, TSRA, AUTO are four letters too)
+        let i = 0;
+        if (tk[i] === 'METAR' || tk[i] === 'SPECI') i++;
+        if (tk[i] === 'COR') i++;
+        if (/^[A-Z]{4}$/.test(tk[i])) r.icao = tk[i++];
+        // the trend and the remarks are not the observation
+        let end = tk.findIndex((t, k) => k >= i && (t === 'RMK' || TREND.includes(t)));
+        if (end === -1) end = tk.length;
+        const rmk = tk.indexOf('RMK', end);
+        if (TREND.includes(tk[end])) r.trend = tk.slice(end, rmk === -1 ? undefined : rmk).join(' ');
+        for (const t of tk.slice(i, end)) {
+            let m;
+            if (!r.obsTime && (m = t.match(/^(\d{2})(\d{2})(\d{2})Z$/))) {
+                r.obsTime = resolveDayTime(+m[1], +m[2], +m[3], now);
+            } else if (!r.wind && windToken(t)) {
+                r.wind = windToken(t);
+            } else if (r.wind && !r.wind.calm && (m = t.match(/^(\d{3})V(\d{3})$/))) {
+                r.wind.varFrom = +m[1];
+                r.wind.varTo = +m[2];
+            } else if (t === 'CAVOK') {
+                r.vis = 'CAVOK';
+                r.sky = 'CLR';
+            } else if (!r.vis && /^\d{4}$/.test(t)) {
+                r.vis = t === '9999' ? '10km+' : `${parseInt(t, 10) / 1000}km`;
+            } else if (!r.sky && /^((FEW|SCT|BKN|OVC)\d{3}|VV(\d{3}|\/\/\/))/.test(t)) {
+                r.sky = t;
+            } else if (!r.sky && ['NSC', 'SKC', 'NCD', 'CLR'].includes(t)) {
+                r.sky = t;
+            } else if ((m = t.match(/^(M?\d{2})\/(M?\d{2})?$/))) {
+                r.temp = temp(m[1]);
+                r.dew = m[2] ? temp(m[2]) : null;
+            } else if ((m = t.match(/^Q(\d{4})$/))) {
+                r.qnh = `${parseInt(m[1], 10)}hPa`;
+            } else if ((m = t.match(/^A(\d{4})$/))) {
+                r.qnh = `${(parseInt(m[1], 10) / 100).toFixed(2)}inHg`;
+            }
+        }
+        return r;
+    }
+
+    // the issue time, the validity, the base forecast's wind and the change
+    // groups (BECMG, TEMPO, FM, PROBnn; PROB30 TEMPO is one)
+    function parseTaf(raw, now = new Date()) {
+        const tk = tokens(raw);
+        if (tk.length < 2) return null;
+        const r = { raw: tk.join(' '), icao: null, issueTime: null, validFrom: null, validTo: null, validText: null, wind: null, changes: [] };
+        let i = 0;
+        while (['TAF', 'AMD', 'COR'].includes(tk[i])) i++;
+        if (/^[A-Z]{4}$/.test(tk[i])) r.icao = tk[i++];
+        const period = t => {
+            const m = t && t.match(/^(\d{2})(\d{2})\/(\d{2})(\d{2})$/);
+            return m ? { text: t, from: resolveDayTime(+m[1], +m[2], 0, now), to: resolveDayTime(+m[3], +m[4], 0, now) } : null;
+        };
+        let cur = null;          // null: the base forecast
+        for (; i < tk.length; i++) {
+            const t = tk[i];
+            let m;
+            if (!r.issueTime && (m = t.match(/^(\d{2})(\d{2})(\d{2})Z$/))) {
+                r.issueTime = resolveDayTime(+m[1], +m[2], +m[3], now);
+            } else if (!r.validText && !cur && period(t)) {
+                const p = period(t);
+                Object.assign(r, { validText: p.text, validFrom: p.from, validTo: p.to });
+            } else if (/^PROB\d{2}$/.test(t) || t === 'BECMG' || t === 'TEMPO') {
+                if (t === 'TEMPO' && cur && /^PROB/.test(cur.type) && !cur.period) { cur.type += ' TEMPO'; continue; }
+                cur = { type: t, period: null, from: null, to: null, wind: null };
+                r.changes.push(cur);
+            } else if ((m = t.match(/^FM(\d{2})(\d{2})(\d{2})$/))) {
+                cur = { type: 'FM', period: t.slice(2), from: resolveDayTime(+m[1], +m[2], +m[3], now), to: null, wind: null };
+                r.changes.push(cur);
+            } else if (cur && !cur.period && period(t)) {
+                const p = period(t);
+                Object.assign(cur, { period: p.text, from: p.from, to: p.to });
+            } else if (windToken(t)) {
+                if (cur) { if (!cur.wind) cur.wind = windToken(t); } else if (!r.wind) r.wind = windToken(t);
+            }
+        }
+        // an FM holds until the next FM (or the end of the TAF)
+        r.changes.forEach((c, k) => {
+            if (c.type !== 'FM') return;
+            const next = r.changes.slice(k + 1).find(n => n.type === 'FM');
+            c.to = next ? next.from : r.validTo;
+        });
+        return r;
+    }
+
+    function nextChange(taf, now = new Date()) {
+        return (taf && taf.changes.find(c => c.to && c.to > now)) || null;
+    }
+
+    function formatChange(c) {
+        if (!c) return 'NONE';
+        return c.type === 'FM' ? `FM${c.period}` : `${c.type} ${c.period || ''}`.trim();
+    }
+
+    function formatWind(w) {
+        if (!w) return '---';
+        if (w.calm) return 'CALM';
+        const dir = w.vrb ? 'VRB' : `${String(w.dir).padStart(3, '0')}°`;
+        return `${dir}/${w.spd}${w.unit}${w.gust !== null ? ` G${w.gust}` : ''}`;
+    }
+
+    function formatZulu(date) {
+        if (!date) return '---';
+        return `${String(date.getUTCHours()).padStart(2, '0')}${String(date.getUTCMinutes()).padStart(2, '0')}Z`;
+    }
+
+    function formatTempDew(m) {
+        if (!m || m.temp === null) return '---';
+        const f = v => (v === null ? '--' : `${v < 0 ? '-' : ''}${String(Math.abs(v)).padStart(2, '0')}`);
+        return `${f(m.temp)}/${f(m.dew)}℃`;
+    }
+
+    const Wx = {
+        resolveDayTime, metarTime, tafValidTo, minutesSince, formatAge, metarLevel, tafLevel, tafLines,
+        parseMetar, parseTaf, nextChange, formatChange, formatWind, formatZulu, formatTempDew,
+    };
     if (typeof module !== 'undefined' && module.exports) {
         module.exports = Wx;
         return;

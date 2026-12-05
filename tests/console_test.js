@@ -429,6 +429,94 @@ t('Wx.tafLines: one line per change group, PROB with its TEMPO', () => {
     assert.deepStrictEqual(X.tafLines(null), []);
 });
 
+// METAR / TAF decoding (moved from soranomon's tests/parse_test.js)
+const wxNow = new Date('2026-10-28T09:45:00Z');
+const plain = o => JSON.parse(JSON.stringify(o));
+
+t('Wx.parseMetar: live sample with variable wind and BECMG trend', () => {
+    const m = X.parseMetar('RJFF 280930Z 04005KT 360V090 9999 FEW030 16/08 Q1023 BECMG 08004KT', wxNow);
+    assert.strictEqual(m.icao, 'RJFF');
+    assert.strictEqual(iso(m.obsTime), '2026-10-28T09:30:00.000Z');
+    assert.deepStrictEqual(plain(m.wind), { calm: false, vrb: false, dir: 40, spd: 5, gust: null, unit: 'kt', varFrom: 360, varTo: 90 });
+    assert.strictEqual(X.formatWind(m.wind), '040°/5kt');
+    assert.strictEqual(m.vis, '10km+');
+    assert.strictEqual(m.sky, 'FEW030');
+    assert.strictEqual(m.temp, 16);
+    assert.strictEqual(m.dew, 8);
+    assert.strictEqual(m.qnh, '1023hPa');
+    assert.strictEqual(m.trend, 'BECMG 08004KT');
+});
+
+t('Wx.parseMetar: 4-letter weather tokens do not overwrite station', () => {
+    const m = X.parseMetar('METAR RJFF 280900Z AUTO 18012G25KT 4000 SHRA TSRA VCSH BKN015CB 21/19 Q1008 NOSIG', wxNow);
+    assert.strictEqual(m.icao, 'RJFF');
+    assert.strictEqual(X.formatWind(m.wind), '180°/12kt G25');
+    assert.strictEqual(m.vis, '4km');
+    assert.strictEqual(m.sky, 'BKN015CB');
+    assert.strictEqual(m.trend, 'NOSIG');
+});
+
+t('Wx.parseMetar: SPECI COR, VRB, minus temps, RMK ignored', () => {
+    const m = X.parseMetar('SPECI COR RJFF 280915Z VRB02KT 0800 FG VV002 M01/M02 Q1030 RMK A3041 1CU030', wxNow);
+    assert.strictEqual(m.icao, 'RJFF');
+    assert.strictEqual(X.formatWind(m.wind), 'VRB/2kt');
+    assert.strictEqual(m.vis, '0.8km');
+    assert.strictEqual(m.sky, 'VV002');
+    assert.strictEqual(m.temp, -1);
+    assert.strictEqual(m.dew, -2);
+    assert.strictEqual(m.qnh, '1030hPa');
+    assert.strictEqual(m.trend, null);
+});
+
+t('Wx.parseMetar: calm, CAVOK, 3-digit speed, inHg, MPS', () => {
+    assert.strictEqual(X.formatWind(X.parseMetar('RJFF 280930Z 00000KT CAVOK 16/08 Q1023', wxNow).wind), 'CALM');
+    const m = X.parseMetar('KXYZ 280930Z 270105G130KT 9999 SKC 30/10 A2992', wxNow);
+    assert.strictEqual(X.formatWind(m.wind), '270°/105kt G130');
+    assert.strictEqual(m.sky, 'SKC');
+    assert.strictEqual(m.qnh, '29.92inHg');
+    assert.strictEqual(X.formatWind(X.parseMetar('UUEE 280930Z 21005MPS 9999 NSC 05/01 Q1012', wxNow).wind), '210°/5m/s');
+});
+
+t('Wx.parseMetar: unparsable wind leaves wind null, not CALM', () => {
+    const m = X.parseMetar('RJFF 280930Z /////KT 9999 FEW030 16/08 Q1023', wxNow);
+    assert.strictEqual(m.wind, null);
+    assert.strictEqual(X.formatWind(m.wind), '---');
+});
+
+t('Wx.parseMetar: empty input', () => {
+    assert.strictEqual(X.parseMetar('   ', wxNow), null);
+});
+
+t('Wx.formatTempDew: METAR-style zero padding and negatives', () => {
+    assert.strictEqual(X.formatTempDew({ temp: 16, dew: 8 }), '16/08℃');
+    assert.strictEqual(X.formatTempDew({ temp: -1, dew: -12 }), '-01/-12℃');
+    assert.strictEqual(X.formatTempDew({ temp: 5, dew: null }), '05/--℃');
+    assert.strictEqual(X.formatTempDew({ temp: null, dew: null }), '---');
+});
+t('Wx.parseTaf: live sample, change groups and next change', () => {
+    const f = X.parseTaf('TAF RJFF 280505Z 2806/2912 36011KT CAVOK BECMG 2810/2812 14006KT BECMG 2900/2903 34006KT BECMG 2906/2909 13006KT', wxNow);
+    assert.strictEqual(f.icao, 'RJFF');
+    assert.strictEqual(iso(f.issueTime), '2026-10-28T05:05:00.000Z');
+    assert.strictEqual(f.validText, '2806/2912');
+    assert.strictEqual(iso(f.validTo), '2026-10-29T12:00:00.000Z');
+    assert.strictEqual(X.formatWind(f.wind), '360°/11kt');
+    assert.deepStrictEqual(plain(f.changes.map(x => X.formatChange(x))), ['BECMG 2810/2812', 'BECMG 2900/2903', 'BECMG 2906/2909']);
+    assert.strictEqual(X.formatWind(f.changes[0].wind), '140°/6kt');
+    assert.strictEqual(X.formatChange(X.nextChange(f, wxNow)), 'BECMG 2810/2812');
+    assert.strictEqual(X.formatChange(X.nextChange(f, new Date('2026-10-28T13:00:00Z'))), 'BECMG 2900/2903');
+    assert.strictEqual(X.nextChange(f, new Date('2026-10-29T10:00:00Z')), null);
+});
+
+t('Wx.parseTaf: FM groups, PROB30 TEMPO, AMD', () => {
+    const f = X.parseTaf('TAF AMD RJFF 280800Z 2809/2912 18010KT 9999 FEW020 FM281500 27015G25KT 6000 -SHRA PROB30 TEMPO 2818/2822 3000 TSRA FM290300 32008KT CAVOK', wxNow);
+    assert.strictEqual(f.icao, 'RJFF');
+    assert.deepStrictEqual(plain(f.changes.map(x => X.formatChange(x))), ['FM281500', 'PROB30 TEMPO 2818/2822', 'FM290300']);
+    assert.strictEqual(X.formatWind(f.changes[0].wind), '270°/15kt G25');
+    assert.strictEqual(iso(f.changes[0].to), '2026-10-29T03:00:00.000Z');
+    assert.strictEqual(iso(f.changes[2].to), '2026-10-29T12:00:00.000Z');
+    assert.strictEqual(X.formatWind(f.wind), '180°/10kt');
+});
+
 t('Movements.routeCell: the whole route, stops, a route that does not fit', () => {
     const name = legs => legs.join('→');
     assert.deepStrictEqual(M.routeCell({ kind: 'arr' }, ['RJTT', 'RJFF'], 'RJFF', name), { text: 'RJTT→RJFF', mark: 'ok' });
