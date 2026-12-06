@@ -160,8 +160,9 @@ This starts three containers:
 
 - **Windows.** The buttons in the header open and close them. Drag a
   window by its title bar; GO-AROUNDS, MOVEMENTS, TRACKED AIRCRAFT,
-  TRACK 3D and FLIGHT resize from the bottom-right corner. Which windows are open,
-  and where, is remembered in the browser (localStorage).
+  TRACK 3D and FLIGHT resize by the grip in the bottom-right corner (a
+  finger works too, on an iPad). Which windows are open, where and how
+  big, is remembered in the browser (localStorage).
 - **Routes.** With the routes on (Docker: `TOGANOMON_ROUTES`, on by
   default; without Docker see docs/INSTALL.md), a flight's route by its
   callsign shows in MOVEMENTS' ROUTE column, under the callsign in TRACKED
@@ -221,8 +222,9 @@ This starts three containers:
     route and height on every aircraft, **ICAO / IATA** switches the route
     codes, **× SKY** (or Esc) lets go of the aircraft shown, back to every
     aircraft with the camera where it is, and **TOUR** follows an aircraft
-    picked at random (ADS-B positions only, not MLAT), the camera gliding over and slowly turning round it,
-    another every 40 seconds (a drag, a click or Esc stops it).
+    picked at random (ADS-B positions only, not MLAT), the camera gliding
+    over and slowly turning round it, another every 40 seconds (a drag, a
+    click or Esc stops it).
 
   The strip below is the height over time with the selected
   altitude (dotted), the position source and the events; click it or the
