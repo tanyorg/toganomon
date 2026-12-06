@@ -28,6 +28,12 @@
 //   v.openSky()                        // live, every aircraft and none in front (SKY):
 //                                      // the picker's first entry; a click on one shows it live
 //   options for live: aircraft: 'data/aircraft.json', traces: 'data/traces/'
+//   v.sideTo(element) / v.sideTo(null)  // the side panel (readout, detail,
+//                                      // the list) in a window of the page's
+//                                      // own (given class t3 t3-sidewin: it then
+//                                      // heads with the callsign and route) / back
+//   option onShow(rec)                 // what is shown changed: its record
+//                                      // ({ hex, flight, kind, ... }) or null (SKY, nothing)
 //   (readsb's), arp: [lat, lon] (else the map's or coverage's)
 //   routes: { base: '/routes/', codes: 'icao' } (console/routes.js loaded):
 //   the route in the live labels and when pointed at, " ?" when the
@@ -854,6 +860,7 @@
     <div class="t3-tip" hidden></div>
   </div>
   <div class="t3-side">
+    <div class="t3-ident"></div>
     <div class="t3-readout"></div>
     <div class="t3-detail"></div>
     <ul class="t3-list"></ul>
@@ -1660,7 +1667,33 @@
             const center = detail.querySelector('.t3-center');
             if (center) center.onclick = () => flyTo(sel.t);
         }
+        // the callsign, route, registration and type (shown in a window of its own)
+        const ident = $('.t3-ident');
+        let identWas = undefined;
+        function renderIdent() {
+            const r = recs && recs[0];
+            if (!r) { ident.innerHTML = ''; }
+            else {
+                const legs = rt && r.flight ? rt.get(r.flight) : null;
+                const route = Array.isArray(legs) ? rt.text(legs) + root.Routes.SUFFIX[rt.mark(rt.check(legs, livePos(r.hex)))] : '';
+                const sub = [r.reg, r.type, String(r.hex || '').toUpperCase()].filter(Boolean).join(' · ');
+                ident.innerHTML = `<b>${esc(r.flight || String(r.hex || '').toUpperCase())}</b>${route ? `<span>${esc(route)}</span>` : ''}`
+                    + (sub ? `<small>${esc(sub)}</small>` : '');
+            }
+            // the page hears what is shown when that changes
+            const now = r ? `${r.hex}|${r.kind}|${r.t}` : null;
+            if (now !== identWas) { identWas = now; if (o.onShow) { try { o.onShow(r || null); } catch (e) { /* the page's */ } } }
+        }
+        // the side panel in a window of the page's own, or back here
+        const side = $('.t3-side'), main = $('.t3-main');
+        function sideTo(host) {
+            if (host) host.appendChild(side);
+            else if (side.parentNode !== main) main.appendChild(side);
+            el.classList.toggle('t3-sideout', !!host);
+            resize();
+        }
         function renderList() {
+            renderIdent();
             list.innerHTML = '';
             items.forEach((it, i) => {
                 if (show[it.row] === false) return;
@@ -2125,6 +2158,7 @@
             liveDoc = doc;
             // the list is not changed under an open drop-down
             if (pickLive && document.activeElement !== pick) fillLivePick(doc);
+            if (recs) renderIdent();            // the route's mark follows the position
             const had = pickOthers.length > 0;
             // the one shown is kept too (not drawn, buildOthers): let go, its line is there
             skyUpdate(K.trails, doc, K.ctx, null, OTHERS_KEEP_S);
@@ -2550,7 +2584,7 @@
             if (on !== undefined && !!on !== el.classList.contains('t3-max')) setMax(!!on);
             return el.classList.contains('t3-max');
         };
-        const api = { openMovement, openDay, openLive, openSky, append, stopLive, liveHex, resize, setT, setMap, mapOnly, play: (from, sp) => { if (sp) setSpeed(sp); if (isNum(from)) setT(from); setPlaying(true); } };
+        const api = { openMovement, openDay, openLive, openSky, append, stopLive, liveHex, resize, setT, setMap, mapOnly, sideTo, play: (from, sp) => { if (sp) setSpeed(sp); if (isNum(from)) setT(from); setPlaying(true); } };
         return api;
     };
 })(typeof window !== 'undefined' ? window : globalThis);

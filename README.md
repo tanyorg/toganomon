@@ -174,8 +174,11 @@ This starts three containers:
   opened, up to 6 hours: every lap of a holding stack), fading after 15
   minutes; a new callsign, a take-off or 10 minutes unheard starts a new
   one. With 3D a TRACKED AIRCRAFT row shows that aircraft live, and the
-  windows stay below TRACK 3D's top row. The choice is remembered in the
-  browser.
+  windows stay below TRACK 3D's top row. **FLIGHT** (🎯, with the 3D
+  ground) puts TRACK 3D's side panel in a window of its own: the callsign,
+  route, registration and type, the readout, and the events (scrolling);
+  it shows while an aircraft is shown and hides in SKY. The choice is
+  remembered in the browser.
 - **MOVEMENTS** lists the last 24 hours, rolling (not since midnight), with
   a line for each day. A blue bar and badge mark an arrival (ARR), a green
   one a departure (DEP); the ADS-B ones match LAST 24H's counts, the MLAT
