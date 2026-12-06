@@ -75,7 +75,7 @@
 // × SKY (or Esc) lets go of the one shown: every aircraft again, the
 // camera (and 3D's and 2D's kept scales) left where it is.
 // TOUR (live only) follows an aircraft picked at random among those heard
-// in the air, the camera gliding over to it and slowly turning round it
+// in the air by ADS-B (not MLAT: its positions jitter), the camera gliding over to it and slowly turning round it
 // (3D), another every TOUR_S; one not picked again for the next
 // TOUR_RECENT. A drag, a wheel, a click, Esc or any other choice stops it.
 // LABELS on: each of them, and the one shown, carries its callsign and
@@ -1804,7 +1804,9 @@
             const doc = liveDoc, now = live ? live.hex : null;
             const ok = (doc && Array.isArray(doc.aircraft) ? doc.aircraft : []).filter(a => a && typeof a.hex === 'string'
                 && /^[0-9a-f]{6}$/i.test(a.hex) && isNum(a.lat) && isNum(a.lon) && isNum(a.seen_pos) && a.seen_pos <= 5
-                && isNum(a.alt_baro) && a.hex.toLowerCase() !== now && !tour.recent.includes(a.hex.toLowerCase()));
+                && isNum(a.alt_baro) && a.hex.toLowerCase() !== now && !tour.recent.includes(a.hex.toLowerCase())
+                // ADS-B positions only: MLAT ones jitter, the line is not worth watching
+                && !(Array.isArray(a.mlat) && a.mlat.includes('lat')) && a.type !== 'mlat');
             return ok.length ? ok[Math.floor(Math.random() * ok.length)] : null;
         }
         function tourNext() {
