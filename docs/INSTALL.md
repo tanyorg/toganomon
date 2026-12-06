@@ -502,7 +502,7 @@ tracks directory (`tracks/` next to `summary.json`; in Docker
 again at most once an hour.
 
 **3. TRACK 3D.** Reload the console and open a movement: **COVERAGE**
-appears over the view (it is not shown while there is no
+appears in TRACK 3D's top row (it is not shown while there is no
 `coverage.json`). Press it; **BELOW** limits the height.
 
 **4. tar1090's map (optional).** tar1090 can lay a KML file over its map
