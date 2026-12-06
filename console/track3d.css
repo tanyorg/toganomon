@@ -17,6 +17,19 @@
     resize: both;               /* float.js keeps the size */
 }
 .t3-window .float-body { padding: 6px 8px; overflow: hidden; }
+/* FLIGHT: TRACK 3D's side panel in a window of its own (sideTo) while 3D is
+   the page's ground; .fd-idle hides it while nothing is shown (SKY) */
+.fd-window {
+    width: 300px;
+    height: 420px;
+    min-width: 220px;
+    min-height: 160px;
+    max-width: calc(100vw - 24px);
+    max-height: calc(100vh - 80px);
+    resize: both;               /* float.js keeps the size */
+}
+.fd-window .float-body { padding: 6px 8px; overflow: hidden; }
+.fd-window.fd-idle { display: none; }
 .t3 {
     --t3-bg: #0a0e13; --t3-panel: #121821; --t3-panel2: #18202b; --t3-line: #263040;
     --t3-fg: #e6edf3; --t3-dim: #8b949e; --t3-faint: #5c6673;
@@ -91,6 +104,16 @@
 .t3-tip time { font-family: var(--t3-mono); color: var(--t3-dim); margin-right: 6px; }
 
 .t3-side { display: flex; flex-direction: column; gap: 6px; min-height: 0; min-width: 0; }
+/* the side panel moved to a window of the page's own (sideTo): the view alone here */
+.t3.t3-sideout .t3-main { grid-template-columns: minmax(0, 1fr); }
+.t3-sidewin { padding: 2px; }
+.t3-sidewin .t3-side { flex: 1; }
+.t3-ident { display: none; }
+.t3-sidewin .t3-ident { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; font-family: var(--t3-mono); }
+.t3-sidewin .t3-ident:empty { display: none; }
+.t3-ident b { font-size: 15px; font-weight: 700; }
+.t3-ident span { font-size: 12px; color: var(--t3-app); }
+.t3-ident small { flex-basis: 100%; font-size: 10px; color: var(--t3-dim); }
 .t3-readout { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3px 8px; font-family: var(--t3-mono);
     font-variant-numeric: tabular-nums; background: var(--t3-panel); border: 1px solid var(--t3-line); border-radius: 6px; padding: 6px 8px; }
 .t3-readout div { display: flex; flex-direction: column; min-width: 0; }

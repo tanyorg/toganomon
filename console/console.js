@@ -172,9 +172,26 @@
         }
         let v = null, opened = false, pendingLive = null, pendingSky = false, baseWas = null;
         const mapOf = a => (a && a.icao ? `${DATA}track3d-map-${a.icao}.json` : null);
+        // FLIGHT (🎯): TRACK 3D's side panel in a window of its own while 3D
+        // is the ground, shown while an aircraft is (hidden in SKY); its
+        // button (shown with the 3D ground) keeps it closed or open
+        let shown = false;
+        const fdEl = $('fdFloat'), fdBtn = $('fdBtn');
+        const fd = fdEl ? Float.make(fdEl, {
+            key: 'fd', button: fdBtn, resizable: true,
+            at: w => ({ left: window.innerWidth - w.offsetWidth - Float.MARGIN, top: top() }),
+        }) : null;
+        function fdShow() {
+            if (!fd) return;
+            const base = el && win && win.isPinned(), idle = !(base && shown), was = fdEl.classList.contains('fd-idle');
+            fdBtn.hidden = !base;
+            fdEl.classList.toggle('fd-idle', idle);
+            if (was && !idle && fd.isOpen()) fd.open();      // placed now it has a size
+        }
         // live (TRACKED AIRCRAFT's 3D, the picker's SKY) from tar1090's data
         const ensure = () => v || (v = Track3D.mount($('t3Body'), { base: DATA + 'tracks/', timeZone, map: mapOf(airport),
-            aircraft: TAR1090_DATA + 'aircraft.json', traces: TAR1090_DATA + 'traces/', routes: ROUTES }));
+            aircraft: TAR1090_DATA + 'aircraft.json', traces: TAR1090_DATA + 'traces/', routes: ROUTES,
+            onShow: rec => { shown = !!rec; fdShow(); } }));
         const win = Float.make(el, {
             key: 't3', button: $('t3Btn'), resizable: true,
             at: w => ({ left: Math.max(Float.MARGIN, (window.innerWidth - w.offsetWidth) / 2), top: top() }),
@@ -231,10 +248,14 @@
                     if (!win.isOpen()) { pendingLive = null; pendingSky = true; win.open(); }
                     else if (!this.liveHex()) { ensure(); v.openSky(); }
                     if (v && v.mapOnly) v.mapOnly(true);
+                    if (fd) ensure().sideTo($('fdBody'));
+                    fdShow();
                     return;
                 }
                 if (!win.isPinned()) return;
                 win.pin(false);
+                if (v) v.sideTo(null);
+                fdShow();
                 if (baseWas && v && v.mapOnly) v.mapOnly(baseWas.max);
                 if (baseWas && !baseWas.open) win.close();
                 baseWas = null;
