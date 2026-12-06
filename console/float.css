@@ -1,5 +1,6 @@
 /* toganomon floating windows (float.js). Dark theme; override as needed.
-   A resizable window: give it resize: both, a size and min sizes. */
+   A resizable window: give it a size and min sizes; float.js adds the
+   corner grip (CSS resize, if set, is turned off: the grip replaces it). */
 .float {
     position: fixed;
     top: 72px;
@@ -42,6 +43,23 @@
 }
 .float-close:hover { color: #f85149; }
 .float-body { padding: 8px; }
+/* the corner grip of a resizable window (float.js): big enough for a finger */
+.float.float-resizable { resize: none !important; }
+.float-grip {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    z-index: 2;
+    width: 22px;
+    height: 22px;
+    cursor: nwse-resize;
+    touch-action: none;
+    background: linear-gradient(135deg, transparent 0 52%, rgba(139, 148, 158, 0.55) 52% 58%,
+        transparent 58% 70%, rgba(139, 148, 158, 0.55) 70% 76%, transparent 76% 88%,
+        rgba(139, 148, 158, 0.55) 88% 94%, transparent 94%);
+}
+.float-grip:hover { background-color: rgba(139, 148, 158, 0.12); }
+.float-pinned .float-grip { display: none; }
 /* a window with a list or a map that fills it (title bar + body) */
 .float-fill { display: flex; flex-direction: column; }
 .float-fill[hidden] { display: none; }
