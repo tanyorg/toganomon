@@ -22,9 +22,12 @@ nothing is sent anywhere.
 
     track3d-bench.html?n=200            200 aircraft
         &warp=15                        seconds of flight per real second (default 1: the
-                                        900 s lines take 15 min to fill, one point a second
-                                        as live; with 15 they fill in a minute but hold a
-                                        fifteenth of the points)
+                                        lines are filled for 900 s, a position a second as
+                                        live; with 15 that takes a minute but holds a
+                                        fifteenth of the positions). The lines are thinned
+                                        as live (a point every 15 s when straight and level,
+                                        more on turns), so "points" counts positions heard,
+                                        not points drawn
         &labels=1                       LABELS on
         &view=2d                        the 2D plan view (orthographic) instead of 3D
         &map=../track3d-map-RJFF.json   a ground map (else the grid only)

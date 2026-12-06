@@ -170,8 +170,11 @@ This starts three containers:
 - **The ground.** **tar1090 | 3D** at the top picks what lies under the
   windows: the tar1090 map, or TRACK 3D full size showing SKY, every
   aircraft live (press 3D again, or MOVEMENTS' × LIVE MAP, to come back
-  to it). With 3D a TRACKED AIRCRAFT row shows that aircraft live, and the
-  windows stay below TRACK 3D's tools. The choice is remembered in the
+  to it). Each aircraft's line stays while it is heard (since the page
+  opened, up to 6 hours: every lap of a holding stack), fading after 15
+  minutes; a new callsign, a take-off or 10 minutes unheard starts a new
+  one. With 3D a TRACKED AIRCRAFT row shows that aircraft live, and the
+  windows stay below TRACK 3D's top row. The choice is remembered in the
   browser.
 - **MOVEMENTS** lists the last 24 hours, rolling (not since midnight), with
   a line for each day. A blue bar and badge mark an arrival (ARR), a green

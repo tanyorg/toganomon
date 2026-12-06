@@ -350,13 +350,13 @@ t('altHsl: tar1090 hues by height, grey on the ground', () => {
 
 t('trailSync: only new points converted; the same lines as built anew', () => {
     let calls = 0;
-    const conv = q => { calls++; return [q[1], q[3], q[2], q[0] % 1, 0.5, 1]; };
+    const conv = q => { calls++; return [q[1], q[3], q[2], q[0] % 1, 0.5, 1, q[0] - 0.5]; };
     const pt = t => [t, t * 2, -t, t * 10];
     const expect = (b, p) => {
         assert.strictEqual(b.n, p.length);
         for (let k = 0; k < p.length; k++) {
             const j = (b.start + k) * 3, v = conv(p[k]);
-            assert.deepStrictEqual([b.pos[j], b.pos[j + 1], b.pos[j + 2], b.ts[b.start + k]], [v[0], v[1], v[2], p[k][0]]);
+            assert.deepStrictEqual([b.pos[j], b.pos[j + 1], b.pos[j + 2], b.age[b.start + k], b.ts[b.start + k]], [v[0], v[1], v[2], v[6], p[k][0]]);
         }
     };
     const b = T.trailBuf(16);
@@ -399,25 +399,66 @@ t('pendRange: seconds not drawn add up; a full change wins', () => {
     assert.strictEqual(T.pendRange(p, { full: true }), 'full');
     assert.strictEqual(T.pendRange('full', { from: 39, count: 3 }), 'full');
 });
-t('skyUpdate: new positions only, the trail kept short, gone aircraft dropped, the live one skipped', () => {
+t('skyUpdate: new positions only, the one skipped left out, kept while heard, dropped after the gap', () => {
     const trails = new Map();
     const doc = (now, list) => ({ now, aircraft: list });
     const a = (hex, lat, seen, over) => Object.assign({ hex, flight: 'F' + hex, lat, lon: ARP[1], seen_pos: seen, alt_baro: 5000 }, over || {});
     T.skyUpdate(trails, doc(1000, [a('aaa111', ARP[0], 0.5), a('bbb222', ARP[0], 0.5), a('ccc333', ARP[0], 30)]), CTX, 'bbb222', 900);
-    assert.deepStrictEqual([...trails.keys()], ['aaa111']);          // bbb222 shown live, ccc333 position too old
+    assert.deepStrictEqual([...trails.keys()], ['aaa111']);          // bbb222 skipped, ccc333 position too old
     assert.strictEqual(trails.get('aaa111').p[0][0], 999.5);         // absolute time it was heard
     T.skyUpdate(trails, doc(1001, [a('aaa111', ARP[0] + 0.01, 1.5)]), CTX, null, 900);
-    assert.strictEqual(trails.get('aaa111').p.length, 1);            // the same position again
-    T.skyUpdate(trails, doc(1002, [a('aaa111', ARP[0] + 0.01, 0.2)]), CTX, null, 900);
-    assert.strictEqual(trails.get('aaa111').p.length, 2);
-    T.skyUpdate(trails, doc(1950, [a('aaa111', ARP[0] + 0.02, 0.1)]), CTX, null, 900);
-    assert.deepStrictEqual(trails.get('aaa111').p.map(q => q[0]), [1949.9]);   // older than 900 s gone
-    T.skyUpdate(trails, doc(1950 + T.LIVE_FREEZE_S, [a('aaa111', ARP[0] + 0.02, 99)]), CTX, null, 900);
-    assert.strictEqual(trails.has('aaa111'), false);                 // no new position for LIVE_FREEZE_S
-    T.skyUpdate(trails, doc(3000, [a('ddd444', ARP[0], 0)]), CTX, null, 900);
-    T.skyUpdate(trails, doc(3001, []), CTX, null, 900);
-    assert.strictEqual(trails.size, 0);                              // gone from aircraft.json
+    assert.strictEqual(trails.get('aaa111').tip[0], 999.5);          // the same position again
+    // gone from aircraft.json: the line stays until OTHERS_GAP_S without a position
+    T.skyUpdate(trails, doc(1300, []), CTX, null, 900);
+    assert.strictEqual(trails.has('aaa111'), true);
+    T.skyUpdate(trails, doc(999.5 + T.OTHERS_GAP_S, []), CTX, null, 900);
+    assert.strictEqual(trails.has('aaa111'), false);
     assert.strictEqual(T.skyUpdate(trails, null, CTX, null, 900), trails);
+});
+t('skyUpdate: thinned as tar1090 (a point on a turn, a climb, a change of speed, else every OTHERS_EVERY_S), the tip always', () => {
+    const trails = new Map();
+    const at = (now, over) => ({ now, aircraft: [Object.assign({ hex: 'aaa111', flight: 'JAL1', lat: ARP[0] + now * 1e-4, lon: ARP[1],
+        seen_pos: 0, alt_baro: 5000, gs: 250, track: 90 }, over || {})] });
+    for (let t = 0; t <= 30; t++) T.skyUpdate(trails, at(1000 + t), CTX, null, 3600);
+    let tr = trails.get('aaa111');
+    assert.deepStrictEqual(tr.p.map(q => q[0]), [1000, 1015, 1030]);     // straight and level
+    assert.strictEqual(tr.tip[0], 1030);
+    T.skyUpdate(trails, at(1031), CTX, null, 3600);
+    assert.strictEqual(tr.p.length, 3);
+    assert.strictEqual(tr.tip[0], 1031);                                  // where it is, not kept
+    T.skyUpdate(trails, at(1032, { track: 97 }), CTX, null, 3600);       // turned 7 deg
+    T.skyUpdate(trails, at(1033, { track: 99 }), CTX, null, 3600);       // 2 deg more: not yet
+    T.skyUpdate(trails, at(1034, { alt_baro: 5200 }), CTX, null, 3600);  // climbed 200 ft
+    T.skyUpdate(trails, at(1035, { alt_baro: 5200, gs: 262 }), CTX, null, 3600);   // 12 kt faster
+    assert.deepStrictEqual(tr.p.map(q => q[0]), [1000, 1015, 1030, 1032, 1034, 1035]);
+    // a holding stack: kept far past 15 minutes while heard, up to keepS
+    for (let t = 36; t <= 4000; t += 10) T.skyUpdate(trails, at(1000 + t, { alt_baro: 5200, gs: 262, track: (t * 3) % 360 }), CTX, null, 3600);
+    tr = trails.get('aaa111');
+    const last = tr.tip[0];
+    assert.ok(tr.p[0][0] >= last - 3600 && tr.p[0][0] < last - 3500, 'trimmed to keepS');
+    assert.ok(tr.p.length > 300);
+});
+t('skyUpdate: another flight starts a new line (a new callsign, a take-off, back after the gap)', () => {
+    const trails = new Map();
+    const at = (now, over) => ({ now, aircraft: [Object.assign({ hex: 'aaa111', flight: 'JAL305', lat: ARP[0] + now * 1e-5, lon: ARP[1],
+        seen_pos: 0, alt_baro: 1000, gs: 140, track: 160 }, over || {})] });
+    T.skyUpdate(trails, at(1000), CTX, null, 3600);
+    const first = trails.get('aaa111');
+    T.skyUpdate(trails, at(1001, { alt_baro: 'ground', gs: 20 }), CTX, null, 3600);
+    assert.strictEqual(trails.get('aaa111'), first);                      // landed: the same line
+    T.skyUpdate(trails, at(1100, { alt_baro: 'ground', gs: 10 }), CTX, null, 3600);
+    T.skyUpdate(trails, at(1200, { alt_baro: 300, gs: 150 }), CTX, null, 3600);   // took off
+    const second = trails.get('aaa111');
+    assert.notStrictEqual(second, first);
+    assert.deepStrictEqual(second.p.map(q => q[0]), [1200]);
+    T.skyUpdate(trails, at(1201, { flight: 'JAL306', alt_baro: 500 }), CTX, null, 3600);   // a new callsign
+    const third = trails.get('aaa111');
+    assert.notStrictEqual(third, second);
+    assert.strictEqual(third.flight, 'JAL306');
+    T.skyUpdate(trails, at(1201 + T.OTHERS_GAP_S - 1, { flight: 'JAL306', alt_baro: 600 }), CTX, null, 3600);
+    assert.strictEqual(trails.get('aaa111'), third);                      // back within the gap: the same line
+    T.skyUpdate(trails, at(1201 + 2 * T.OTHERS_GAP_S, { flight: 'JAL306', alt_baro: 700 }), CTX, null, 3600);
+    assert.notStrictEqual(trails.get('aaa111'), third);                   // gone longer: a new line
 });
 
 t('liveState: frozen when gone or silent for LIVE_FREEZE_S', () => {

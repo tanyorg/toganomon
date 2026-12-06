@@ -57,8 +57,14 @@
 // the movement picker lists the aircraft with a position instead (liveList).
 // The other aircraft: thin lines coloured by height (as tar1090), from
 // aircraft.json only (no traces read): the positions heard since the view
-// opened, the last OTHERS_TRAIL_S of them, an aircraft dropped after
-// LIVE_FREEZE_S without a position (skyUpdate). Pointing at one shows its
+// opened, kept while the aircraft is heard (up to OTHERS_KEEP_S; a holding
+// stack's every lap), thinned as tar1090 does (a point on a turn, a climb
+// or a change of speed, else one each OTHERS_EVERY_S). A new callsign, a
+// take-off or OTHERS_GAP_S without a position starts a new line (the
+// flight before is not drawn on); that long without one drops it. Its dot
+// and label go after LIVE_FREEZE_S without a position. Older than
+// OTHERS_FRESH_S a line fades, down to OTHERS_FADE at OTHERS_FADED_S
+// (skyUpdate). Pointing at one shows its
 // callsign; a click makes it the one shown live. They are never saved.
 // × SKY (or Esc) lets go of the one shown: every aircraft again, the
 // camera (and 3D's and 2D's kept scales) left where it is.
@@ -104,7 +110,15 @@
     const FLY_LEG_GAP_S = 1800;       // no position this long in a trace: a new leg (landed and left out of range)
     const FLY_TICKS_KM = 20;          // live view: km marks along the runway up to this
     const LAYER_REFRESH_S = 30;       // live view: layers (addLayer) read again this often
-    const OTHERS_TRAIL_S = 900;       // live view: the other aircraft's lines, this long
+    const OTHERS_KEEP_S = 6 * 3600;   // live view: the other aircraft's lines, at most this long
+    const OTHERS_GAP_S = 600;         // ... no position this long: the line is dropped (a new one if heard again)
+    const OTHERS_EVERY_S = 15;        // ... thinned: a point at least this often, and on a change:
+    const OTHERS_TURN = 5;            //     the track (deg), the speed (kt) or the height (ft)
+    const OTHERS_SPEED = 10;
+    const OTHERS_CLIMB = 200;
+    const OTHERS_FRESH_S = 900;       // ... drawn full until this old, then fading
+    const OTHERS_FADED_S = 3600;      // ... to OTHERS_FADE at this age (and no fainter)
+    const OTHERS_FADE = 0.3;
     // tar1090's colours by height (its default ColorByAlt hues): [ft, hue]
     const ALT_HUES = [[0, 20], [2000, 32.5], [4000, 43], [6000, 54], [8000, 72], [9000, 85], [11000, 140], [40000, 300]];
     const COV_KEY = 'toganomon.track3d.coverage';
@@ -378,49 +392,67 @@
     }
 
     // The other aircraft's lines, from one aircraft.json: trails (Map hex ->
-    // { hex, flight, p: [[t (unix s), a, c, h, gs, vs, mlat, mcp]], lastPosT })
-    // gets a point for each new position (livePoint), loses points older
-    // than keepS and aircraft gone or without a position for LIVE_FREEZE_S.
-    // skip: the aircraft shown live (drawn on its own).
-    function skyUpdate(trails, doc, ctx, skip, keepS) {
+    // { hex, flight, p: [[t (unix s), a, c, h, gs, vs, mlat, mcp]], tip,
+    // lastPosT, ground, kept: { track } }). Each new position (livePoint)
+    // becomes the tip (where the aircraft is); it is kept in p only when it
+    // differs from the last kept one (OTHERS_TURN, _SPEED, _CLIMB) or
+    // OTHERS_EVERY_S went by. A new callsign, a take-off (from "ground") or
+    // gapS without a position starts the trail anew (a new object); points
+    // older than keepS go; gapS without a position drops it.
+    // skip: an aircraft left out (none: the one shown live is kept too).
+    function skyUpdate(trails, doc, ctx, skip, keepS, gapS) {
         if (!doc || !Array.isArray(doc.aircraft) || !isNum(doc.now)) return trails;
-        const now = doc.now, seen = new Set();
+        const now = doc.now, gap = isNum(gapS) ? gapS : OTHERS_GAP_S;
+        const fresh = (hex, flight) => ({ hex, flight, p: [], tip: null, lastPosT: null, ground: false, kept: null });
         for (const ac of doc.aircraft) {
             if (!ac || typeof ac.hex !== 'string' || !/^~?[0-9a-f]{6}$/i.test(ac.hex)) continue;
             const hex = ac.hex.toLowerCase();
             if (hex === skip) continue;
-            seen.add(hex);
-            const tr = trails.get(hex) || { hex, flight: null, p: [], lastPosT: null };
-            tr.flight = str(ac.flight) || tr.flight;
-            const last = tr.p.length ? tr.p[tr.p.length - 1][0] : null;
-            const q = livePoint(ac, last, 0, ctx, now);
+            let tr = trails.get(hex) || fresh(hex, null);
+            const flight = str(ac.flight), ground = ac.alt_baro === 'ground';
+            const q = livePoint(ac, tr.tip ? tr.tip[0] : null, 0, ctx, now);
+            // another flight: a new callsign, a take-off, or back after a gap
+            if (tr.p.length && ((flight && tr.flight && flight !== tr.flight)
+                || (q && tr.ground && !ground) || (q && q[0] - tr.lastPosT >= gap))) { trails.delete(hex); tr = fresh(hex, null); }
+            tr.flight = flight || tr.flight;
             if (q) {
-                tr.p.push(q);
+                const k = tr.p.length ? tr.p[tr.p.length - 1] : null, track = isNum(ac.track) ? ac.track : null;
+                const turned = track !== null && tr.kept && tr.kept.track !== null
+                    && Math.abs(((track - tr.kept.track) % 360 + 540) % 360 - 180) > OTHERS_TURN;
+                if (!k || q[0] - k[0] >= OTHERS_EVERY_S || turned || Math.abs(q[3] - k[3]) >= OTHERS_CLIMB
+                    || (isNum(q[4]) && isNum(k[4]) && Math.abs(q[4] - k[4]) >= OTHERS_SPEED)) {
+                    tr.p.push(q);
+                    tr.kept = { track };
+                }
+                tr.tip = q;
                 tr.lastPosT = q[0];
-                tr.pos = { lat: ac.lat, lon: ac.lon, track: isNum(ac.track) ? ac.track : null };    // for Routes.check
+                tr.pos = { lat: ac.lat, lon: ac.lon, track };    // for Routes.check
             }
+            if (q || isNum(ac.alt_baro) || ground) tr.ground = ground;
             if (tr.p.length) trails.set(hex, tr);
         }
         for (const [hex, tr] of trails) {
             let i = 0;
-            while (i < tr.p.length && tr.p[i][0] < now - keepS) i++;
+            while (i < tr.p.length - 1 && tr.p[i][0] < now - keepS) i++;
             if (i) tr.p.splice(0, i);
-            if (!seen.has(hex) || !tr.p.length || now - tr.lastPosT >= LIVE_FREEZE_S) trails.delete(hex);
+            if (!tr.p.length || now - tr.lastPosT >= gap) trails.delete(hex);
         }
         return trails;
     }
 
     // One other aircraft's line in the live view, kept between seconds:
-    // points [start, start + n) of pos / col (xyz and rgb, 3 floats each)
-    // and ts (their times). trailSync brings it in step with the trail's
+    // points [start, start + n) of pos / col (xyz and rgb, 3 floats each),
+    // age (the time for fading: conv's 7th value, 1 float) and ts (their
+    // times). trailSync brings it in step with the trail's
     // points p (skyUpdate: new ones at the end, old ones gone from the
-    // front) converting only the new points (conv(q) -> [x, y, z, r, g, b]):
+    // front) converting only the new points (conv(q) -> [x, y, z, r, g, b, t]):
     // the work of a second is the aircraft's new point, not its 900.
     // Returns what changed in the arrays: { full: true } (grown, moved or
     // all new) or { from, count } (floats), or null for nothing.
     function trailBuf(cap) {
         cap = Math.max(16, cap | 0);
-        return { cap, start: 0, n: 0, pos: new Float32Array(cap * 3), col: new Float32Array(cap * 3), ts: new Float64Array(cap) };
+        return { cap, start: 0, n: 0, pos: new Float32Array(cap * 3), col: new Float32Array(cap * 3),
+            age: new Float32Array(cap), ts: new Float64Array(cap) };
     }
     function trailSync(b, p, conv) {
         let full = false;
@@ -442,11 +474,13 @@
                 const nb = trailBuf(cap);
                 nb.pos.set(b.pos.subarray(b.start * 3, (b.start + b.n) * 3));
                 nb.col.set(b.col.subarray(b.start * 3, (b.start + b.n) * 3));
+                nb.age.set(b.age.subarray(b.start, b.start + b.n));
                 nb.ts.set(b.ts.subarray(b.start, b.start + b.n));
                 Object.assign(b, nb, { n: b.n });
             } else {
                 b.pos.copyWithin(0, b.start * 3, (b.start + b.n) * 3);
                 b.col.copyWithin(0, b.start * 3, (b.start + b.n) * 3);
+                b.age.copyWithin(0, b.start, b.start + b.n);
                 b.ts.copyWithin(0, b.start, b.start + b.n);
             }
             b.start = 0;
@@ -457,6 +491,7 @@
             const q = p[i + k], v = conv(q), j = (at + k) * 3;
             b.pos[j] = v[0]; b.pos[j + 1] = v[1]; b.pos[j + 2] = v[2];
             b.col[j] = v[3]; b.col[j + 1] = v[4]; b.col[j + 2] = v[5];
+            b.age[at + k] = isNum(v[6]) ? v[6] : 0;
             b.ts[at + k] = q[0];
         }
         b.n += add;
@@ -766,7 +801,7 @@
         validateRecord, parseLines, parseFile, saveDoc, saveName, offlineHtml, dayName, partnerOf, chainOf, reframe,
         phaseAt, buildSamples, segments, sampleAt, oppositeEnd, groundFrame, spanSide, movementItems, clock, day, copyText, esc, addLayer,
         parseCoverage, coverageBoxes, hasDay, GAP_S, MAX_POINTS, COV_LEVELS, COV_MIN_BAD,
-        enOf, heightOf, fromTrace, livePoint, liveState, liveList, altHsl, skyUpdate, trailBuf, trailSync, pendRange, OTHERS_TRAIL_S, LIVE_FREEZE_S, FLY_MAX_POINTS, FLY_LEG_GAP_S,
+        enOf, heightOf, fromTrace, livePoint, liveState, liveList, altHsl, skyUpdate, trailBuf, trailSync, pendRange, OTHERS_KEEP_S, OTHERS_GAP_S, OTHERS_EVERY_S, LIVE_FREEZE_S, FLY_MAX_POINTS, FLY_LEG_GAP_S,
     };
     if (typeof module !== 'undefined' && module.exports) {
         module.exports = Track3D;
@@ -1406,7 +1441,7 @@
             renderer.domElement.style.cursor = h ? 'pointer' : '';
             if (!h) { tip3.hidden = true; return; }
             if (h.other) {
-                const q = h.other.p[h.other.p.length - 1];
+                const q = h.other.tip || h.other.p[h.other.p.length - 1];
                 tip3.innerHTML = `<time>${clock(q[0], o.timeZone)}</time>${esc((h.other.flight || h.other.hex.toUpperCase()) + routeText(h.other.flight, h.other.pos))} · ` +
                     `${fmtN(q[3])} ft · ${q[6] ? 'MLAT' : 'ADS-B'} · click: show live`;
             } else {
@@ -2067,7 +2102,7 @@
         const trailsOf = () => (sky ? sky.trails : new Map());
         function startSky(ctx) {
             if (sky) { sky.ctx = ctx; skyTick(); return; }
-            sky = { ctx, trails: new Map(), timer: setInterval(skyTick, 1000), busy: false };
+            sky = { ctx, trails: new Map(), timer: setInterval(skyTick, 1000), busy: false, base: null };
             skyTick();
         }
         function stopSky() {
@@ -2092,7 +2127,9 @@
             if (pickLive && document.activeElement !== pick) fillLivePick(doc);
             const had = pickOthers.length > 0;
             // the one shown is kept too (not drawn, buildOthers): let go, its line is there
-            skyUpdate(K.trails, doc, K.ctx, null, OTHERS_TRAIL_S);
+            skyUpdate(K.trails, doc, K.ctx, null, OTHERS_KEEP_S);
+            if (!isNum(K.base)) K.base = doc.now;           // the lines' times from here (floats on the GPU)
+            othersNow.value = doc.now - K.base;
             buildOthers();
             if (had !== pickOthers.length > 0) renderLegend();
             if (live && live.state === 'live') pollLive(doc);
@@ -2155,7 +2192,7 @@
             const keep = new Set();
             if (labelsOn) {
                 for (const { tr, x, y, z, color } of heads) {
-                    const q = tr.p[tr.p.length - 1];
+                    const q = tr.tip || tr.p[tr.p.length - 1];
                     const text = `${tr.flight || tr.hex.toUpperCase()}${routeText(tr.flight, tr.pos)} ${fmtN(Math.round(q[3] / 100) * 100)}`;
                     let L = labelOf.get(tr.hex);
                     if (!L || L.text !== text) {
@@ -2187,6 +2224,23 @@
         const otherLines = new Map();      // hex -> { tr, buf, line }
         let othersKey = null;
         const othersMat = new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.55 });
+        // older than OTHERS_FRESH_S a line fades (aAge: a point's time, othersNow: the last aircraft.json's)
+        const othersNow = { value: 0 };
+        const f1 = n => n.toFixed(1);
+        othersMat.onBeforeCompile = sh => {
+            sh.uniforms.uNow = othersNow;
+            sh.vertexShader = sh.vertexShader
+                .replace('#include <common>', '#include <common>\nattribute float aAge;\nuniform float uNow;\nvarying float vFade;')
+                .replace('#include <begin_vertex>', `#include <begin_vertex>
+                    { float a = uNow - aAge;
+                      vFade = a <= ${f1(OTHERS_FRESH_S)} ? 1.0
+                          : max(${f1(OTHERS_FADE)}, 1.0 - ${f1(1 - OTHERS_FADE)} * (a - ${f1(OTHERS_FRESH_S)}) / ${f1(OTHERS_FADED_S - OTHERS_FRESH_S)}); }`);
+            sh.fragmentShader = sh.fragmentShader
+                .replace('#include <common>', '#include <common>\nvarying float vFade;')
+                .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.a *= vFade;');
+        };
+        // trailSync's change in floats of 3 -> in floats of 1 (aAge)
+        const perPoint = ch => (ch && !ch.full ? { from: ch.from / 3, count: ch.count / 3 } : ch);
         function dropOther(hex) {
             const L = otherLines.get(hex);
             if (!L) return;
@@ -2198,7 +2252,7 @@
             let L = otherLines.get(tr.hex);
             if (L && L.tr !== tr) { dropOther(tr.hex); L = null; }    // a new trail for the same aircraft
             if (!L) {
-                L = { tr, buf: trailBuf(Math.ceil(OTHERS_TRAIL_S * 1.25)), line: null };
+                L = { tr, buf: trailBuf(256), line: null };
                 otherLines.set(tr.hex, L);
             }
             const was = L.buf.pos;
@@ -2208,8 +2262,8 @@
                 if (L.line) { othersG.remove(L.line); L.line.geometry.dispose(); }
                 const g = new THREE.BufferGeometry();
                 // the whole array goes up on the first draw; then pendRange
-                for (const [name, arr] of [['position', b.pos], ['color', b.col]]) {
-                    const at = new THREE.BufferAttribute(arr, 3).setUsage(THREE.DynamicDrawUsage);
+                for (const [name, arr, size] of [['position', b.pos, 3], ['color', b.col, 3], ['aAge', b.age, 1]]) {
+                    const at = new THREE.BufferAttribute(arr, size).setUsage(THREE.DynamicDrawUsage);
                     at.pend = null;
                     at.onUpload(() => { at.pend = null; });
                     g.setAttribute(name, at);
@@ -2219,9 +2273,9 @@
                 L.line.frustumCulled = false;
                 othersG.add(L.line);
             } else if (ch) {
-                for (const name of ['position', 'color']) {
+                for (const name of ['position', 'color', 'aAge']) {
                     const at = L.line.geometry.getAttribute(name);
-                    at.pend = pendRange(at.pend, ch);
+                    at.pend = pendRange(at.pend, name === 'aAge' ? perPoint(ch) : ch);
                     if (at.pend === 'full') at.updateRange.count = -1;
                     else { at.updateRange.offset = at.pend.from; at.updateRange.count = at.pend.count; }
                     at.needsUpdate = true;
@@ -2232,9 +2286,10 @@
             return L;
         }
         function buildOthers() {
-            for (let i = othersG.children.length - 1; i >= 0; i--) {     // the heads: anew each time (one point each)
+            for (let i = othersG.children.length - 1; i >= 0; i--) {     // the heads and tips: anew each time
                 const ob = othersG.children[i];
                 if (ob.isPoints) { othersG.remove(ob); ob.geometry.dispose(); ob.material.dispose(); }
+                else if (ob.userData.tips) { othersG.remove(ob); ob.geometry.dispose(); }
             }
             pickOthers = [];
             labelsBtn.hidden = !sky;
@@ -2255,9 +2310,12 @@
                 const [a, c] = reframe(q[1], q[2], north, frame0);
                 const [hh, ss, ll] = altHsl(q[3] + (sky.ctx.elev || 0));
                 col.setHSL(hh / 360, ss / 100, ll / 100);
-                return [a, Y(q[3]), c, col.r, col.g, col.b];
+                return [a, Y(q[3]), c, col.r, col.g, col.b, isNum(sky.base) ? q[0] - sky.base : 0];
             };
             for (const hex of [...otherLines.keys()]) if (!sky.trails.has(hex)) dropOther(hex);
+            // the line ends at its last kept point; a tip joins it to where the aircraft is
+            const tips = [], tipCol = [], tipAge = [];
+            const now = liveDoc && isNum(liveDoc.now) ? liveDoc.now : null;
             const shown = live ? live.hex : null;      // drawn as the one shown, not twice
             for (const tr of sky.trails.values()) {
                 if (tr.hex === shown) { dropOther(tr.hex); continue; }
@@ -2266,11 +2324,29 @@
                 const b = L.buf;
                 if (b.n >= 2) pickOthers.push(L.line);
                 const j = (b.start + b.n - 1) * 3;
-                heads.push(b.pos[j], b.pos[j + 1], b.pos[j + 2]);
-                headCol.push(b.col[j], b.col[j + 1], b.col[j + 2]);
+                const tip = tr.tip && tr.tip[0] > b.ts[b.start + b.n - 1] ? conv(tr.tip) : null;
+                if (tip) {
+                    tips.push(b.pos[j], b.pos[j + 1], b.pos[j + 2], tip[0], tip[1], tip[2]);
+                    tipCol.push(b.col[j], b.col[j + 1], b.col[j + 2], tip[3], tip[4], tip[5]);
+                    tipAge.push(tip[6], tip[6]);
+                }
+                // a dot and a label while heard (the line stays a while longer: OTHERS_GAP_S)
+                if (now !== null && now - tr.lastPosT >= LIVE_FREEZE_S) continue;
+                const h = tip || [b.pos[j], b.pos[j + 1], b.pos[j + 2], b.col[j], b.col[j + 1], b.col[j + 2]];
+                heads.push(h[0], h[1], h[2]);
+                headCol.push(h[3], h[4], h[5]);
                 hexes.push(tr.hex);
-                tags.push({ tr, x: b.pos[j], y: b.pos[j + 1], z: b.pos[j + 2],
-                    color: '#' + col.setRGB(b.col[j], b.col[j + 1], b.col[j + 2]).getHexString() });
+                tags.push({ tr, x: h[0], y: h[1], z: h[2], color: '#' + col.setRGB(h[3], h[4], h[5]).getHexString() });
+            }
+            if (tips.length) {
+                const g = new THREE.BufferGeometry();
+                g.setAttribute('position', new THREE.Float32BufferAttribute(tips, 3));
+                g.setAttribute('color', new THREE.Float32BufferAttribute(tipCol, 3));
+                g.setAttribute('aAge', new THREE.Float32BufferAttribute(tipAge, 1));
+                const segs = new THREE.LineSegments(g, othersMat);
+                segs.userData.tips = true;
+                segs.frustumCulled = false;
+                othersG.add(segs);
             }
             placeLabels(tags);
             if (heads.length) {
