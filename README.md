@@ -91,6 +91,11 @@ vi .env                        # airport, receiver position, Beast source, port
 docker compose up -d --build
 ```
 
+In `.env`, set at least `TOGANOMON_ICAO`, `FEEDER_LAT`, `FEEDER_LON`,
+`FEEDER_ALT_M` and `FEEDER_TZ`, and `BEAST_HOST` (the example's
+`192.0.2.10` is a placeholder) unless the RTL-SDR is on this host;
+[Configuration](#configuration) lists them all.
+
 Then open `http://<host>:8080/` (`WEB_PORT`).
 
 > [!WARNING]
