@@ -37,7 +37,8 @@ Part of the same family as [gnomon](https://github.com/tanyorg/gnomon)
 - Each go-around is kept with the METAR wind and its head/cross
   components, what happened next (landed / went around again / did not
   land), the registration and type, and a thinned track.
-- **The console**, one page with floating windows over the tar1090 map:
+- **The console**, one page with floating windows over the tar1090 map
+  or over TRACK 3D's live sky:
   - **RWY/WIND**: the runways where they are, the ones in use (arrivals
     blue, departures green), the METAR wind drifting across them, its
     gust, variable sector and the components on the runways in use. Each
@@ -65,6 +66,11 @@ Part of the same family as [gnomon](https://github.com/tanyorg/gnomon)
     ground speed, sorted by any of them; MLAT positions in purple, no
     position (Mode S only) dimmed. A row selects the aircraft on the map;
     its **3D** shows it live in TRACK 3D.
+  - **TRACK 3D** (🧭): a movement, a go-around or the live sky in 3D (or
+    in 2D, a plan view), with the land and sea if you made a map; it can
+    lie under the other windows as the page's ground.
+  - **FLIGHT** (🎯): the aircraft shown on the 3D ground: its callsign,
+    route, registration and type, height, speed and the events.
   - The header: the airport, toganomon's version, UTC and local clocks,
     and the METAR and TAF decoded (wind with its gust, visibility, cloud,
     temperature/dew point, QNH; the TAF's validity, wind and the change
@@ -152,9 +158,9 @@ This starts three containers:
 
 ## Using the console
 
-- **Windows.** The buttons at the top right open and close them. Drag a
-  window by its title bar; GO-AROUNDS, MOVEMENTS, TRACKED AIRCRAFT and
-  TRACK 3D resize from the bottom-right corner. Which windows are open,
+- **Windows.** The buttons in the header open and close them. Drag a
+  window by its title bar; GO-AROUNDS, MOVEMENTS, TRACKED AIRCRAFT,
+  TRACK 3D and FLIGHT resize from the bottom-right corner. Which windows are open,
   and where, is remembered in the browser (localStorage).
 - **Routes.** With the routes on (Docker: `TOGANOMON_ROUTES`, on by
   default; without Docker see docs/INSTALL.md), a flight's route by its
@@ -167,18 +173,15 @@ This starts three containers:
   that cannot be checked (no position) is dimmed; otherwise it is shown as
   is, which means only that nothing contradicts it. **ICAO / IATA** switches the codes on the whole
   page. Looked up on your own server: no callsign is sent anywhere.
-- **The ground.** **tar1090 | 3D** at the top picks what lies under the
-  windows: the tar1090 map, or TRACK 3D full size showing SKY, every
-  aircraft live (press 3D again, or MOVEMENTS' × LIVE MAP, to come back
-  to it). Each aircraft's line stays while it is heard (since the page
-  opened, up to 6 hours: every lap of a holding stack), fading after 15
-  minutes; a new callsign, a take-off or 10 minutes unheard starts a new
-  one. With 3D a TRACKED AIRCRAFT row shows that aircraft live, and the
-  windows stay below TRACK 3D's top row. **FLIGHT** (🎯, with the 3D
-  ground) puts TRACK 3D's side panel in a window of its own: the callsign,
-  route, registration and type, the readout, and the events (scrolling);
-  it shows while an aircraft is shown and hides in SKY. The choice is
-  remembered in the browser.
+- **The ground.** **tar1090 | 3D** in the header picks what lies under
+  the windows, remembered in the browser: the tar1090 map, or TRACK 3D
+  full size (MAP ONLY) showing SKY, every aircraft live (press 3D again,
+  or MOVEMENTS' × LIVE MAP, to come back to it). With 3D a TRACKED
+  AIRCRAFT row shows that aircraft live, and the windows stay below
+  TRACK 3D's top row. **FLIGHT** (🎯, shown with the 3D ground) puts
+  TRACK 3D's side panel in a window of its own: the callsign, route,
+  registration and type, the readout and the events (scrolling); it shows
+  while an aircraft is shown and hides in SKY.
 - **MOVEMENTS** lists the last 24 hours, rolling (not since midnight), with
   a line for each day. A blue bar and badge mark an arrival (ARR), a green
   one a departure (DEP); the ADS-B ones match LAST 24H's counts, the MLAT
@@ -199,19 +202,29 @@ This starts three containers:
   the approach or the climb (15 minutes of it, as in TRACE); for a
   go-around the whole loop (the approach, the climb and the aircraft's
   next arrival within an hour, the go-around part in amber), the runway, a compass and, if you made one, a land/sea map.
-  Pick a UTC day and a movement, or click a MOVEMENTS row. Drag to turn the
-  view, wheel to zoom; **3D / 2D** switch it (both north up; 2D is a plan
-  view, one scale over the whole screen and every aircraft straight above
-  where it is: there a drag moves the map and a right drag turns it, and a
-  faint cross marks the middle, where 3D will look). 3D and 2D each keep
-  their own scale while the page is open, looking at the same place; a
-  view's button pressed again resets it,
-  **× SKY** (or Esc) lets go of the aircraft shown live, back to every
-  aircraft with the camera where it is, **TOUR** follows an aircraft
-  picked at random, the camera gliding over and slowly turning round it,
-  another every 40 seconds (a drag, a click or Esc stops it),
-  **FOLLOW** keeps the aircraft in the middle, **HEIGHT ×** stretches
-  heights only. The strip below is the height over time with the selected
+  Pick a UTC day and a movement, or click a MOVEMENTS row. Its buttons
+  are in the top row, by the pickers:
+  - **3D / 2D** switch the view: drag to turn it, wheel to zoom. Both
+    start north up. 2D is a plan view, one scale over the whole screen and
+    every aircraft straight above where it is: there a drag moves the map,
+    a right drag turns it, and a faint cross marks the middle, where 3D
+    will look. 3D and 2D each keep their own scale while the page is open,
+    looking at the same place; a view's button pressed again resets it.
+  - **FOLLOW** keeps the aircraft in the middle, **HEIGHT ×** stretches
+    heights only, **MAP ONLY** (or m) gives the window to the view.
+  - Live (SKY, from the picker's first entry or the 3D ground): every
+    aircraft heard draws a thin line coloured by height, kept while it is
+    heard (since the page opened, up to 6 hours: every lap of a holding
+    stack) and fading after 15 minutes; a new callsign, a take-off or 10
+    minutes unheard starts a new one. Click one to show it live, with its
+    track so far on this flight from readsb's traces. **LABELS** puts callsign,
+    route and height on every aircraft, **ICAO / IATA** switches the route
+    codes, **× SKY** (or Esc) lets go of the aircraft shown, back to every
+    aircraft with the camera where it is, and **TOUR** follows an aircraft
+    picked at random, the camera gliding over and slowly turning round it,
+    another every 40 seconds (a drag, a click or Esc stops it).
+
+  The strip below is the height over time with the selected
   altitude (dotted), the position source and the events; click it or the
   track to move the time cursor, **▶** plays it (×1 to ×50). The track is
   coloured by phase; MLAT parts are dashed, gaps of over 60 s with no
@@ -245,8 +258,10 @@ This starts three containers:
   position is stored. MLAT positions are not used for it.
   How heavy is the live view? On an ordinary laptop (Ryzen 7 5700U with
   its built-in Radeon, 16 GB, Edge), 500 aircraft with 15 minutes of
-  lines each (450,000 points) kept 60 fps with LABELS on or off, and
-  turning the view with the mouse stayed smooth.
+  lines each (450,000 points, a point a second as the lines were then)
+  kept 60 fps with LABELS on or off, and turning the view with the mouse
+  stayed smooth. The lines are now thinned (a point every 15 s when
+  straight and level), so the same points hold far longer lines.
   `console/track3d-bench.html?n=500&labels=1` measures it on your own
   computer with made-up aircraft; nothing is fetched or sent.
 - **The map is tar1090.** toganomon only tells it which aircraft, day,
