@@ -4,7 +4,7 @@
 
 ADS-B の航跡から、空港の離着陸・使用滑走路・ゴーアラウンドを観測するソフトウェアです。
 
-tar1090 shows aircraft.
+tar1090 shows aircraft.\
 toganomon shows airport operations.
 
 From [readsb](https://github.com/wiedehopf/readsb)'s ADS-B traces it detects
