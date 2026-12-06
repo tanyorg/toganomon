@@ -221,7 +221,7 @@ This starts three containers:
     route and height on every aircraft, **ICAO / IATA** switches the route
     codes, **× SKY** (or Esc) lets go of the aircraft shown, back to every
     aircraft with the camera where it is, and **TOUR** follows an aircraft
-    picked at random, the camera gliding over and slowly turning round it,
+    picked at random (ADS-B positions only, not MLAT), the camera gliding over and slowly turning round it,
     another every 40 seconds (a drag, a click or Esc stops it).
 
   The strip below is the height over time with the selected
