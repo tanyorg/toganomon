@@ -151,3 +151,46 @@ Write what was checked, and on which days, in the entry's `checked`
   hexes when a runway end has a few arrivals that its wind does not explain.
 - Gate heights depend on how low the receiver hears; the recommendation
   covers the track, centre and width only.
+
+## Checking the detection against known cases
+
+`regress.py` replays recorded days with toganomon's detection and checks
+the known cases in `cases.jsonl`: go-arounds that must be found (with their
+runway, and `pair` or `missed`), aircraft that must not get one (a false
+go-around once seen), and days with none. Run it after every change to the
+detection.
+
+```sh
+tools/tune/regress.py --data adsblol=data --data own=/archive/globe-history \
+    --metar metar-2026-11.txt --metar metar-2026-12.txt --save before.json
+# ... change toganomon.py ...
+tools/tune/regress.py --data adsblol=data --data own=/archive/globe-history \
+    --metar metar-2026-11.txt --metar metar-2026-12.txt --against before.json
+```
+
+```
+PASS RJFF 2026-11-19 TWB207: go-around 10:18Z RWY16 missed
+PASS RJFF 2026-11-20 JFS91: none
+SKIP RJFF 2026-11-24 own: no traces (4 case(s))
+...
+29 passed, 0 failed, 2 skipped
+changes since before.json: 1
+  RJFF adsblol 2026-11-19: movements 16 205/207 34 3/3 -> 16 206/207 34 3/3
+```
+
+Each case names its `source`, the traces it was checked with, and
+`--data NAME=DIR` says where those are on your disk; a case without its
+traces is skipped. A day is `DIR/YYYY/MM/DD/traces` (readsb's globe
+history), `DIR/YYYY/MM/DD` or `DIR/YYYY.MM.DD` (`extract_traces.py`).
+
+- `adsblol`: adsb.lol's daily globe history cut with `extract_traces.py`;
+  anyone can fetch the day and check these.
+- `own`: the maintainer's receiver; only the maintainer has these. They are
+  in the file because the answers (callsign, hex, time, runway) are no
+  secret and show the format; no position is stored.
+
+A failed case makes the exit status 1. `--save` and `--against` go further:
+they keep each day's movement counts and go-arounds and list every change,
+also where no case says anything (a change is for a person to judge, not a
+failure). Add a case when a go-around is confirmed (on FlightAware, or by
+ear) or a false one is fixed, with `basis` saying how it is known.
