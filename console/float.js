@@ -10,6 +10,9 @@
 // Float.layout() reads the windows' now, Float.apply(layout) sets them (a
 // window not in it is left alone; width/height only for resizable ones).
 // Buttons in a title bar (PAUSE) do not start a drag.
+// A resizable window gets a grip in its bottom-right corner (pointer
+// events: a finger, a pen, a mouse or a trackpad alike; CSS resize has
+// no handle a finger can use on iPadOS Safari, and a tiny one elsewhere).
 // handle.pin(true) lays a window flat under the header as the page's
 // ground (class float-pinned: no title bar, never in front, not dragged,
 // its own place and size kept for pin(false)). Float.configure({ top })
@@ -242,6 +245,35 @@
                     last = now;
                 }).observe(el);
             }
+        }
+
+        // the corner grip: drag to resize (the ResizeObserver above keeps the size;
+        // the CSS min/max sizes still bound it)
+        if (opts.resizable) {
+            el.classList.add('float-resizable');
+            const grip = document.createElement('div');
+            grip.className = 'float-grip';
+            grip.setAttribute('aria-hidden', 'true');
+            el.appendChild(grip);
+            let from = null;
+            grip.addEventListener('pointerdown', e => {
+                if (pinned || (e.pointerType === 'mouse' && e.button !== 0)) return;
+                e.preventDefault();
+                e.stopPropagation();
+                from = { id: e.pointerId, x: e.clientX, y: e.clientY, w: el.offsetWidth, h: el.offsetHeight };
+                try { grip.setPointerCapture(e.pointerId); } catch (err) { /* old browsers: moves outside are lost */ }
+                raise(el);
+            });
+            grip.addEventListener('pointermove', e => {
+                if (!from || e.pointerId !== from.id) return;
+                const r = el.getBoundingClientRect();
+                // not past the view's right and bottom edges
+                el.style.width = Math.round(Math.min(from.w + e.clientX - from.x, window.innerWidth - r.left)) + 'px';
+                el.style.height = Math.round(Math.min(from.h + e.clientY - from.y, window.innerHeight - r.top)) + 'px';
+            });
+            const end = e => { if (from && e.pointerId === from.id) from = null; };
+            grip.addEventListener('pointerup', end);
+            grip.addEventListener('pointercancel', end);
         }
 
         // capture: a press that the window's content handles still raises it
