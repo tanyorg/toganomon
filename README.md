@@ -7,7 +7,7 @@ Watches an airport from your ADS-B receiver: counts its arrivals and
 departures, detects probable go-arounds and shows them in a browser over a
 tar1090 map, with the METAR wind on the runways.
 
-![toganomon console at Fukuoka (RJFF): RWY/WIND, LAST 24H, MOVEMENTS and GO-AROUNDS (AAR132's go-around track) windows over the tar1090 map](docs/console.webp)
+![toganomon console at Fukuoka (RJFF) on the 3D ground: SFJ50 climbing out of runway 16 shown live in TRACK 3D with the other aircraft's lines and labels, and the RWY/WIND, LAST 24H, MOVEMENTS, FLIGHT, GO-AROUNDS (ABL453's go-around) and TRACKED AIRCRAFT windows](docs/console.webp)
 
 **Demo:** [TRACK 3D of a go-around at RJFF](https://tanyorg.github.io/toganomon/demo/)
 (ABL453, 2026-12-03: the approach, the go-around and the circuit to the
