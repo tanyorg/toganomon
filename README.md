@@ -207,7 +207,9 @@ This starts three containers:
   their own scale while the page is open, looking at the same place; a
   view's button pressed again resets it,
   **× SKY** (or Esc) lets go of the aircraft shown live, back to every
-  aircraft with the camera where it is,
+  aircraft with the camera where it is, **TOUR** follows an aircraft
+  picked at random, the camera gliding over and slowly turning round it,
+  another every 40 seconds (a drag, a click or Esc stops it),
   **FOLLOW** keeps the aircraft in the middle, **HEIGHT ×** stretches
   heights only. The strip below is the height over time with the selected
   altitude (dotted), the position source and the events; click it or the
