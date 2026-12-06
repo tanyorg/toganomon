@@ -8,7 +8,7 @@
 //
 //   const hd = Header.mount(headerElement, {
 //       name: 'toganomon',              // the software
-//       version: 'v0.7.0',              // its version (and versionTitle: a tooltip)
+//       version: 'v0.8.0',              // its version (and versionTitle: a tooltip)
 //       metar: '/toganomon/metar.txt',  // the raw reports, read every wxMs (300000)
 //       taf: '/toganomon/taf.txt',
 //       metarWarn: 90, metarAlert: 180, // the METAR's age (minutes) in amber, in red
