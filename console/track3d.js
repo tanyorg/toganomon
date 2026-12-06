@@ -74,6 +74,10 @@
 // callsign; a click makes it the one shown live. They are never saved.
 // × SKY (or Esc) lets go of the one shown: every aircraft again, the
 // camera (and 3D's and 2D's kept scales) left where it is.
+// TOUR (live only) follows an aircraft picked at random among those heard
+// in the air, the camera gliding over to it and slowly turning round it
+// (3D), another every TOUR_S; one not picked again for the next
+// TOUR_RECENT. A drag, a wheel, a click, Esc or any other choice stops it.
 // LABELS on: each of them, and the one shown, carries its callsign and
 // height all the time (off: only when pointed at); remembered in the browser like COVERAGE.
 // COVERAGE on or off is remembered in the browser (localStorage).
@@ -125,6 +129,9 @@
     const OTHERS_FRESH_S = 900;       // ... drawn full until this old, then fading
     const OTHERS_FADED_S = 3600;      // ... to OTHERS_FADE at this age (and no fainter)
     const OTHERS_FADE = 0.3;
+    const TOUR_S = 40;                // TOUR: this long on each aircraft
+    const TOUR_RECENT = 6;            // ... not one of the last this many again
+    const TOUR_TURN = 0.6;            // ... the camera round it (OrbitControls autoRotateSpeed: 2 is 30 s a turn)
     // tar1090's colours by height (its default ColorByAlt hues): [ft, hue]
     const ALT_HUES = [[0, 20], [2000, 32.5], [4000, 43], [6000, 54], [8000, 72], [9000, 85], [11000, 140], [40000, 300]];
     const COV_KEY = 'toganomon.track3d.coverage';
@@ -840,7 +847,7 @@
   <select class="t3-pick" aria-label="Movement"></select>
   <div class="t3-tools">
     <span class="t3-grp"><button type="button" data-view="3d">3D</button><button type="button" data-view="2d" title="A plan view: one scale over the whole screen">2D</button></span>
-    <span class="t3-grp"><button type="button" class="t3-follow" aria-pressed="true">FOLLOW</button><button type="button" class="t3-unpick" hidden title="Let go of this aircraft: every aircraft again (Esc)">× SKY</button></span>
+    <span class="t3-grp"><button type="button" class="t3-follow" aria-pressed="true">FOLLOW</button><button type="button" class="t3-unpick" hidden title="Let go of this aircraft: every aircraft again (Esc)">× SKY</button><button type="button" class="t3-tour" aria-pressed="false" hidden title="Follow an aircraft picked at random, another every 40 s (a drag, a click or Esc stops it)">TOUR</button></span>
     <span class="t3-grp"><button type="button" class="t3-labels" aria-pressed="false" hidden title="The other aircraft's callsign and height: always (on) or when pointed at (off)">LABELS</button><button type="button" class="t3-codes" hidden title="Airport codes of the routes: ICAO or IATA (the whole page)"></button></span>
     <span class="t3-grp"><label>HEIGHT ×<select class="t3-exag">${EXAGS.map(x => `<option${x === 3 ? ' selected' : ''}>${x}</option>`).join('')}</select></label><button type="button" class="t3-cov" aria-pressed="false" hidden title="Where the receiver lost aircraft (saved tracks)">COVERAGE</button><label class="t3-covlbl" hidden>BELOW<select class="t3-covmax">${COV_HEIGHTS.map(x => `<option value="${x}"${x === COV_HEIGHTS[COV_HEIGHTS.length - 1] ? ' selected' : ''}>${x.toLocaleString('en-US')}</option>`).join('')}</select>FT</label></span>
   </div>
@@ -1780,15 +1787,53 @@
             renderDetail(); buildSel(); updateList(); drawStrip();
             if (fly && !follow) flyTo(it.t);
         }
-        el.querySelectorAll('[data-view]').forEach(b => { b.onclick = () => { if (frame0) { setFollow(false); setView(b.dataset.view); } }; });
+        el.querySelectorAll('[data-view]').forEach(b => { b.onclick = () => { stopTour(); if (frame0) { setFollow(false); setView(b.dataset.view); } }; });
         const followBtn = $('.t3-follow');
         // × SKY: shown while an aircraft is in front of the live sky
         const unpickBtn = $('.t3-unpick');
         const canUnpick = () => !!(sky && live);
-        function unpick() { if (canUnpick()) openSky(); }
+        function unpick() { stopTour(); if (canUnpick()) openSky(); }
         unpickBtn.onclick = unpick;
         function setFollow(f) { follow = f; followBtn.setAttribute('aria-pressed', String(f)); if (f) anim = null; showCross(); }
-        followBtn.onclick = () => setFollow(!follow);
+        followBtn.onclick = () => { stopTour(); setFollow(!follow); };
+        // TOUR: an aircraft at random, the camera gliding to it (glide: show1
+        // keeps the camera's angle and flies over), another every TOUR_S
+        const tourBtn = $('.t3-tour');
+        let tour = null, glide = false;        // tour: { timer, recent: [hex] }
+        function tourPick() {
+            const doc = liveDoc, now = live ? live.hex : null;
+            const ok = (doc && Array.isArray(doc.aircraft) ? doc.aircraft : []).filter(a => a && typeof a.hex === 'string'
+                && /^[0-9a-f]{6}$/i.test(a.hex) && isNum(a.lat) && isNum(a.lon) && isNum(a.seen_pos) && a.seen_pos <= 5
+                && isNum(a.alt_baro) && a.hex.toLowerCase() !== now && !tour.recent.includes(a.hex.toLowerCase()));
+            return ok.length ? ok[Math.floor(Math.random() * ok.length)] : null;
+        }
+        function tourNext() {
+            if (!tour) return;
+            clearTimeout(tour.timer);
+            const a = tourPick();
+            if (!a) { tour.timer = setTimeout(tourNext, 5000); return; }       // none in the air yet
+            const hex = a.hex.toLowerCase();
+            tour.recent = [hex].concat(tour.recent).slice(0, TOUR_RECENT);
+            glide = true;
+            openLive({ hex, flight: str(a.flight), reg: str(a.r), type: str(a.t) });
+            tour.timer = setTimeout(tourNext, TOUR_S * 1000);
+        }
+        function startTour() {
+            if (tour || !sky) return;
+            tour = { timer: null, recent: [] };
+            tourBtn.setAttribute('aria-pressed', 'true');
+            tourNext();
+        }
+        function stopTour() {
+            glide = false;
+            if (!tour) return;
+            clearTimeout(tour.timer);
+            tour = null;
+            tourBtn.setAttribute('aria-pressed', 'false');
+            controls.autoRotate = false;
+        }
+        tourBtn.onclick = () => (tour ? stopTour() : startTour());
+        controls.addEventListener('start', stopTour);       // the viewer's drag, wheel or touch
         $('.t3-exag').onchange = ev => { exag = +ev.target.value; if (S) buildTrack(); buildCoverage(); buildOthers(); };
         // MAP ONLY: the view alone in the window
         const maxBtn = $('.t3-maxbtn');
@@ -1804,6 +1849,7 @@
         el.addEventListener('keydown', e => {
             if (e.target.closest && e.target.closest('select, input')) return;
             // Esc: first let go of the aircraft (SKY), then MAP ONLY
+            if (e.key === 'Escape' && tour) { stopTour(); return; }
             if (e.key === 'Escape' && canUnpick()) { unpick(); return; }
             if (e.key === 'Escape' && el.classList.contains('t3-max')) { setMax(false); return; }
             if ((e.key === 'm' || e.key === 'M') && !e.ctrlKey && !e.metaKey && !e.altKey) { setMax(!el.classList.contains('t3-max')); return; }
@@ -1869,6 +1915,7 @@
             pick.value = hex ? 'live:' + hex : 'sky';
         }
         pick.onchange = () => {
+            stopTour();
             if (pickLive) {
                 if (pick.value === 'sky') { if (live) openSky(); return; }
                 const hex = pick.value.startsWith('live:') ? pick.value.slice(5) : '';
@@ -1879,7 +1926,7 @@
             const r = day && day.records.find(x => x.key === pick.value);
             if (r) { stopSky(); show1(r, day.records); }
         };
-        dayIn.onchange = () => { if (dayIn.value) { stopSky(); openDay(dayIn.value); } };
+        dayIn.onchange = () => { if (dayIn.value) { stopTour(); stopSky(); openDay(dayIn.value); } };
 
         async function fetchDay(name) {
             const res = await fetch(o.base + name, { cache: 'no-cache' });
@@ -1935,6 +1982,8 @@
         // show one record (with its go-around partner); a live record ("fly")
         // in ground, the frame to draw the ground in (else its own)
         function show1(r, pool, ground) {
+            const from = frame0, glideNow = glide && r.kind === 'fly';
+            glide = false;
             shown = r;
             const pair = r.kind === 'fly' ? [r] : chainOf(r, pool);
             const other = pair.length > 1;
@@ -1952,11 +2001,21 @@
             rows = [{ key: 'event', label: 'EVENT', color: COL.event }];
             for (const l of layers) for (const rw of l.rows) rows.push(rw);
             items.sort((x, y) => x.t - y.t);
-            buildGround(); buildTrack(); setView('3d', true); setFollow(true);
+            // TOUR: the same ground, so the camera glides over at its angle and distance
+            const glideTo = glideNow && from && frame0 && from.true_track === frame0.true_track
+                && from.center[0] === frame0.center[0] && from.center[1] === frame0.center[1];
+            buildGround(); buildTrack();
+            if (glideTo) setFollow(false);
+            else { setView('3d', true); setFollow(true); }
             acG.visible = true;
             renderLegend(); renderList(); renderDetail(); resize();
             const ga = items.find(x => x.tag === 'G/A');
             setT(a.kind === 'fly' ? T1() : ga ? ga.t - 40 : a.kind === 'arr' ? a.t - 60 : T0());
+            if (glideTo) {
+                const p = ac.position.clone(), off = camera.position.clone().sub(controls.target);
+                if (!camera.isOrthographicCamera) off.setLength(Math.max(4, Math.min(off.length(), 25)));
+                flyCam(p.clone().add(off), p, 1800, null, () => setFollow(true));
+            }
             saveBtn.hidden = !canSave();
             layersAt = Date.now();
             loadLayers(++loadSeq);
@@ -2139,6 +2198,7 @@
             skyTick();
         }
         function stopSky() {
+            stopTour();
             stopLive();
             if (!sky) return;
             clearInterval(sky.timer);
@@ -2167,6 +2227,7 @@
             buildOthers();
             if (had !== pickOthers.length > 0) renderLegend();
             if (live && live.state === 'live') pollLive(doc);
+            if (tour && live && live.state === 'frozen') tourNext();       // lost it: the next one
         }
         // LABELS: the other aircraft's callsign and height at their heads.
         // A sprite each, kept while its text stays the same (a canvas
@@ -2327,6 +2388,7 @@
             }
             pickOthers = [];
             labelsBtn.hidden = !sky;
+            tourBtn.hidden = !sky;
             codesBtn.hidden = !sky || !rt || !rt.ready();
             if (!sky || !frame0) {
                 for (const hex of [...otherLines.keys()]) dropOther(hex);
@@ -2546,6 +2608,8 @@
                     const off = camera.position.clone().sub(controls.target);
                     if (Math.abs(off.length() - ORTHO_D) > 1e-3) camera.position.copy(controls.target).add(off.setLength(ORTHO_D));
                 }
+                controls.autoRotate = !!tour && follow && !anim && !camera.isOrthographicCamera;
+                controls.autoRotateSpeed = TOUR_TURN;
                 controls.update();
                 scaleLabels();
                 scaleAircraft();
@@ -2584,7 +2648,10 @@
             if (on !== undefined && !!on !== el.classList.contains('t3-max')) setMax(!!on);
             return el.classList.contains('t3-max');
         };
-        const api = { openMovement, openDay, openLive, openSky, append, stopLive, liveHex, resize, setT, setMap, mapOnly, sideTo, play: (from, sp) => { if (sp) setSpeed(sp); if (isNum(from)) setT(from); setPlaying(true); } };
+        // the page's own choices stop TOUR
+        const byPage = f => (...args) => { stopTour(); return f(...args); };
+        const api = { openMovement: byPage(openMovement), openDay: byPage(openDay), openLive: byPage(openLive), openSky: byPage(openSky),
+            append, stopLive, liveHex, resize, setT, setMap, mapOnly, sideTo, play: (from, sp) => { if (sp) setSpeed(sp); if (isNum(from)) setT(from); setPlaying(true); } };
         return api;
     };
 })(typeof window !== 'undefined' ? window : globalThis);
