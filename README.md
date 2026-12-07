@@ -194,6 +194,7 @@ the JSON output; a patch only fixes bugs.
 |---|---|
 | [docs/CONSOLE.md](docs/CONSOLE.md) | the windows, TRACK 3D, COVERAGE, the map |
 | [docs/INSTALL.md](docs/INSTALL.md) | without Docker; every configuration key; turning on COVERAGE |
+| [docs/RASPBERRY-PI.md](docs/RASPBERRY-PI.md) | step by step on a Raspberry Pi, keeping writes off the SD card |
 | [docs/AIRPORTS.md](docs/AIRPORTS.md) | adding or checking an airport |
 | [docs/OPERATIONS.md](docs/OPERATIONS.md) | troubleshooting, updating, the JSON and log files, tests |
 | [docker/README.md](docker/README.md) | the Docker files; bringing a go-around history along |

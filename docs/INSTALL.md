@@ -291,6 +291,8 @@ go_arounds = "/var/www/html/toganomon/go-arounds.json"
 ```
 
 Keep `state` and `history` on persistent storage (not `/run` or a tmpfs).
+(On a host whose readsb traces are in RAM and gone after a boot anyway, the
+state may be too: [RASPBERRY-PI.md](RASPBERRY-PI.md#6-keeping-writes-off-the-sd-card).)
 
 - `movements_log`: one tab-separated line per arrival or departure (UTC
   time, `arr`/`dep`, runway, hex, callsign, ground speed in kt, emitter
