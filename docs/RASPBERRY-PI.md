@@ -186,7 +186,7 @@ sudo vi /etc/toganomon.toml
 
 ```toml
 [airport]
-icao = "XXXX"
+icao = "<ICAO>"
 arp = [<lat>, <lon>]           # airport reference point
 elevation_ft = <ft>
 
@@ -338,7 +338,7 @@ is how SD cards get corrupted. A clean shutdown also keeps the state
 | `No journal files were opened due to insufficient permissions` | `journalctl` needs `sudo` |
 | `fatal: could not create work tree dir ...: Permission denied` | the directory belongs to another user: check the path against the guide |
 | `toganomon-install: ...` and it stops | what it says is missing (readsb, its traces, tar1090, lighttpd); nothing was changed: fix it and run it again |
-| `XXXX is not in airports.json` | write the configuration first: [An airport not in airports.json](#an-airport-not-in-airportsjson) |
+| `<ICAO> is not in airports.json` | write the configuration first: [An airport not in airports.json](#an-airport-not-in-airportsjson) |
 | `ICAO: parameter null or not set` | typing the appendix in a new shell: run `ICAO=...` again |
 | TRACK 3D: `Live needs the airport's reference point` | an older toganomon: update ([chapter 7](#7-updating)) |
 | The console's header stays empty | `curl -s http://localhost/toganomon/summary.json`; then `/var/log/toganomon/toganomon.log` |
