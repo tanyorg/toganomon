@@ -66,6 +66,7 @@ t('outcomeText: every status', () => {
     assert.strictEqual(v.outcomeText({ ...base, outcome: { status: 'again', t: T + 600, rwy: '34' } }, JST),
         'GO-AROUND AGAIN 13:12 (+10 min)');
     assert.strictEqual(v.outcomeText({ ...base, outcome: { status: 'not_landed' } }, JST), 'NOT LANDED (DIVERTED?)');
+    assert.strictEqual(v.outcomeText({ ...base, outcome: { status: 'unknown' } }, JST), 'OUTCOME UNKNOWN');
     assert.strictEqual(v.outcomeText(base, JST), 'PENDING');
 });
 
@@ -256,6 +257,7 @@ t('groupSummary: count, runways most first, outcomes without zeros', () => {
     assert.strictEqual(v.groupSummary([g('16', 'landed'), g('34', 'landed'), g('16', 'again'), g('16', null)]),
         '4  RWY16 x3 RWY34 x1  LANDED 2 AGAIN 1 PENDING 1');
     assert.strictEqual(v.groupSummary([g('34', 'not_landed')]), '1  RWY34 x1  NOT LANDED 1');
+    assert.strictEqual(v.groupSummary([g('34', 'unknown'), g('34', 'landed')]), '2  RWY34 x2  LANDED 1 UNKNOWN 1');
     assert.strictEqual(v.groupSummary([g('16', 'landed'), g('34', 'landed')]), '2  RWY16 x1 RWY34 x1  LANDED 2');
 });
 

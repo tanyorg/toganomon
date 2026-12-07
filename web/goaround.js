@@ -153,12 +153,12 @@
         for (const g of items) rwy[g.rwy] = (rwy[g.rwy] || 0) + 1;
         const rwys = Object.keys(rwy).sort((a, b) => rwy[b] - rwy[a] || (a < b ? -1 : 1))
             .map(r => `RWY${r} x${rwy[r]}`).join(' ');
-        const out = { landed: 0, again: 0, not_landed: 0, pending: 0 };
+        const out = { landed: 0, again: 0, not_landed: 0, unknown: 0, pending: 0 };
         for (const g of items) {
             const st = (g.outcome || {}).status;
             out[st in out ? st : 'pending']++;
         }
-        const names = [['landed', 'LANDED'], ['again', 'AGAIN'], ['not_landed', 'NOT LANDED'], ['pending', 'PENDING']];
+        const names = [['landed', 'LANDED'], ['again', 'AGAIN'], ['not_landed', 'NOT LANDED'], ['unknown', 'UNKNOWN'], ['pending', 'PENDING']];
         const outcomes = names.filter(([k]) => out[k]).map(([k, n]) => `${n} ${out[k]}`).join(' ');
         return [String(items.length), rwys, outcomes].filter(Boolean).join('  ');
     }
@@ -186,6 +186,8 @@
             case 'landed': return `LANDED ${clock(o.t, timeZone)} (${after(o.t)}, RWY${o.rwy})`;
             case 'again': return `GO-AROUND AGAIN ${clock(o.t, timeZone)} (${after(o.t)})`;
             case 'not_landed': return 'NOT LANDED (DIVERTED?)';
+            // the records of what followed were lost (a restart) before it settled
+            case 'unknown': return 'OUTCOME UNKNOWN';
             default: return 'PENDING';
         }
     }

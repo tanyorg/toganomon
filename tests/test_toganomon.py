@@ -882,6 +882,33 @@ class History(unittest.TestCase):
         h = cs.update_history([], st, T0 + 65 + cs.OUTCOME_WAIT_S + 1, None, lambda hx: None)
         self.assertEqual(h[0]["outcome"], {"status": "not_landed", "within_s": cs.OUTCOME_WAIT_S})
 
+    def test_state_lost_keeps_a_landing_already_found(self):
+        st = self.ga_state([[T0 + 600, "arr", "34", "789288", "HGB308"]])
+        h = cs.update_history([], st, T0 + 620, None, lambda hx: None)
+        self.assertEqual(h[0]["outcome"]["status"], "landed")
+        # rebooted before it settled: a new state, no movements from before
+        new = {"started": T0 + 7200, "aircraft": {}, "movements": [], "go_arounds": []}
+        cs.update_history(h, new, T0 + 7260, None, lambda hx: None)
+        self.assertEqual(h[0]["outcome"], {"status": "landed", "t": T0 + 600, "rwy": "34"})
+        self.assertTrue(h[0]["done"])
+
+    def test_state_lost_while_pending_is_unknown_not_not_landed(self):
+        st = self.ga_state()
+        h = cs.update_history([], st, T0 + 120, None, lambda hx: None)
+        self.assertEqual(h[0]["outcome"]["status"], "pending")
+        new = {"started": T0 + 7200, "aircraft": {}, "movements": [], "go_arounds": []}
+        cs.update_history(h, new, T0 + 7260, None, lambda hx: None)
+        self.assertEqual(h[0]["outcome"], {"status": "unknown"})
+
+    def test_state_lost_but_the_landing_rebuilt_from_traces_counts(self):
+        st = self.ga_state()
+        h = cs.update_history([], st, T0 + 120, None, lambda hx: None)
+        # the state rebuilt from readsb's traces (Docker: they outlived it)
+        new = {"started": T0 + 3000, "aircraft": {}, "go_arounds": [],
+               "movements": [[T0 + 900, "arr", "34", "789288", "HGB308"]]}
+        cs.update_history(h, new, T0 + 3060, None, lambda hx: None)
+        self.assertEqual(h[0]["outcome"]["status"], "landed")
+
     def test_history_outlives_the_24h_state(self):
         st = self.ga_state()
         h = cs.update_history([], st, T0 + 120, None, lambda hx: None)
