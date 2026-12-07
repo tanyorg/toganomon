@@ -22,11 +22,15 @@ where aircraft were.
 
 ![toganomon console at Fukuoka (RJFF) on the 3D ground: SFJ50 climbing out of runway 16 shown live in TRACK 3D with the other aircraft's lines and labels, and the RWY/WIND, LAST 24H, MOVEMENTS, FLIGHT, GO-AROUNDS (ABL453's go-around) and TRACKED AIRCRAFT windows](docs/console.webp)
 
-**Demo:** [TRACK 3D of a go-around at RJFF](https://tanyorg.github.io/toganomon/demo/)
-(ABL453, 2026-12-03: the approach, the go-around and the circuit to the
-landing), the page **SAVE** writes, opened in your browser. Real data: the
-ADS-B track and the COVERAGE of the receiver here, cut to within 12 km of
-the track: the holes the approach went through over the sea to the north.
+**Demo:** [TRACK 3D of a go-around at RJFF](https://tanyorg.github.io/toganomon/demo/),
+the page **SAVE** writes, opened in your browser:
+
+- ABL453, 2026-12-03: the approach, the go-around, the circuit and the
+  landing.
+- Real data: the ADS-B track, and the receiver's COVERAGE cut to within
+  12 km of the track.
+- The holes over the sea to the north are where the receiver lost the
+  aircraft on the approach.
 
 ## Design principles
 
@@ -37,8 +41,11 @@ the track: the holes the approach went through over the sea to the north.
 - **"Probable", and it says so.** A go-around is inferred from ADS-B
   alone, without ATC audio or any official source. The rules are written
   down (a gate pass then a real climb; an approach given up on the final)
-  and the known cases can be replayed before any change to them
-  ([tools/tune/regress.py](tools/tune/README.md#checking-the-detection-against-known-cases)).
+  and kept as known cases: 31 at RJFF, 28 go-arounds (21 through the
+  gate, 7 given up on the final), one gusty final that must not count and
+  two days with none. A change to the detection is replayed against them
+  ([tools/tune/regress.py](tools/tune/README.md#checking-the-detection-against-known-cases));
+  13 of them come from public adsb.lol data, so anyone can rerun those.
 - **ADS-B only for judging, and for passing on.** Movements seen only by
   MLAT are listed apart (MLAT ONLY) but never counted or judged a
   go-around; MLAT results are the MLAT network's, so nothing toganomon
@@ -54,9 +61,12 @@ the track: the holes the approach went through over the sea to the north.
   METAR wind and its runway components, what happened next (landed, went
   around again, did not land), the registration and type, and the track:
   OVER RWY (through the runway gate) or ON FINAL (given up before it).
-- **The airport's day at a glance**: arrivals, departures and the runways
-  in use over the last 24 hours, every movement with its callsign, route,
-  type and registration, and the wind drifting across the runways.
+- **The airport's day at a glance**: arrivals and departures over the
+  last 24 hours, every movement with its callsign, route, type and
+  registration, and the wind drifting across the runways.
+- **Runways in use**: inferred from where the last half hour's arrivals
+  and departures passed, not an ATC clearance or the airport's official
+  status.
 - **TRACK 3D**: a movement, a go-around or the whole live sky in 3D or in
   2D, with the land and sea; **TOUR** flies from aircraft to aircraft, and
   **SAVE** writes one offline HTML file to share.
@@ -128,7 +138,9 @@ This starts three containers:
   LAST 24H window says SINCE when. To bring the go-around list of another
   installation along, see [docker/README.md](docker/README.md).
 
-Something wrong? See [Troubleshooting](docs/OPERATIONS.md#troubleshooting).
+Already running readsb and rather not add Docker? Install toganomon on it
+directly: [docs/INSTALL.md](docs/INSTALL.md). Something wrong? See
+[Troubleshooting](docs/OPERATIONS.md#troubleshooting).
 
 ## How it fits together
 
