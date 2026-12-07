@@ -408,8 +408,6 @@ More, for toganomon itself: [INSTALL.md](INSTALL.md#11-troubleshooting).
 
 ## 10. Removing it
 
-<!-- TODO: run on the Pi -->
-
 ```sh
 cd ~
 sudo sh /usr/local/src/toganomon/pi/toganomon-uninstall.sh
@@ -424,14 +422,9 @@ toganomon user that owns them stay, for a later install to go on with;
 Installing again over kept records, leave out the `git clone` of the
 standing data in chapter 4: it is there already.
 
-readsb, tar1090 and lighttpd stay. To remove them as well: tar1090 has its
-own script; readsb has none, so its files go by hand.
-
-```sh
-sudo bash /usr/local/share/tar1090/uninstall.sh
-sudo systemctl disable --now readsb
-sudo rm /usr/bin/readsb /usr/bin/viewadsb /lib/systemd/system/readsb.service /etc/default/readsb
-sudo systemctl daemon-reload
-sudo deluser readsb
-sudo apt-get purge lighttpd        # if nothing else uses it
-```
+readsb, tar1090 and lighttpd stay: other things may use them (a feeder,
+another web page). If you set them up only for toganomon and want them
+gone too, see their own projects: [tar1090](https://github.com/wiedehopf/tar1090)
+has an uninstall script; readsb, installed by
+[adsb-scripts](https://github.com/wiedehopf/adsb-scripts)' readsb-install.sh,
+has none.
