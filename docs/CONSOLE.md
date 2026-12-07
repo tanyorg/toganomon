@@ -4,6 +4,13 @@ The console is one page of floating windows over the tar1090 map, or over
 TRACK 3D's live sky. This is the full tour; the [README](../README.md) says
 what toganomon is and how to start it.
 
+- [What counts as a go-around](#what-counts-as-a-go-around)
+- [The page](#the-page): windows, the ground, the header, routes, the chime
+- [The windows](#the-windows): RWY/WIND, LAST 24H, GO-AROUNDS, MOVEMENTS,
+  TRACKED AIRCRAFT, FLIGHT
+- [TRACK 3D](#track-3d): views, the live sky, playback, SAVE, COVERAGE
+- [The map is tar1090](#the-map-is-tar1090)
+
 ## What counts as a go-around
 
 - **Go-arounds.** An arrival through a runway gate (low, on the extended
@@ -19,7 +26,7 @@ what toganomon is and how to start it.
   components, what happened next (landed / went around again / did not
   land), the registration and type, and a thinned track.
 
-What it cannot see:
+### What it cannot see
 
 - A go-around is an aircraft that came down low through the gate and then
   climbed, or one that came down a final to 2000 ft or lower and climbed
@@ -38,172 +45,238 @@ What it cannot see:
   so theirs are not detected (`[candidates] mlat` in
   [INSTALL.md](INSTALL.md)).
 
+## The page
+
+### Windows
+
+The buttons in the header open and close them. Drag a window by its title
+bar; GO-AROUNDS, MOVEMENTS, TRACKED AIRCRAFT, TRACK 3D and FLIGHT resize
+by the grip in the bottom-right corner (a finger works too, on an iPad).
+Which windows are open, where and how big, is remembered in the browser
+(localStorage).
+
+### The ground: tar1090 or 3D
+
+**tar1090 | 3D** in the header picks what lies under the windows,
+remembered in the browser: the tar1090 map, or TRACK 3D full size
+(MAP ONLY) showing SKY, every aircraft live (press 3D again, or
+MOVEMENTS' × LIVE MAP, to come back to it). With 3D a TRACKED AIRCRAFT
+row shows that aircraft live, and the windows stay below TRACK 3D's top
+row.
+
+### The header
+
+The airport, toganomon's version, UTC and local clocks, and the METAR and
+TAF decoded (wind with its gust, visibility, cloud, temperature/dew point,
+QNH; the TAF's validity, wind and the change group in force or next). The
+METAR's age turns amber after 90 minutes, red after 180; an expired TAF is
+marked. A click on them shows the raw reports, the TAF one change group a
+line.
+
+### Routes
+
+With the routes on (Docker: `TOGANOMON_ROUTES`, on by default; without
+Docker see [INSTALL.md](INSTALL.md)), a flight's route by its callsign
+shows in MOVEMENTS' ROUTE column, under the callsign in TRACKED AIRCRAFT
+and in TRACK 3D's labels: RJTT→RJFF, the stops too.
+
+- They are timetable data (Virtual Radar Server's standing data), so a
+  flight can fly something else.
+- A route that is contradicted gets **?** in amber (in TRACKED AIRCRAFT
+  and TRACK 3D by the position or heading, in MOVEMENTS by the row: an
+  arrival whose route does not come here), one that cannot be checked (no
+  position) is dimmed; otherwise it is shown as is, which means only that
+  nothing contradicts it.
+- **ICAO / IATA** switches the codes on the whole page.
+- Looked up on your own server: no callsign is sent anywhere.
+
+### The chime
+
+A chime when a new go-around appears (after the first click on the page,
+as browsers require; `?chime=0` turns it off).
+
 ## The windows
 
-- **RWY/WIND**: the runways where they are, the ones in use (arrivals
-  blue, departures green), the METAR wind drifting across them, its
-  gust, variable sector and the components on the runways in use. Each
-  recorded movement is shown on its runway once, with its callsign; a
-  go-around and a missed approach in amber.
-- **LAST 24H**: arrivals, departures, the runways in use (arrivals and
-  departures apart where they use different ones), go-arounds (each
-  counted once, as a go-around, not as an arrival and a departure), the
-  last go-around when there was none in 24 hours, and the aircraft the
-  receiver saw. Movements seen only by MLAT are not counted: they show
-  as MLAT ONLY under the tiles.
-- **GO-AROUNDS**: every go-around; each opens to a north-up track figure
-  (kept for all of them), with **3D ▸** while its day of saved tracks is
-  there: the whole go-around in TRACK 3D, and buttons to flight sites
-  (FlightAware by default; `[web] flight_links`, see [INSTALL.md](INSTALL.md)).
-  Older ones are grouped by age (TODAY, YESTERDAY, 2-7 and 8-30 DAYS AGO,
-  then by month), each group headed by its count, runways and outcomes.
-- **MOVEMENTS**: the arrivals, departures and go-arounds of the last 24
-  hours (ALL / ARR / DEP / G/A) with callsign, type, registration and
-  where the position came from (ADS-B, or MLAT in purple); a row shows
-  that flight's track on the map, a go-around's ▸ opens it in
-  GO-AROUNDS.
-- **TRACKED AIRCRAFT** (✈️): every aircraft received now, with
-  callsign, squawk, altitude (an arrow when climbing or descending) and
-  ground speed, sorted by any of them; MLAT positions in purple, no
-  position (Mode S only) dimmed. A row selects the aircraft on the map;
-  its **3D** shows it live in TRACK 3D.
-- **TRACK 3D** (🧭): a movement, a go-around or the live sky in 3D (or
-  in 2D, a plan view), with the land and sea if you made a map; it can
-  lie under the other windows as the page's ground.
-- **FLIGHT** (🎯): the aircraft shown on the 3D ground: its callsign,
-  route, registration and type, height, speed and the events.
-- The header: the airport, toganomon's version, UTC and local clocks,
-  and the METAR and TAF decoded (wind with its gust, visibility, cloud,
-  temperature/dew point, QNH; the TAF's validity, wind and the change
-  group in force or next). The METAR's age turns amber after 90
-  minutes, red after 180; an expired TAF is marked. A click on them
-  shows the raw reports, the TAF one change group a line.
-- A chime when a new go-around appears (after the first click on the
-  page, as browsers require; `?chime=0` turns it off).
+### RWY/WIND
 
-## Working with them
+The runways where they are, the ones in use (arrivals blue, departures
+green), the METAR wind drifting across them, its gust, variable sector and
+the components on the runways in use. Each recorded movement is shown on
+its runway once, with its callsign; a go-around and a missed approach in
+amber.
 
-- **Windows.** The buttons in the header open and close them. Drag a
-  window by its title bar; GO-AROUNDS, MOVEMENTS, TRACKED AIRCRAFT,
-  TRACK 3D and FLIGHT resize by the grip in the bottom-right corner (a
-  finger works too, on an iPad). Which windows are open, where and how
-  big, is remembered in the browser (localStorage).
-- **Routes.** With the routes on (Docker: `TOGANOMON_ROUTES`, on by
-  default; without Docker see [INSTALL.md](INSTALL.md)), a flight's route by its
-  callsign shows in MOVEMENTS' ROUTE column, under the callsign in TRACKED
-  AIRCRAFT and in TRACK 3D's labels: RJTT→RJFF, the stops too.
-  They are timetable data (Virtual Radar Server's standing data), so a
-  flight can fly something else. A route that is contradicted gets **?**
-  in amber (in TRACKED AIRCRAFT and TRACK 3D by the position or heading,
-  in MOVEMENTS by the row: an arrival whose route does not come here), one
-  that cannot be checked (no position) is dimmed; otherwise it is shown as
-  is, which means only that nothing contradicts it. **ICAO / IATA** switches the codes on the whole
-  page. Looked up on your own server: no callsign is sent anywhere.
-- **The ground.** **tar1090 | 3D** in the header picks what lies under
-  the windows, remembered in the browser: the tar1090 map, or TRACK 3D
-  full size (MAP ONLY) showing SKY, every aircraft live (press 3D again,
-  or MOVEMENTS' × LIVE MAP, to come back to it). With 3D a TRACKED
-  AIRCRAFT row shows that aircraft live, and the windows stay below
-  TRACK 3D's top row. **FLIGHT** (🎯, shown with the 3D ground) puts
-  TRACK 3D's side panel in a window of its own: the callsign, route,
-  registration and type, the readout and the events (scrolling); it shows
-  while an aircraft is shown and hides in SKY.
-- **MOVEMENTS** lists the last 24 hours, rolling (not since midnight), with
-  a line for each day. A blue bar and badge mark an arrival (ARR), a green
-  one a departure (DEP); the ADS-B ones match LAST 24H's counts, the MLAT
-  ones its MLAT ONLY line. Click a row to see that flight on the map,
-  centred on the airport:
-  - **LIVE** while it is still on its way (up to 15 minutes after a
-    departure, 3 after an arrival): the aircraft is selected on the live
-    map and its track keeps growing.
-  - **TRACE** afterwards: tar1090's history view of that part of the
-    flight (15 minutes of approach before an arrival, 15 minutes of climb
-    after a departure), loaded once.
+### LAST 24H
 
-  The line above the list says which flight is shown; **× LIVE MAP** (or
-  the same row again) goes back to the live map. A **G/A** mark opens that
-  go-around in GO-AROUNDS. While TRACK 3D is open, a row also shows that
-  movement there.
-- **TRACK 3D** (🧭) shows one movement in 3D, in the frame of its runway:
-  the approach or the climb (15 minutes of it, as in TRACE); for a
-  go-around the whole loop (the approach, the climb and the aircraft's
-  next arrival within an hour, the go-around part in amber), the runway, a compass and, if you made one, a land/sea map.
-  Pick a UTC day and a movement, or click a MOVEMENTS row. Its buttons
-  are in the top row, by the pickers:
-  - **3D / 2D** switch the view: drag to turn it, wheel to zoom. Both
-    start north up. 2D is a plan view, one scale over the whole screen and
-    every aircraft straight above where it is: there a drag moves the map,
-    a right drag turns it, and a faint cross marks the middle, where 3D
-    will look. 3D and 2D each keep their own scale while the page is open,
-    looking at the same place; a view's button pressed again resets it.
-  - **FOLLOW** keeps the aircraft in the middle, **HEIGHT ×** stretches
-    heights only, **MAP ONLY** (or m) gives the window to the view.
-  - Live (SKY, from the picker's first entry or the 3D ground): every
-    aircraft heard draws a thin line coloured by height, kept while it is
-    heard (since the page opened, up to 6 hours: every lap of a holding
-    stack) and fading after 15 minutes; a new callsign, a take-off or 10
-    minutes unheard starts a new one. Click one to show it live, with its
-    track so far on this flight from readsb's traces. **LABELS** puts callsign,
-    route and height on every aircraft, **ICAO / IATA** switches the route
-    codes, **× SKY** (or Esc) lets go of the aircraft shown, back to every
-    aircraft with the camera where it is, and **TOUR** follows an aircraft
-    picked at random (ADS-B positions only, not MLAT), the camera gliding
-    over and slowly turning round it, another every 40 seconds (a drag, a
-    click or Esc stops it).
+Arrivals, departures, the runways in use (arrivals and departures apart
+where they use different ones), go-arounds (each counted once, as a
+go-around, not as an arrival and a departure), the last go-around when
+there was none in 24 hours, and the aircraft the receiver saw. Movements
+seen only by MLAT are not counted: they show as MLAT ONLY under the tiles.
 
-  The strip below is the height over time with the selected
-  altitude (dotted), the position source and the events; click it or the
-  track to move the time cursor, **▶** plays it (×1 to ×50). The track is
-  coloured by phase; MLAT parts are dashed, gaps of over 60 s with no
-  position are a thin dotted line (NO POS). **SAVE** downloads the movement
-  as one HTML file (about 1.3 MB) that opens offline in a browser (on an
-  iPhone or iPad, in an app that shows local HTML files: the Files app and
-  Safari do not run it). It holds the map, the ADS-B positions only (MLAT
-  results are the MLAT network's and not yours to pass on) and, if
-  COVERAGE is on, the coverage: that shows where your receiver is, so to
-  share a file, save it with COVERAGE off or cut the coverage to the track
-  with `tools/demo_coverage.py`, as the demo does.
-  Movements are saved by `toganomon.py` once readsb's `trace_full` covers
-  them, a few minutes after the window ends, or 5 minutes after the
-  aircraft was last received (an arrival on the ground out of sight)
-  (`[tracks]`). A go-around shows its approach and climb together exactly
-  when toganomon counted it as one; a missed approach above the gate has
-  no arrival or departure, so no track.
-  With `[tracks] coverage = true` (off by default), **COVERAGE** draws
-  where your receiver lost aircraft: boxes of 2 km × 2 km × 1000 ft
-  around the airport where the saved tracks had no ADS-B position for 60 s
-  or more, the more often the more opaque, below the
-  height you pick. Only the saved tracks count: arrivals and departures
-  at this airport, 15 minutes of each. Overflights and traffic of other
-  airports are not in them, so cells away from the airport's routes stay
-  empty or thin; a cell is drawn only once 3 or more tracks went through
-  it. Only aircraft that send ADS-B count. The same, flat, can go on
-  tar1090's map. How to turn it on (installed or Docker, tar1090
-  included): [Turning on COVERAGE](INSTALL.md#turning-on-coverage).
-  **Keep these pictures to yourself:** the pattern of holes shows where
-  the receiver is (terrain and buildings around it), even though no
-  position is stored. MLAT positions are not used for it.
-  How heavy is the live view? On an ordinary laptop (Ryzen 7 5700U with
-  its built-in Radeon, 16 GB, Edge), 500 aircraft with 15 minutes of
-  lines each (450,000 points, a point a second as the lines were then)
-  kept 60 fps with LABELS on or off, and turning the view with the mouse
-  stayed smooth. The lines are now thinned (a point every 15 s when
-  straight and level), so the same points hold far longer lines.
-  `../console/track3d-bench.html?n=500&labels=1` measures it on your own
-  computer with made-up aircraft; nothing is fetched or sent.
-- **The map is tar1090.** toganomon only tells it which aircraft, day,
-  time span and zoom to show; tar1090 draws the rest:
-  - The track colour is the barometric altitude, as in the ALTITUDE bar at
-    the bottom (orange near the ground, yellow and green through the
-    climb, blue to magenta at cruise; grey on the ground). A thin, dark
-    stretch is estimated: nothing was received there.
-  - In a trace, times (UTC) label its two ends and where each flight
-    starts and ends. The **K** button labels every point with altitude and
-    time.
-  - How far back a trace can go depends on ultrafeeder's globe history
-    (`TRACE_HISTORY_DAYS`): a flight of the previous UTC day needs it.
-  - The console makes the airport tar1090's site: its **H** button goes
-    back to the airport, and the range rings and the distances in its
-    list are from the airport, not from your receiver. tar1090 keeps that
-    in the browser, also for `/tar1090/` opened on its own; open
-    `/tar1090/?SiteClear` to go back to the receiver's position.
+### GO-AROUNDS
+
+Every go-around; each opens to a north-up track figure (kept for all of
+them), with **3D ▸** while its day of saved tracks is there: the whole
+go-around in TRACK 3D, and buttons to flight sites (FlightAware by
+default; `[web] flight_links`, see [INSTALL.md](INSTALL.md)). Older ones
+are grouped by age (TODAY, YESTERDAY, 2-7 and 8-30 DAYS AGO, then by
+month), each group headed by its count, runways and outcomes.
+
+### MOVEMENTS
+
+The arrivals, departures and go-arounds of the last 24 hours (ALL / ARR /
+DEP / G/A) with callsign, type, registration and where the position came
+from (ADS-B, or MLAT in purple); a row shows that flight's track on the
+map, a go-around's ▸ opens it in GO-AROUNDS. The list is rolling (not since midnight),
+with a line for each day. A blue bar and badge mark an arrival (ARR), a
+green one a departure (DEP); the ADS-B ones match LAST 24H's counts, the
+MLAT ones its MLAT ONLY line.
+
+Click a row to see that flight on the map, centred on the airport:
+
+- **LIVE** while it is still on its way (up to 15 minutes after a
+  departure, 3 after an arrival): the aircraft is selected on the live
+  map and its track keeps growing.
+- **TRACE** afterwards: tar1090's history view of that part of the
+  flight (15 minutes of approach before an arrival, 15 minutes of climb
+  after a departure), loaded once.
+
+The line above the list says which flight is shown; **× LIVE MAP** (or
+the same row again) goes back to the live map. A **G/A** mark opens that go-around in GO-AROUNDS. While TRACK 3D is
+open, a row also shows that movement there.
+
+### TRACKED AIRCRAFT (✈️)
+
+Every aircraft received now, with callsign, squawk, altitude (an arrow
+when climbing or descending) and ground speed, sorted by any of them;
+MLAT positions in purple, no position (Mode S only) dimmed. A row selects
+the aircraft on the map; its **3D** shows it live in TRACK 3D.
+
+### FLIGHT (🎯)
+
+The aircraft shown on the 3D ground: its callsign, route, registration and
+type, height, speed and the events. Shown with the 3D ground, it puts
+TRACK 3D's side panel in a window of its own: the callsign, route,
+registration and type, the readout and the events (scrolling); it shows
+while an aircraft is shown and hides in SKY.
+
+## TRACK 3D
+
+TRACK 3D (🧭) shows a movement, a go-around or the live sky in 3D (or in
+2D, a plan view), with the land and sea if you made a map; it can lie
+under the other windows as the page's ground.
+
+### Picking a movement
+
+One movement is shown in the frame of its runway: the approach or the
+climb (15 minutes of it, as in TRACE); for a go-around the whole loop (the
+approach, the climb and the aircraft's next arrival within an hour, the
+go-around part in amber), the runway, a compass and, if you made one, a
+land/sea map. Pick a UTC day and a movement, or click a MOVEMENTS row.
+Its buttons are in the top row, by the pickers.
+
+### Views and buttons
+
+- **3D / 2D** switch the view: drag to turn it, wheel to zoom. Both
+  start north up. 2D is a plan view, one scale over the whole screen and
+  every aircraft straight above where it is: there a drag moves the map,
+  a right drag turns it, and a faint cross marks the middle, where 3D
+  will look. 3D and 2D each keep their own scale while the page is open,
+  looking at the same place; a view's button pressed again resets it.
+- **FOLLOW** keeps the aircraft in the middle.
+- **HEIGHT ×** stretches heights only.
+- **MAP ONLY** (or m) gives the window to the view.
+
+### The live sky (SKY)
+
+From the picker's first entry or the 3D ground. Every aircraft heard
+draws a thin line coloured by height, kept while it is heard (since the
+page opened, up to 6 hours: every lap of a holding stack) and fading after
+15 minutes; a new callsign, a take-off or 10 minutes unheard starts a new
+one. Click one to show it live, with its track so far on this flight from
+readsb's traces.
+
+- **LABELS** puts callsign, route and height on every aircraft.
+- **ICAO / IATA** switches the route codes.
+- **× SKY** (or Esc) lets go of the aircraft shown, back to every
+  aircraft with the camera where it is.
+- **TOUR** follows an aircraft picked at random (ADS-B positions only,
+  not MLAT), the camera gliding over and slowly turning round it, another
+  every 40 seconds (a drag, a click or Esc stops it).
+
+### The height strip and playback
+
+The strip below is the height over time with the selected altitude
+(dotted), the position source and the events; click it or the track to
+move the time cursor, **▶** plays it (×1 to ×50). The track is coloured by
+phase; MLAT parts are dashed, gaps of over 60 s with no position are a
+thin dotted line (NO POS).
+
+### SAVE
+
+**SAVE** downloads the movement as one HTML file (about 1.3 MB) that opens
+offline in a browser (on an iPhone or iPad, in an app that shows local
+HTML files: the Files app and Safari do not run it). It holds the map, the
+ADS-B positions only (MLAT results are the MLAT network's and not yours to
+pass on) and, if COVERAGE is on, the coverage: that shows where your
+receiver is, so to share a file, save it with COVERAGE off or cut the
+coverage to the track with `tools/demo_coverage.py`, as the demo does.
+
+### When tracks are saved
+
+Movements are saved by `toganomon.py` once readsb's `trace_full` covers
+them, a few minutes after the window ends, or 5 minutes after the aircraft
+was last received (an arrival on the ground out of sight) (`[tracks]`). A
+go-around shows its approach and climb together exactly when toganomon
+counted it as one; a missed approach above the gate has no arrival or
+departure, so no track.
+
+### COVERAGE
+
+With `[tracks] coverage = true` (off by default), **COVERAGE** draws where
+your receiver lost aircraft: boxes of 2 km × 2 km × 1000 ft around the
+airport where the saved tracks had no ADS-B position for 60 s or more, the
+more often the more opaque, below the height you pick.
+
+- Only the saved tracks count: arrivals and departures at this airport,
+  15 minutes of each. Overflights and traffic of other airports are not in
+  them, so cells away from the airport's routes stay empty or thin; a cell
+  is drawn only once 3 or more tracks went through it.
+- Only aircraft that send ADS-B count. MLAT positions are not used for it.
+- The same, flat, can go on tar1090's map.
+- How to turn it on (installed or Docker, tar1090 included):
+  [Turning on COVERAGE](INSTALL.md#turning-on-coverage).
+
+**Keep these pictures to yourself:** the pattern of holes shows where the
+receiver is (terrain and buildings around it), even though no position is
+stored.
+
+### How heavy is the live view?
+
+On an ordinary laptop (Ryzen 7 5700U with its built-in Radeon, 16 GB,
+Edge), 500 aircraft with 15 minutes of lines each (450,000 points, a point
+a second as the lines were then) kept 60 fps with LABELS on or off, and
+turning the view with the mouse stayed smooth. The lines are now thinned
+(a point every 15 s when straight and level), so the same points hold far
+longer lines. `../console/track3d-bench.html?n=500&labels=1` measures it on
+your own computer with made-up aircraft; nothing is fetched or sent.
+
+## The map is tar1090
+
+toganomon only tells it which aircraft, day, time span and zoom to show;
+tar1090 draws the rest:
+
+- The track colour is the barometric altitude, as in the ALTITUDE bar at
+  the bottom (orange near the ground, yellow and green through the
+  climb, blue to magenta at cruise; grey on the ground). A thin, dark
+  stretch is estimated: nothing was received there.
+- In a trace, times (UTC) label its two ends and where each flight
+  starts and ends. The **K** button labels every point with altitude and
+  time.
+- How far back a trace can go depends on ultrafeeder's globe history
+  (`TRACE_HISTORY_DAYS`): a flight of the previous UTC day needs it.
+- The console makes the airport tar1090's site: its **H** button goes
+  back to the airport, and the range rings and the distances in its
+  list are from the airport, not from your receiver. tar1090 keeps that
+  in the browser, also for `/tar1090/` opened on its own; open
+  `/tar1090/?SiteClear` to go back to the receiver's position.
