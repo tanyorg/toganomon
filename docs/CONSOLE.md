@@ -166,6 +166,16 @@ TRACK 3D (🧭) shows a movement, a go-around or the live sky in 3D (or in
 2D, a plan view), with the land and sea (bundled for the airports in `airports.json`, or a map you made); it can lie
 under the other windows as the page's ground.
 
+The airport is drawn on the ground as on an ATC radar video map: every
+runway, its extended centreline 10 NM out from each end with a tick every
+nautical mile, and the airport's code at the reference point (ICAO or
+IATA, as the **ICAO / IATA** button says; the IATA code comes with the
+flight routes). The lines keep their width at any scale, so the airport is
+found on the widest view too. A movement shown adds its runway's name and
+kilometre marks; the live sky has none.
+Close parallel runways that share one gate in `airports.json` are drawn
+as one line between them.
+
 ### Picking a movement
 
 One movement is shown in the frame of its runway: the approach or the

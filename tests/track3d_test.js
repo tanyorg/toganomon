@@ -283,6 +283,32 @@ t('TOUR: climbing, descending, low or turning is likelier than level cruise', ()
     assert.strictEqual(n, Math.round(1000 * L / (1 + L)));
 });
 
+t('airportLines: every runway, 10 NM of centreline each way, a tick a mile', () => {
+    const north = { center: [33.5859, 130.4510], true_track: 0 };
+    // a north-south runway at the reference point, 3000 m
+    const rw = { ends: ['36', '18'], true_track: 0, center: [33.5859, 130.4510], length_m: 3000 };
+    const L = T.airportLines([rw], north, null);
+    const near = (x, y) => Math.abs(x - y) < 1e-6;
+    assert.strictEqual(L.rwy.length, 1);
+    const [a1, c1, a2, c2] = L.rwy[0];
+    assert.ok(near(a1, -1.5) && near(a2, 1.5) && near(c1, 0) && near(c2, 0));
+    assert.strictEqual(L.ext.length, 2);
+    assert.ok(near(L.ext[0][0], -1.5 - 10 * T.NM_KM) && near(L.ext[1][2], 1.5 + 10 * T.NM_KM));
+    assert.strictEqual(L.ticks.length, 2 * T.AIRPORT_EXT_NM);
+    // an east-west runway 1 km east: across the north frame
+    const ew = { ends: ['09', '27'], true_track: 90, center: [33.5859, 130.4510 + 1 / (111.2 * Math.cos(33.5859 * Math.PI / 180))] };
+    const M = T.airportLines([rw, ew], north, null);
+    assert.strictEqual(M.rwy.length, 2);
+    const e = M.rwy[1];      // 2500 m without length_m, centred 1 km east (c = +1)
+    assert.ok(Math.abs(e[0]) < 1e-3 && Math.abs(e[1] - (1 - 1.25)) < 1e-3 && Math.abs(e[3] - (1 + 1.25)) < 1e-3);
+    // the record's own runway is drawn elsewhere, with its labels
+    assert.strictEqual(T.airportLines([rw, ew], north, '18').rwy.length, 1);
+    // bad entries and no frame: nothing
+    assert.strictEqual(T.airportLines([{ ends: ['16'] }, null, { ends: ['1', '19'], true_track: 'x', center: [1, 2] }], north, null).rwy.length, 0);
+    assert.deepStrictEqual(T.airportLines([rw], null, null), { rwy: [], ext: [], ticks: [] });
+    assert.deepStrictEqual(T.airportLines(undefined, north, null), { rwy: [], ext: [], ticks: [] });
+});
+
 t('parseCoverage: good cells only, bad docs null', () => {
     const c = T.parseCoverage(COV);
     assert.deepStrictEqual(c.arp, [33.5, 130.4]);
