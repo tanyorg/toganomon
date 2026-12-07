@@ -210,6 +210,6 @@ the JSON output; a patch only fixes bugs.
 ## License
 
 MIT. `console/lib/three-0.147.0/` is three.js r147 (MIT, its `LICENSE`
-there). A ground map made by `tools/make_track3d_map.py` is OpenStreetMap
-data (ODbL). The flight routes written by `tools/make_routes.py` are
+there). The ground maps in `maps/`, and any made by
+`tools/make_track3d_map.py`, are OpenStreetMap data (ODbL). The flight routes written by `tools/make_routes.py` are
 Virtual Radar Server's standing data (CC0 1.0).

@@ -1,0 +1,19 @@
+# Bundled TRACK 3D ground maps
+
+The land/sea maps TRACK 3D draws under the tracks, for the airports in
+`airports.json`: `track3d-map-<ICAO>.json` and its two images (600 km and
+100 km square around the aerodrome reference point).
+
+- Docker: the container puts the airport's map into its output volume at
+  start, unless one is there already (a map you made yourself wins).
+- Without Docker: copy them next to `summary.json`
+  (`cp -n maps/track3d-map-RJFF* <output directory>/`), or see
+  [docs/RASPBERRY-PI.md](../docs/RASPBERRY-PI.md).
+
+Made with `tools/make_track3d_map.py --icao <ICAO> --arp <lat> <lon> --fetch`
+(the `arp` of `airports.json`) on 2026-12-07. For another airport, make
+one the same way ([docs/INSTALL.md](../docs/INSTALL.md#ground-map-for-track-3d-optional)).
+
+Map data © OpenStreetMap contributors, available under the Open Database
+License (ODbL): <https://www.openstreetmap.org/copyright>. TRACK 3D shows
+the attribution with the map.

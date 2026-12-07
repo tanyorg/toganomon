@@ -92,6 +92,16 @@ routes() {
     fi
 }
 
+# the airport's bundled TRACK 3D ground map (maps/), unless one is there
+# already: a map made with tools/make_track3d_map.py and copied in wins
+if [ -n "$ICAO" ] && [ -f "/app/maps/track3d-map-$ICAO.json" ] && [ ! -e "$OUT/track3d-map-$ICAO.json" ]; then
+    if cp /app/maps/track3d-map-"$ICAO"-*.png /app/maps/track3d-map-"$ICAO".json "$OUT/"; then
+        log "map: bundled track3d-map-$ICAO"
+    else
+        log "map: could not copy the bundled track3d-map-$ICAO" >&2
+    fi
+fi
+
 n=0
 while :; do
     if [ $((n % 1440)) -eq 0 ]; then routes & fi
