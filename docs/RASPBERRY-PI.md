@@ -4,8 +4,6 @@ A step-by-step install on Raspberry Pi OS Lite, without Docker: readsb,
 toganomon and the console, laid out so that what changes every minute
 stays in RAM and the SD card only gets the records.
 
-<!-- DRAFT: sections marked TODO are not yet checked on the Pi. -->
-
 > [!WARNING]
 > **Do not expose the Pi to the internet.** The console has no login, and
 > tar1090 gives away roughly where your receiver is. Keep it on your LAN,
@@ -19,6 +17,7 @@ Checked on:
 | OS | Raspberry Pi OS Lite (64-bit), Debian 13 trixie |
 | ADS-B | net-only: Beast from another receiver on the LAN |
 | Versions | readsb 3.16.22, tar1090 3.14.1827, lighttpd 1.4.79 |
+| Date | 2026-12-07: chapter 1 on a fresh image; after removing everything, chapters 1, 2 and 10 again as written on the same card |
 
 A newer Pi should do as well, but was not tried; a Pi with an SDR attached
 is covered in short, not checked here (see [With an SDR on the Pi](#with-an-sdr-on-the-pi)).
@@ -175,10 +174,27 @@ first arrival or departure, once readsb's `trace_full` covers it.
 
 ### An airport not in airports.json
 
-The script stops on an airport it does not know. Write the configuration
-first, with the airport's reference point, elevation and runways, then run
-the script without the ICAO code: it takes the airport from there, and
-reads the file as toganomon does before changing anything.
+The script stops on an airport it does not know. Draft the airport's data
+from [OurAirports](https://ourairports.com/data/) (public domain) on the Pi
+itself: its reference point, elevation and runways, in the format of
+`airports.json` (the two files are about 16 MB):
+
+```sh
+cd /tmp
+wget https://davidmegginson.github.io/ourairports-data/airports.csv https://davidmegginson.github.io/ourairports-data/runways.csv
+python3 /usr/local/src/toganomon/tools/make_airports.py airports.csv runways.csv <ICAO> > airports-<ICAO>.json
+less airports-<ICAO>.json
+sudo install -m 0644 airports-<ICAO>.json /etc/toganomon-airports.json
+```
+
+Look at what it drafted: `arp` (the reference point), `elevation_ft`,
+and one entry per runway, or per group of parallel runways less than 1 km
+apart, sharing one gate. Runways it left out (helipads, closed ones,
+those without both threshold positions) are reported as it runs.
+
+Then the configuration, pointing to that file, and the script without the
+ICAO code: it takes the airport from the configuration and reads it as
+toganomon does before changing anything.
 
 ```sh
 sudo vi /etc/toganomon.toml
@@ -187,15 +203,9 @@ sudo vi /etc/toganomon.toml
 ```toml
 [airport]
 icao = "<ICAO>"
-arp = [<lat>, <lon>]           # airport reference point
-elevation_ft = <ft>
-
-# one per runway, or per group of close parallel runways
-[[runway]]
-ends = ["18", "36"]
-true_track = <degrees>         # the TRUE track flown on the first end
 
 [paths]
+airports = "/etc/toganomon-airports.json"
 aircraft = "/run/readsb/aircraft.json"
 traces = "/run/readsb/traces"
 state = "/run/toganomon/state.json"
@@ -214,14 +224,47 @@ aircraft_db = "/usr/local/share/tar1090/git-db/db"
 sudo sh /usr/local/src/toganomon/pi/toganomon-install.sh
 ```
 
-Where the values come from, the gate's other keys and how to check them
-against real traffic (`toganomon.py --check-runways`):
-[AIRPORTS.md](AIRPORTS.md) and [`examples/rjff.toml`](../examples/rjff.toml).
-There is no bundled ground map for such an airport, so TRACK 3D draws its
-tracks and live sky without the land; a map is made with
-`tools/make_track3d_map.py` on a bigger machine (it needs about 1 GB of
-memory, more than a Pi 3B has to spare) and copied to `/var/lib/toganomon/`
-([INSTALL.md](INSTALL.md#ground-map-for-track-3d-optional)).
+The draft is a start, not a checked entry. After some hours of traffic,
+compare it with what the aircraft actually fly:
+
+```sh
+sudo -u toganomon /usr/local/bin/toganomon.py -c /etc/toganomon.toml --check-runways
+```
+
+It measures the passes through each runway's gate and prints the measured
+true track and centreline offset, with OK or CHECK. Correct a CHECK in
+`/etc/toganomon-airports.json` (`sudo vi`); toganomon reads it again on its
+next run. More on the entries: [AIRPORTS.md](AIRPORTS.md).
+
+#### A ground map for it
+
+There is no bundled ground map for such an airport: TRACK 3D draws its
+tracks and live sky without the land until you make one. Make it on
+another Linux computer (it took 0.4 GB of memory for Naha and 1.1 GB for
+Fukuoka, more than a Pi 3B has to spare), from OpenStreetMap coastlines
+(one query to the Overpass API, up to about 100 MB; a minute or two).
+`<lat> <lon>` is the `arp` in `/etc/toganomon-airports.json`:
+
+```sh
+git clone https://github.com/tanyorg/toganomon.git
+cd toganomon
+sudo apt install python3-pil
+mkdir map-out
+python3 tools/make_track3d_map.py --icao <ICAO> --arp <lat> <lon> --fetch -o map-out
+scp map-out/track3d-map-<ICAO>* <user>@<pi>:/tmp/     # <user>: your login on the Pi
+```
+
+It writes `track3d-map-<ICAO>.json` and two images (600 km and 100 km
+square). Then on the Pi:
+
+```sh
+sudo install -o toganomon -g toganomon -m 0644 /tmp/track3d-map-<ICAO>* /var/lib/toganomon/
+curl -s http://localhost/toganomon/track3d-map-<ICAO>.json | head -c 60; echo   # {"arp": ...
+```
+
+Reload the console: the land and sea are under TRACK 3D. The install
+script keeps a map that is there. More (layers, Docker):
+[INSTALL.md](INSTALL.md#ground-map-for-track-3d-optional).
 
 ## 3. The console
 

@@ -160,7 +160,7 @@ its own, the full console expects the Docker layout (`docker/nginx.conf`).
 
 | key | meaning |
 |---|---|
-| `TOGANOMON_ICAO` | the airport, e.g. `RJFF` (must be in `airports.json`, or mount your own configuration) |
+| `TOGANOMON_ICAO` | the airport, e.g. `RJFF` (in `airports.json`; for another, see [AIRPORTS.md](docs/AIRPORTS.md#an-airport-not-in-airportsjson)) |
 | `FEEDER_LAT`, `FEEDER_LON`, `FEEDER_ALT_M` | receiver position for readsb (decimal degrees, metres) |
 | `FEEDER_TZ` | time zone of the containers, e.g. `Asia/Tokyo` |
 | `BEAST_HOST`, `BEAST_PORT` | where ultrafeeder takes Beast from (port 30005 on most receivers) |

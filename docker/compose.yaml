@@ -57,6 +57,7 @@ services:
       - globe-history:/var/globe_history:ro
       - toganomon-state:/var/lib/toganomon
       - toganomon-web:/srv/toganomon
+      # - ./toganomon-airports.json:/etc/toganomon-airports.json:ro   # an airport not in airports.json (docs/AIRPORTS.md)
       # - ./toganomon.toml:/etc/toganomon.toml:ro   # your own configuration
 
   web:

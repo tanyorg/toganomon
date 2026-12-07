@@ -6,6 +6,9 @@
 # Configuration: mount your own file at /etc/toganomon.toml, or set
 # TOGANOMON_ICAO (an airport in airports.json) and a minimal one is written
 # to /var/lib/toganomon/toganomon.toml with the container paths below.
+# For an airport not in airports.json, mount an airports file in its format
+# (tools/make_airports.py drafts one) at /etc/toganomon-airports.json: the
+# written configuration then takes the airport from there.
 #
 # Environment:
 #   TOGANOMON_ICAO   airport, e.g. RJFF (needed without /etc/toganomon.toml)
@@ -40,6 +43,11 @@ else
     fi
     CONFIG=$STATE/toganomon.toml
     if [ "${TOGANOMON_COVERAGE:-0}" = 1 ]; then COVERAGE=true; else COVERAGE=false; fi
+    if [ -f /etc/toganomon-airports.json ]; then
+        AIRPORTS='airports = "/etc/toganomon-airports.json"'
+    else
+        AIRPORTS='# airports: /app/airports.json, in the image'
+    fi
     cat > "$CONFIG" <<EOF
 # Written by entrypoint.sh at container start; mount /etc/toganomon.toml to
 # use your own instead.
@@ -50,6 +58,7 @@ icao = "$ICAO"
 coverage = $COVERAGE
 
 [paths]
+$AIRPORTS
 aircraft = "/run/readsb/aircraft.json"
 traces = "/run/readsb/traces"
 state = "$STATE/state.json"
@@ -63,6 +72,21 @@ aircraft_db = "$AIRCRAFT_DB"
 EOF
 fi
 log "toganomon: airport ${ICAO:-?}, config $CONFIG"
+# Read the configuration as toganomon does, once, so that an airport it
+# cannot find stops the start with a clear message, not every minute.
+if ! python3 -B - "$CONFIG" <<'PY'
+import sys
+sys.path.insert(0, "/app")
+import toganomon
+try:
+    toganomon.load_config(sys.argv[1])
+except toganomon.ConfigError as e:
+    sys.exit(f"toganomon: {e}")
+PY
+then
+    log "toganomon: the configuration above is not usable: for an airport not in airports.json, mount /etc/toganomon-airports.json (docs/AIRPORTS.md)" >&2
+    exit 2
+fi
 
 wx() {
     [ "$FETCH_WX" = 1 ] && [ -n "$ICAO" ] || return 0
