@@ -216,11 +216,35 @@ sudo sh /usr/local/src/toganomon/pi/toganomon-install.sh
 Where the values come from, the gate's other keys and how to check them
 against real traffic (`toganomon.py --check-runways`):
 [AIRPORTS.md](AIRPORTS.md) and [`examples/rjff.toml`](../examples/rjff.toml).
-There is no bundled ground map for such an airport, so TRACK 3D draws its
-tracks and live sky without the land; a map is made with
-`tools/make_track3d_map.py` on a bigger machine (it needs about 1 GB of
-memory, more than a Pi 3B has to spare) and copied to `/var/lib/toganomon/`
-([INSTALL.md](INSTALL.md#ground-map-for-track-3d-optional)).
+#### A ground map for it
+
+There is no bundled ground map for such an airport: TRACK 3D draws its
+tracks and live sky without the land until you make one. Make it on
+another Linux computer (it took 0.4 GB of memory for Naha and 1.1 GB for
+Fukuoka, more than a Pi 3B has to spare), from OpenStreetMap coastlines
+(one query to the Overpass API, up to about 100 MB; a minute or two).
+`<lat> <lon>` is the `arp` of your configuration:
+
+```sh
+git clone https://github.com/tanyorg/toganomon.git
+cd toganomon
+sudo apt install python3-pil
+mkdir map-out
+python3 tools/make_track3d_map.py --icao <ICAO> --arp <lat> <lon> --fetch -o map-out
+scp map-out/track3d-map-<ICAO>* <user>@<pi>:/tmp/     # <user>: your login on the Pi
+```
+
+It writes `track3d-map-<ICAO>.json` and two images (600 km and 100 km
+square). Then on the Pi:
+
+```sh
+sudo install -o toganomon -g toganomon -m 0644 /tmp/track3d-map-<ICAO>* /var/lib/toganomon/
+curl -s http://localhost/toganomon/track3d-map-<ICAO>.json | head -c 60; echo   # {"arp": ...
+```
+
+Reload the console: the land and sea are under TRACK 3D. The install
+script keeps a map that is there. More (layers, Docker):
+[INSTALL.md](INSTALL.md#ground-map-for-track-3d-optional).
 
 ## 3. The console
 
