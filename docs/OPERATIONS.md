@@ -75,6 +75,9 @@ not pulled) fetches them.
   landing can still become another go-around) and the track is complete.
   An `outcome` of `not_landed` carries `within_s`, the time waited for a
   landing (3600).
+  `unknown`: the state (the movements an outcome is judged from) was lost
+  before it settled, and no landing had been seen; a landing seen before
+  is kept.
   A missed approach above the gate carries `missed`: `low_ft` (its lowest
   point above the airport) and `km` (how far before the runway's centre);
   its `arr_t` is that lowest point.

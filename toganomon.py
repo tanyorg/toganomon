@@ -1309,7 +1309,12 @@ def read_text(path):
 def update_history(history, state, now, metar_text=None, trace_loader=None, qnh=None):
     """Add new go-arounds to the history, settle outcomes and grow tracks.
 
-    qnh is the value the gate was corrected with (kept for later checks)."""
+    qnh is the value the gate was corrected with (kept for later checks).
+    An outcome is judged from the state's movements. A go-around from
+    before the state started (the state was lost: a Raspberry Pi keeping
+    it in RAM, rebooted) may have landed with no trace of it left, so the
+    lack of an arrival proves nothing there: an outcome already found is
+    kept, and a pending one settles as "unknown", not "not_landed"."""
     load = trace_loader or (lambda hx: load_trace(trace_path(hx, "full")))
     docs = {}       # one read per aircraft and run, as save_tracks
 
@@ -1333,6 +1338,7 @@ def update_history(history, state, now, metar_text=None, trace_loader=None, qnh=
         })
         ids.add(gid)
     moves = state.get("movements", [])
+    started = state.get("started")
     for h in history:
         if h.get("done"):
             # Settled before trace_full reached the end of the track (before
@@ -1351,11 +1357,15 @@ def update_history(history, state, now, metar_text=None, trace_loader=None, qnh=
         # Re-judged every run until settled: an arrival that looked like a
         # landing can still turn into a second go-around.
         later = sorted(m for m in moves if m[3] == h["hex"] and m[1] == "arr" and h["t"] < m[0] <= h["t"] + OUTCOME_WAIT_S)
+        covered = not isinstance(started, (int, float)) or h["t"] >= started
         if later:
             again = any(o["hex"] == h["hex"] and o.get("arr_t") == later[0][0] for o in history)
             h["outcome"] = {"status": "again" if again else "landed", "t": later[0][0], "rwy": later[0][2]}
+        elif not covered and h["outcome"].get("status") in ("landed", "again"):
+            pass                                    # found before the state was lost
         elif now - h["t"] > OUTCOME_WAIT_S:
-            h["outcome"] = {"status": "not_landed", "within_s": OUTCOME_WAIT_S}
+            h["outcome"] = ({"status": "not_landed", "within_s": OUTCOME_WAIT_S} if covered
+                            else {"status": "unknown"})
         else:
             h["outcome"] = {"status": "pending"}
         start, end = track_span(h)
