@@ -313,21 +313,63 @@ What looks missing at first, and is not:
 
 ## 6. Keeping writes off the SD card
 
-<!-- TODO: measure before and after; /var/log on tmpfs, the journal in RAM -->
-
-What the layout above keeps in RAM, and what it costs:
+What the layout above keeps in RAM, and what goes to the card:
 
 | In RAM (`/run`) | On the SD card (`/var/lib/toganomon`) |
 |---|---|
 | the state and the console's JSON, rewritten every minute | the go-around history, the movements log, the saved tracks, the weather archive: appended when something happens; the routes: rewritten when the data changes; the map |
 
-- The state is lost at every boot. readsb's traces are in RAM too, so
-  after a boot both start empty: LAST 24H counts from then (it shows
-  SINCE), and a go-around still waiting for its outcome when the Pi went
-  down keeps the outcome it had.
-  <!-- TODO: check what a pending go-around shows after a reboot -->
-- [INSTALL.md](INSTALL.md) keeps the state on disk, for a host whose
-  traces outlive a restart of toganomon; on this Pi they do not.
+Raspberry Pi OS does its part already: the journal is kept in RAM
+(`Storage=volatile`) and swap is zram. Nothing more to set on the OS side.
+
+Measured on the Pi 3B (RJFF, 2026-12-07, two hours of normal running):
+**about 2.4 MB an hour written to the card, about 60 MB a day**, in about
+7 writes a minute. To measure it yourself, take these twice, some hours
+apart:
+
+```sh
+date +%s; cat /sys/block/mmcblk0/stat    # field 7: 512-byte sectors written since boot
+cat /sys/fs/ext4/mmcblk0p2/lifetime_write_kbytes
+```
+
+### Keeping the state over a shutdown
+
+The state (in RAM) holds the last 24 hours of movements, which LAST 24H
+and a go-around's outcome are worked out from. This unit writes it to the
+card once at shutdown and brings it back at boot, then deletes the copy on
+the card:
+
+```sh
+sudo tee /etc/systemd/system/toganomon-state.service > /dev/null <<'EOF'
+[Unit]
+Description=Carry toganomon's state (kept in RAM) over a clean shutdown
+After=local-fs.target systemd-tmpfiles-setup.service
+Before=cron.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# at boot: back into RAM, and off the SD card (a later power cut must not bring it back)
+ExecStart=/bin/sh -c 'f=/var/lib/toganomon/state.json; if [ -f "$f" ]; then install -o toganomon -g toganomon -m 0600 "$f" /run/toganomon/state.json && rm -f "$f"; fi'
+# at shutdown, after cron has stopped: onto the SD card
+ExecStop=/bin/sh -c 'f=/run/toganomon/state.json; if [ -f "$f" ]; then install -o toganomon -g toganomon -m 0600 "$f" /var/lib/toganomon/state.json; fi'
+
+[Install]
+WantedBy=multi-user.target
+EOF
+sudo systemctl daemon-reload
+sudo systemctl enable --now toganomon-state.service
+systemctl is-active toganomon-state.service      # active
+```
+
+After a clean shutdown and boot, LAST 24H goes on from before and a
+go-around waiting for its outcome is still judged. After a power cut the
+state starts empty: LAST 24H counts from then (it says SINCE), a landing
+already seen is kept, and a go-around still waiting settles as OUTCOME
+UNKNOWN rather than a wrong NOT LANDED.
+
+[INSTALL.md](INSTALL.md) keeps the state on disk, for a host whose
+traces outlive a restart of toganomon.
 
 ## 7. Updating
 
@@ -348,7 +390,8 @@ After an update of `tools/make_routes.py`, install it again as in
 
 Shut the Pi down before you cut the power (`sudo shutdown -h now`, wait
 for the green LED to stop): a card being written to when the power goes
-is how SD cards get corrupted.
+is how SD cards get corrupted. A clean shutdown also keeps the state
+([Keeping the state over a shutdown](#keeping-the-state-over-a-shutdown)).
 
 ## 9. Troubleshooting
 
@@ -368,6 +411,9 @@ More, for toganomon itself: [INSTALL.md](INSTALL.md#11-troubleshooting).
 <!-- TODO: run on the Pi -->
 
 ```sh
+sudo systemctl disable --now toganomon-state.service
+sudo rm /etc/systemd/system/toganomon-state.service
+sudo systemctl daemon-reload
 sudo rm /etc/cron.d/toganomon /etc/tmpfiles.d/toganomon.conf /etc/toganomon.toml
 sudo lighty-disable-mod toganomon
 sudo rm /etc/lighttpd/conf-available/89-toganomon.conf
