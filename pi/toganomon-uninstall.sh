@@ -37,7 +37,8 @@ fi
 cd /
 
 echo "This removes toganomon:"
-echo "  the state unit, the cron jobs, /etc/toganomon.toml, the tmpfiles entry,"
+echo "  the state unit, the cron jobs, /etc/toganomon.toml (and a drafted"
+echo "  /etc/toganomon-airports.json), the tmpfiles entry,"
 echo "  the lighttpd module, the programs in /usr/local/bin,"
 echo "  /usr/local/share/toganomon, /usr/local/src/toganomon (the clone),"
 echo "  /run/toganomon, /var/log/toganomon"
@@ -90,6 +91,7 @@ fi
 rm_file /etc/cron.d/toganomon
 rm_file /etc/tmpfiles.d/toganomon.conf
 rm_file /etc/toganomon.toml
+rm_file /etc/toganomon-airports.json
 
 # 3. The console off the web server (what lighty-disable-mod does), then restart it.
 rm_file /etc/lighttpd/conf-enabled/89-toganomon.conf
