@@ -4,8 +4,6 @@ A step-by-step install on Raspberry Pi OS Lite, without Docker: readsb,
 toganomon and the console, laid out so that what changes every minute
 stays in RAM and the SD card only gets the records.
 
-<!-- DRAFT: sections marked TODO are not yet checked on the Pi. -->
-
 > [!WARNING]
 > **Do not expose the Pi to the internet.** The console has no login, and
 > tar1090 gives away roughly where your receiver is. Keep it on your LAN,
@@ -19,6 +17,7 @@ Checked on:
 | OS | Raspberry Pi OS Lite (64-bit), Debian 13 trixie |
 | ADS-B | net-only: Beast from another receiver on the LAN |
 | Versions | readsb 3.16.22, tar1090 3.14.1827, lighttpd 1.4.79 |
+| Date | 2026-12-07: chapter 1 on a fresh image; after removing everything, chapters 1, 2 and 10 again as written on the same card |
 
 A newer Pi should do as well, but was not tried; a Pi with an SDR attached
 is covered in short, not checked here (see [With an SDR on the Pi](#with-an-sdr-on-the-pi)).
