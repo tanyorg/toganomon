@@ -183,6 +183,16 @@ first arrival or departure, once readsb's `trace_full` covers it.
 
 ## 3. The console
 
+The ground map TRACK 3D draws under the aircraft comes with the airports
+in `airports.json` (in `maps/`). Copy the airport's map next to the
+records; `-n` keeps a map you made yourself (for another airport, see
+[INSTALL.md](INSTALL.md#ground-map-for-track-3d-optional)):
+
+```sh
+cd /usr/local/src/toganomon
+sudo -u toganomon cp -n maps/track3d-map-RJFF.json maps/track3d-map-RJFF-*.png /var/lib/toganomon/
+```
+
 lighttpd, installed with tar1090, serves the console straight from the
 clone and the output directories, at the same URLs as the Docker setup:
 
@@ -193,6 +203,8 @@ server.document-root := "/usr/local/src/toganomon/console"
 
 alias.url += (
   "/toganomon/tracks/" => "/var/lib/toganomon/tracks/",
+  "/toganomon/routes/" => "/var/lib/toganomon/routes/",
+  "/toganomon/track3d-map-" => "/var/lib/toganomon/track3d-map-",
   "/toganomon/" => "/run/toganomon/",
   "/web/" => "/usr/local/src/toganomon/web/"
 )
@@ -200,7 +212,11 @@ alias.url += (
 $HTTP["url"] =~ "^/(index\.html)?$" {
   setenv.add-response-header += ( "Cache-Control" => "no-cache" )
 }
-$HTTP["url"] =~ "^/toganomon/" {
+# the map images carry ?v= of their content: a week in the browser's cache
+$HTTP["url"] =~ "^/toganomon/track3d-map-.*\.png$" {
+  setenv.add-response-header += ( "Cache-Control" => "max-age=604800" )
+}
+else $HTTP["url"] =~ "^/toganomon/" {
   setenv.add-response-header += ( "Cache-Control" => "no-store" )
 }
 EOF
@@ -208,7 +224,8 @@ sudo lighty-enable-mod toganomon
 sudo lighttpd -tt -f /etc/lighttpd/lighttpd.conf && sudo systemctl restart lighttpd
 ```
 
-tar1090 stays at `/tar1090/`. To undo:
+The more specific aliases come first: lighttpd takes the first that
+matches. tar1090 stays at `/tar1090/`. To undo:
 `sudo lighty-disable-mod toganomon && sudo systemctl restart lighttpd`.
 
 ### Check
@@ -217,16 +234,44 @@ tar1090 stays at `/tar1090/`. To undo:
 curl -sI http://localhost/ | head -1                              # 200 OK
 curl -s http://localhost/toganomon/summary.json | head -c 80; echo
 curl -sI http://localhost/toganomon/state.json | head -1          # 403: the state is not served
+curl -sI http://localhost/toganomon/track3d-map-RJFF-300.png | head -1   # 200 OK
 ```
 
 Open `http://<pi>/` in a browser: the header with the airport, the clocks
 and the METAR, LAST 24H and MOVEMENTS filling up, tar1090's map under the
 windows. **tar1090 | 3D** in the header switches the ground to TRACK 3D's
-live sky. The full tour: [CONSOLE.md](CONSOLE.md).
+live sky over the land and sea. The full tour: [CONSOLE.md](CONSOLE.md).
 
 ## 4. Flight routes (optional)
 
-<!-- TODO: run on the Pi -->
+A flight's route by its callsign (RJTT→RJFF) in MOVEMENTS, TRACKED
+AIRCRAFT and TRACK 3D's labels, from
+[Virtual Radar Server's standing data](https://github.com/vradarserver/standing-data)
+(CC0). The data goes next to the records, where the Docker setup keeps it
+too:
+
+```sh
+cd /usr/local/src/toganomon
+sudo install -m 0755 tools/make_routes.py /usr/local/bin/make_routes.py
+sudo -u toganomon git clone --depth 1 --filter=blob:none --sparse \
+    https://github.com/vradarserver/standing-data.git /var/lib/toganomon/standing-data
+sudo -u toganomon git -C /var/lib/toganomon/standing-data sparse-checkout set routes/schema-01 airports/schema-01
+sudo -u toganomon /usr/local/bin/make_routes.py --src /var/lib/toganomon/standing-data --out /var/lib/toganomon/routes
+```
+
+On a Pi 3B the clone took 3 s, the sparse checkout 7 s (6 MB) and
+`make_routes.py` 33 s (1,539 files). Then once a day; it pulls the data
+and rewrites only the files that changed:
+
+```sh
+echo '17 4 * * * toganomon /usr/local/bin/make_routes.py --update --src /var/lib/toganomon/standing-data --out /var/lib/toganomon/routes >> /var/log/toganomon/routes.log 2>&1' \
+  | sudo tee -a /etc/cron.d/toganomon
+curl -s http://localhost/toganomon/routes/index.json; echo     # {"airlines": ..., "routes": ...}
+```
+
+Reload the console: MOVEMENTS gets a ROUTE column. A route is timetable
+data: one the flight contradicts is marked (see
+[CONSOLE.md](CONSOLE.md#routes)).
 
 ## 5. Keeping writes off the SD card
 
@@ -236,7 +281,7 @@ What the layout above keeps in RAM, and what it costs:
 
 | In RAM (`/run`) | On the SD card (`/var/lib/toganomon`) |
 |---|---|
-| the state and the console's JSON, rewritten every minute | the go-around history, the movements log, the saved tracks, the weather archive: appended when something happens |
+| the state and the console's JSON, rewritten every minute | the go-around history, the movements log, the saved tracks, the weather archive: appended when something happens; the routes: rewritten when the data changes; the map |
 
 - The state is lost at every boot. readsb's traces are in RAM too, so
   after a boot both start empty: LAST 24H counts from then (it shows
@@ -255,7 +300,8 @@ sudo install -m 0644 airports.json /usr/local/share/toganomon/airports.json
 ```
 
 The console is served from the clone, so `git pull` is all it needs;
-reload the page. The releases say what changed:
+reload the page. The map was copied with `-n`: to take a newer bundled
+one, delete `/var/lib/toganomon/track3d-map-RJFF*` and copy it again. The releases say what changed:
 [releases](https://github.com/tanyorg/toganomon/releases).
 
 ## 7. Switching off
