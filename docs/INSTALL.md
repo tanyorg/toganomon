@@ -421,7 +421,15 @@ To embed the view in your own page, see "Web view" in the README.
 
 ### Ground map for TRACK 3D (optional)
 
-Without a map, TRACK 3D draws a grid. `tools/make_track3d_map.py` draws a
+The airports in `airports.json` come with one in [`maps/`](../maps/): copy
+the airport's three files next to `summary.json`, where the console looks
+for them (Docker does this by itself):
+
+```sh
+sudo cp -n maps/track3d-map-RJFF.json maps/track3d-map-RJFF-*.png /var/www/html/toganomon/
+```
+
+Without a map, TRACK 3D draws a grid. For another airport, `tools/make_track3d_map.py` draws a
 land/sea map from OpenStreetMap coastlines (one Overpass API query, about
 100 MB and a minute for 600 km around an airport by the sea; needs Pillow,
 `apt install python3-pil`; about 1 GB of memory for that size, so it need not run on
@@ -438,7 +446,7 @@ tools/make_track3d_map.py --icao RJFF --arp 33.585899 130.451004 --fetch -o /var
 OpenStreetMap contributors (ODbL); the view shows the attribution. In
 Docker, write them to a directory and copy them into the output volume:
 `docker cp track3d-map-RJFF.json toganomon:/srv/toganomon/` and the same
-for the two PNG files.
+for the two PNG files. A map copied in this way wins over a bundled one.
 
 ### Flight routes (optional)
 

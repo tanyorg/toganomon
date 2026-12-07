@@ -163,7 +163,7 @@ while an aircraft is shown and hides in SKY.
 ## TRACK 3D
 
 TRACK 3D (🧭) shows a movement, a go-around or the live sky in 3D (or in
-2D, a plan view), with the land and sea if you made a map; it can lie
+2D, a plan view), with the land and sea (bundled for the airports in `airports.json`, or a map you made); it can lie
 under the other windows as the page's ground.
 
 ### Picking a movement
@@ -171,7 +171,7 @@ under the other windows as the page's ground.
 One movement is shown in the frame of its runway: the approach or the
 climb (15 minutes of it, as in TRACE); for a go-around the whole loop (the
 approach, the climb and the aircraft's next arrival within an hour, the
-go-around part in amber), the runway, a compass and, if you made one, a
+go-around part in amber), the runway, a compass and, if there is one, a
 land/sea map. Pick a UTC day and a movement, or click a MOVEMENTS row.
 Its buttons are in the top row, by the pickers.
 

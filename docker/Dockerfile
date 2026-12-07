@@ -10,6 +10,7 @@ RUN apk add --no-cache git \
 
 COPY toganomon.py fetch_wx.py airports.json /app/
 COPY tools/make_routes.py /app/make_routes.py
+COPY maps/ /app/maps/
 COPY docker/entrypoint.sh /app/entrypoint.sh
 
 USER toganomon
