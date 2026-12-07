@@ -256,6 +256,33 @@ t('liveArp: the arp option first, then the map, then coverage; none without', ()
     assert.strictEqual(T.liveArp(null, null, null), null);
 });
 
+t('TOUR: candidates in the air by ADS-B, not the one shown nor recent ones', () => {
+    const ac = (hex, o) => Object.assign({ hex, lat: 33.6, lon: 130.4, seen_pos: 1, alt_baro: 30000 }, o);
+    const doc = { aircraft: [ac('aaaaaa'), ac('bbbbbb', { alt_baro: 'ground' }), ac('cccccc', { seen_pos: 9 }),
+        ac('dddddd', { mlat: ['lat', 'lon'] }), ac('eeeeee', { type: 'mlat' }), ac('ffffff'), ac('111111'), ac('xyz')] };
+    assert.deepStrictEqual(T.tourCandidates(doc, 'AAAAAA', ['ffffff']).map(a => a.hex), ['111111']);
+    assert.deepStrictEqual(T.tourCandidates(null, null, null), []);
+});
+
+t('TOUR: climbing, descending, low or turning is likelier than level cruise', () => {
+    const L = T.TOUR_LIVELY;
+    assert.strictEqual(T.tourWeight({ alt_baro: 36000, baro_rate: 64, track_rate: 0 }), 1);
+    assert.strictEqual(T.tourWeight({ alt_baro: 36000, baro_rate: -1600 }), L);
+    assert.strictEqual(T.tourWeight({ alt_baro: 36000, geom_rate: 512 }), L);      // geom_rate without baro_rate
+    assert.strictEqual(T.tourWeight({ alt_baro: 2150, baro_rate: 0 }), L);         // level, but low on the approach
+    assert.strictEqual(T.tourWeight({ alt_baro: 13150, baro_rate: 0, track_rate: 1.03 }), L);
+    assert.strictEqual(T.tourWeight({ alt_baro: 13150, baro_rate: 0, track_rate: -0.4 }), 1);
+    const cruise = { hex: 'aaaaaa', alt_baro: 36000 }, climb = { hex: 'bbbbbb', alt_baro: 20000, baro_rate: 1500 };
+    // weights 1 and L: the first 1/(1+L) of [0, 1) is the cruising one
+    assert.strictEqual(T.tourChoose([cruise, climb], () => 0.99 / (1 + L)), cruise);
+    assert.strictEqual(T.tourChoose([cruise, climb], () => 1.01 / (1 + L)), climb);
+    assert.strictEqual(T.tourChoose([cruise, climb], () => 0.999999), climb);
+    assert.strictEqual(T.tourChoose([], () => 0.5), null);
+    let n = 0;
+    for (let i = 0; i < 1000; i++) if (T.tourChoose([cruise, climb], () => i / 1000) === climb) n++;
+    assert.strictEqual(n, Math.round(1000 * L / (1 + L)));
+});
+
 t('parseCoverage: good cells only, bad docs null', () => {
     const c = T.parseCoverage(COV);
     assert.deepStrictEqual(c.arp, [33.5, 130.4]);

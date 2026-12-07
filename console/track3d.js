@@ -78,7 +78,9 @@
 // TOUR (live only) follows an aircraft picked at random among those heard
 // in the air by ADS-B (not MLAT: its positions jitter), the camera gliding over to it and slowly turning round it
 // (3D), another every TOUR_S; one not picked again for the next
-// TOUR_RECENT. A drag, a wheel, a click, Esc or any other choice stops it.
+// TOUR_RECENT. One with something going on (climbing or descending, low,
+// or turning) is TOUR_LIVELY times as likely as one cruising level and
+// straight. A drag, a wheel, a click, Esc or any other choice stops it.
 // LABELS on: each of them, and the one shown, carries its callsign and
 // height all the time (off: only when pointed at); remembered in the browser like COVERAGE.
 // COVERAGE on or off is remembered in the browser (localStorage).
@@ -133,6 +135,10 @@
     const TOUR_S = 40;                // TOUR: this long on each aircraft
     const TOUR_RECENT = 6;            // ... not one of the last this many again
     const TOUR_TURN = 0.6;            // ... the camera round it (OrbitControls autoRotateSpeed: 2 is 30 s a turn)
+    const TOUR_LIVELY = 4;            // ... this much likelier: an aircraft with something going on,
+    const TOUR_RATE_FPM = 500;        //     climbing or descending at least this fast,
+    const TOUR_LOW_FT = 10000;        //     or below this (arriving, departing),
+    const TOUR_TURN_DPS = 0.5;        //     or turning at least this fast (track_rate, deg/s)
     // tar1090's colours by height (its default ColorByAlt hues): [ft, hue]
     const ALT_HUES = [[0, 20], [2000, 32.5], [4000, 43], [6000, 54], [8000, 72], [9000, 85], [11000, 140], [40000, 300]];
     const COV_KEY = 'toganomon.track3d.coverage';
@@ -822,7 +828,40 @@
         return null;
     }
 
+    // TOUR's candidates in a live aircraft.json: in the air (alt_baro a
+    // number, not "ground"), an ADS-B position at most 5 s old, not the one
+    // shown (nowHex) nor one of the recent ones
+    function tourCandidates(doc, nowHex, recent) {
+        const skip = new Set([nowHex].concat(recent || []).filter(Boolean).map(h => String(h).toLowerCase()));
+        return (doc && Array.isArray(doc.aircraft) ? doc.aircraft : []).filter(a => a && typeof a.hex === 'string'
+            && /^[0-9a-f]{6}$/i.test(a.hex) && isNum(a.lat) && isNum(a.lon) && isNum(a.seen_pos) && a.seen_pos <= 5
+            && isNum(a.alt_baro) && !skip.has(a.hex.toLowerCase())
+            // ADS-B positions only: MLAT ones jitter, the line is not worth watching
+            && !(Array.isArray(a.mlat) && a.mlat.includes('lat')) && a.type !== 'mlat');
+    }
+
+    // an aircraft with something going on to watch: TOUR_LIVELY, else 1
+    function tourWeight(a) {
+        const rate = isNum(a.baro_rate) ? a.baro_rate : a.geom_rate;
+        const lively = (isNum(rate) && Math.abs(rate) >= TOUR_RATE_FPM)
+            || (isNum(a.alt_baro) && a.alt_baro < TOUR_LOW_FT)
+            || (isNum(a.track_rate) && Math.abs(a.track_rate) >= TOUR_TURN_DPS);
+        return lively ? TOUR_LIVELY : 1;
+    }
+
+    // one of list at random, by tourWeight; rnd() in [0, 1); null for none
+    function tourChoose(list, rnd) {
+        const w = list.map(tourWeight);
+        let x = (rnd || Math.random)() * w.reduce((s, v) => s + v, 0);
+        for (let i = 0; i < list.length; i++) {
+            x -= w[i];
+            if (x < 0) return list[i];
+        }
+        return list.length ? list[list.length - 1] : null;
+    }
+
     const Track3D = {
+        tourCandidates, tourWeight, tourChoose, TOUR_LIVELY,
         liveArp, validateRecord, parseLines, parseFile, saveDoc, saveName, offlineHtml, dayName, partnerOf, chainOf, reframe,
         phaseAt, buildSamples, segments, sampleAt, oppositeEnd, groundFrame, spanSide, movementItems, clock, day, copyText, esc, addLayer,
         parseCoverage, coverageBoxes, hasDay, GAP_S, MAX_POINTS, COV_LEVELS, COV_MIN_BAD,
@@ -1813,13 +1852,7 @@
         const tourBtn = $('.t3-tour');
         let tour = null, glide = false;        // tour: { timer, recent: [hex] }
         function tourPick() {
-            const doc = liveDoc, now = live ? live.hex : null;
-            const ok = (doc && Array.isArray(doc.aircraft) ? doc.aircraft : []).filter(a => a && typeof a.hex === 'string'
-                && /^[0-9a-f]{6}$/i.test(a.hex) && isNum(a.lat) && isNum(a.lon) && isNum(a.seen_pos) && a.seen_pos <= 5
-                && isNum(a.alt_baro) && a.hex.toLowerCase() !== now && !tour.recent.includes(a.hex.toLowerCase())
-                // ADS-B positions only: MLAT ones jitter, the line is not worth watching
-                && !(Array.isArray(a.mlat) && a.mlat.includes('lat')) && a.type !== 'mlat');
-            return ok.length ? ok[Math.floor(Math.random() * ok.length)] : null;
+            return tourChoose(tourCandidates(liveDoc, live ? live.hex : null, tour.recent));
         }
         function tourNext() {
             if (!tour) return;

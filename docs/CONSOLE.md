@@ -202,7 +202,10 @@ readsb's traces.
   aircraft with the camera where it is.
 - **TOUR** follows an aircraft picked at random (ADS-B positions only,
   not MLAT), the camera gliding over and slowly turning round it, another
-  every 40 seconds (a drag, a click or Esc stops it).
+  every 40 seconds (a drag, a click or Esc stops it). One with something
+  going on is four times as likely as one cruising level and straight:
+  climbing or descending at 500 ft/min or more, below 10,000 ft, or
+  turning at 0.5°/s or more.
 
 ### The height strip and playback
 
