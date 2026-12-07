@@ -140,7 +140,7 @@ cd /usr/local/src/toganomon
 sudo install -m 0755 toganomon.py fetch_wx.py /usr/local/bin/
 sudo install -D -m 0644 airports.json /usr/local/share/toganomon/airports.json
 
-sudo useradd --system --no-create-home --shell /usr/sbin/nologin toganomon
+id toganomon 2>/dev/null || sudo useradd --system --no-create-home --shell /usr/sbin/nologin toganomon
 sudo install -d -o toganomon -g toganomon -m 0755 /var/lib/toganomon
 ```
 
@@ -411,17 +411,27 @@ More, for toganomon itself: [INSTALL.md](INSTALL.md#11-troubleshooting).
 <!-- TODO: run on the Pi -->
 
 ```sh
-sudo systemctl disable --now toganomon-state.service
-sudo rm /etc/systemd/system/toganomon-state.service
-sudo systemctl daemon-reload
-sudo rm /etc/cron.d/toganomon /etc/tmpfiles.d/toganomon.conf /etc/toganomon.toml
-sudo lighty-disable-mod toganomon
-sudo rm /etc/lighttpd/conf-available/89-toganomon.conf
-sudo systemctl restart lighttpd
-sudo rm /usr/local/bin/toganomon.py /usr/local/bin/fetch_wx.py /usr/local/bin/make_routes.py
-sudo rm -r /usr/local/share/toganomon /usr/local/src/toganomon /run/toganomon /var/log/toganomon
-sudo rm -r /var/lib/toganomon        # the records: go-arounds, movements log, tracks, routes
-sudo userdel toganomon
+cd ~
+sudo sh /usr/local/src/toganomon/pi/toganomon-uninstall.sh
 ```
 
-readsb and tar1090 have their own ways out; see their READMEs.
+It lists what it will remove and waits for `y`. It removes the state
+unit, the cron jobs, the configuration, the lighttpd module, the programs,
+the clone and what is in `/run` and `/var/log`, then lists anything named
+toganomon still left. The records (`/var/lib/toganomon`) and the
+toganomon user that owns them stay, for a later install to go on with;
+`--erase-records` removes them too. Running it again is safe.
+Installing again over kept records, leave out the `git clone` of the
+standing data in chapter 4: it is there already.
+
+readsb, tar1090 and lighttpd stay. To remove them as well: tar1090 has its
+own script; readsb has none, so its files go by hand.
+
+```sh
+sudo bash /usr/local/share/tar1090/uninstall.sh
+sudo systemctl disable --now readsb
+sudo rm /usr/bin/readsb /usr/bin/viewadsb /lib/systemd/system/readsb.service /etc/default/readsb
+sudo systemctl daemon-reload
+sudo deluser readsb
+sudo apt-get purge lighttpd        # if nothing else uses it
+```
