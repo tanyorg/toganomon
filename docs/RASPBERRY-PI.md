@@ -98,6 +98,15 @@ the gain. For toganomon add only `--write-json-globe-index` to
 `JSON_OPTIONS` in `/etc/default/readsb`, then
 `sudo systemctl restart readsb`.
 
+### MLAT
+
+If your readsb also receives MLAT results (from an aggregator's
+mlat-client), toganomon lists those movements, marked MLAT, but never
+counts them or makes a go-around from them, and keeps their positions
+out of the saved tracks. Nothing to set; `[candidates] mlat = false`
+leaves them out altogether (see [INSTALL.md](INSTALL.md)). Feeding MLAT
+results into readsb depends on the aggregator and is not covered here.
+
 ### Check
 
 ```sh
