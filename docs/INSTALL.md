@@ -442,6 +442,9 @@ the receiver's host: any computer will do, then copy the files over):
 tools/make_track3d_map.py --icao RJFF --arp 33.585899 130.451004 --fetch -o /var/www/html/toganomon
 ```
 
+The output directory must be there already (`mkdir` it first when you
+write elsewhere, e.g. `-o map-out` on another computer).
+
 `--arp` is the aerodrome reference point (`[airport] arp`, or the airport's
 `arp` in `airports.json`). It writes `track3d-map-RJFF.json` and two images
 (600 km and 100 km square; `--layer HALF_KM:PIXELS` changes them) next to
