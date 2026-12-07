@@ -396,13 +396,17 @@ sudo sh /usr/local/src/toganomon/pi/toganomon-uninstall.sh
 ```
 
 It lists what it will remove and waits for `y`. It removes the state
-unit, the cron jobs, the configuration, the lighttpd module, the programs,
-the clone and what is in `/run` and `/var/log`, then lists anything named
-toganomon still left. The records (`/var/lib/toganomon`) and the
-toganomon user that owns them stay, for a later install to go on with;
-`--erase-records` removes them too. Running it again is safe.
-The install script, run again later, goes on with the kept records and
-standing data.
+unit, the cron jobs, the lighttpd module, the programs, the clone and what
+is in `/run` and `/var/log`, then lists anything named toganomon still
+left. What you wrote or collected stays, for a later install to go on
+with: the configuration (`/etc/toganomon.toml` and, for an airport not in
+`airports.json`, `/etc/toganomon-airports.json`), the records
+(`/var/lib/toganomon`) and the toganomon user that owns them. `--purge`
+removes them too. Running it again is safe.
+
+The install script, run again later, uses the kept `/etc/toganomon.toml`
+(it stops if you give it another airport: remove the file first, or use
+`--purge`) and goes on with the kept records and standing data.
 
 readsb, tar1090 and lighttpd stay: other things may use them (a feeder,
 another web page). If you set them up only for toganomon and want them
