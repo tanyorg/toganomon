@@ -20,8 +20,8 @@ Checked on:
 | ADS-B | net-only: Beast from another receiver on the LAN |
 | Versions | readsb 3.16.22, tar1090 3.14.1827, lighttpd 1.4.79 |
 
-A newer Pi will do at least as well; a Pi with an SDR attached is covered
-in short, not checked here (see [With an SDR on the Pi](#with-an-sdr-on-the-pi)).
+A newer Pi should do as well, but was not tried; a Pi with an SDR attached
+is covered in short, not checked here (see [With an SDR on the Pi](#with-an-sdr-on-the-pi)).
 
 How it runs on a Pi 3B (measured): a normal run every minute takes 0.5–2 s
 and the worker peaks at about 110 MB; rebuilding the last 24 hours from
@@ -41,6 +41,10 @@ You need:
 - ADS-B data: another receiver's Beast output (TCP 30005) on your LAN, or
   an SDR on the Pi.
 
+`<pi>` below is the Pi's name or address as your computer reaches it,
+e.g. `toganomon.local` (the hostname you gave it, with `.local`) or its IP
+address.
+
 Check:
 
 ```sh
@@ -49,8 +53,8 @@ grep PRETTY /etc/os-release                # Debian GNU/Linux 13 (trixie)
 timedatectl | grep synchronized            # System clock synchronized: yes
 ```
 
-The examples use the airport RJFF and a receiver at `192.0.2.10`: use your
-own.
+The examples use a receiver at `192.0.2.10`: use your own. The airport is
+set once, at the start of [chapter 2](#2-toganomon).
 
 ## 1. readsb and tar1090
 
@@ -108,6 +112,19 @@ more than 0, and `http://<pi>/tar1090/` shows the aircraft.
 
 ## 2. toganomon
 
+First the airport, by its ICAO code. The commands below use it as
+`$ICAO`: set it in the shell you type them in (an airport in
+[`airports.json`](../airports.json): RJFF, RJBB, RJTT, KLAX, KJFK; for
+another, see [AIRPORTS.md](AIRPORTS.md)):
+
+```sh
+ICAO=RJFF
+```
+
+A new login forgets it: if a command stops with
+`ICAO: parameter null or not set`, set it again. That stop is on purpose
+(`${ICAO:?}`): nothing is written with an empty airport.
+
 ```sh
 sudo git clone https://github.com/tanyorg/toganomon.git /usr/local/src/toganomon
 cd /usr/local/src/toganomon
@@ -127,14 +144,12 @@ printf '%s\n' 'd /run/toganomon 0755 toganomon toganomon -' 'd /var/log/toganomo
 sudo systemd-tmpfiles --create /etc/tmpfiles.d/toganomon.conf
 ```
 
-The configuration (the airport must be in
-[`airports.json`](../airports.json); for another, see
-[AIRPORTS.md](AIRPORTS.md)):
+The configuration:
 
 ```sh
-sudo tee /etc/toganomon.toml > /dev/null <<'EOF'
+sudo tee /etc/toganomon.toml > /dev/null <<EOF
 [airport]
-icao = "RJFF"
+icao = "${ICAO:?}"
 
 [paths]
 aircraft = "/run/readsb/aircraft.json"
@@ -155,8 +170,8 @@ EOF
 The first run by hand, with the weather (from NOAA):
 
 ```sh
-sudo -u toganomon /usr/local/bin/fetch_wx.py --archive /var/lib/toganomon/wx RJFF metar /run/toganomon/metar.txt
-sudo -u toganomon /usr/local/bin/fetch_wx.py --archive /var/lib/toganomon/wx RJFF taf /run/toganomon/taf.txt
+sudo -u toganomon /usr/local/bin/fetch_wx.py --archive /var/lib/toganomon/wx "${ICAO:?}" metar /run/toganomon/metar.txt
+sudo -u toganomon /usr/local/bin/fetch_wx.py --archive /var/lib/toganomon/wx "${ICAO:?}" taf /run/toganomon/taf.txt
 sudo -u toganomon /usr/local/bin/toganomon.py -c /etc/toganomon.toml
 python3 -m json.tool /run/toganomon/summary.json
 ```
@@ -164,16 +179,17 @@ python3 -m json.tool /run/toganomon/summary.json
 Then every minute, the METAR every 10 and the TAF every 30 minutes:
 
 ```sh
-sudo tee /etc/cron.d/toganomon > /dev/null <<'EOF'
+sudo tee /etc/cron.d/toganomon > /dev/null <<EOF
 * * * * * toganomon /usr/local/bin/toganomon.py -c /etc/toganomon.toml >> /var/log/toganomon/toganomon.log 2>&1
-*/10 * * * * toganomon /usr/local/bin/fetch_wx.py --archive /var/lib/toganomon/wx RJFF metar /run/toganomon/metar.txt >> /var/log/toganomon/wx.log 2>&1
-*/30 * * * * toganomon /usr/local/bin/fetch_wx.py --archive /var/lib/toganomon/wx RJFF taf /run/toganomon/taf.txt >> /var/log/toganomon/wx.log 2>&1
+*/10 * * * * toganomon /usr/local/bin/fetch_wx.py --archive /var/lib/toganomon/wx ${ICAO:?} metar /run/toganomon/metar.txt >> /var/log/toganomon/wx.log 2>&1
+*/30 * * * * toganomon /usr/local/bin/fetch_wx.py --archive /var/lib/toganomon/wx ${ICAO:?} taf /run/toganomon/taf.txt >> /var/log/toganomon/wx.log 2>&1
 EOF
 ```
 
 ### Check
 
 ```sh
+cat /etc/cron.d/toganomon                            # your airport in the two fetch_wx.py lines
 ls -l --time-style=+%T /run/toganomon/summary.json   # the time moves on every minute
 cat /var/log/toganomon/toganomon.log                 # empty: errors only
 ```
@@ -190,7 +206,7 @@ records; `-n` keeps a map you made yourself (for another airport, see
 
 ```sh
 cd /usr/local/src/toganomon
-sudo -u toganomon cp -n maps/track3d-map-RJFF.json maps/track3d-map-RJFF-*.png /var/lib/toganomon/
+sudo -u toganomon cp -n maps/track3d-map-"${ICAO:?}".json maps/track3d-map-"${ICAO:?}"-*.png /var/lib/toganomon/
 ```
 
 lighttpd, installed with tar1090, serves the console straight from the
@@ -234,7 +250,7 @@ matches. tar1090 stays at `/tar1090/`. To undo:
 curl -sI http://localhost/ | head -1                              # 200 OK
 curl -s http://localhost/toganomon/summary.json | head -c 80; echo
 curl -sI http://localhost/toganomon/state.json | head -1          # 403: the state is not served
-curl -sI http://localhost/toganomon/track3d-map-RJFF-300.png | head -1   # 200 OK
+curl -s http://localhost/toganomon/track3d-map-"${ICAO:?}".json | head -c 60; echo   # {"arp": ...
 ```
 
 Open `http://<pi>/` in a browser: the header with the airport, the clocks
@@ -273,7 +289,20 @@ Reload the console: MOVEMENTS gets a ROUTE column. A route is timetable
 data: one the flight contradicts is marked (see
 [CONSOLE.md](CONSOLE.md#routes)).
 
-## 5. Keeping writes off the SD card
+## 5. The first hour
+
+What looks missing at first, and is not:
+
+- **LAST 24H** counts from the start (it says SINCE): readsb only keeps
+  what it received since it started.
+- **TRACK 3D** has no movement of the day to pick until the first track
+  is saved, a few minutes after the first arrival or departure. Its live
+  sky (**tar1090 | 3D**, or a TRACKED AIRCRAFT row's **3D**) works at once.
+- The **TAF** shows after the first fetch (on the hour and half hour, or
+  the one by hand in chapter 2).
+- **GO-AROUNDS** says NO GO-AROUNDS YET: they are not frequent.
+
+## 6. Keeping writes off the SD card
 
 <!-- TODO: measure before and after; /var/log on tmpfs, the journal in RAM -->
 
@@ -291,7 +320,7 @@ What the layout above keeps in RAM, and what it costs:
 - [INSTALL.md](INSTALL.md) keeps the state on disk, for a host whose
   traces outlive a restart of toganomon; on this Pi they do not.
 
-## 6. Updating
+## 7. Updating
 
 ```sh
 cd /usr/local/src/toganomon && sudo git pull
@@ -301,11 +330,43 @@ sudo install -m 0644 airports.json /usr/local/share/toganomon/airports.json
 
 The console is served from the clone, so `git pull` is all it needs;
 reload the page. The map was copied with `-n`: to take a newer bundled
-one, delete `/var/lib/toganomon/track3d-map-RJFF*` and copy it again. The releases say what changed:
-[releases](https://github.com/tanyorg/toganomon/releases).
+one, delete `/var/lib/toganomon/track3d-map-<ICAO>*` and copy it again.
+After an update of `tools/make_routes.py`, install it again as in
+[chapter 4](#4-flight-routes-optional). The
+[releases](https://github.com/tanyorg/toganomon/releases) say what changed.
 
-## 7. Switching off
+## 8. Switching off
 
 Shut the Pi down before you cut the power (`sudo shutdown -h now`, wait
 for the green LED to stop): a card being written to when the power goes
 is how SD cards get corrupted.
+
+## 9. Troubleshooting
+
+| What you see | Why, and what to do |
+|---|---|
+| The install script ends with `ERROR: readsb service didn't start.` | No SDR: expected before the net-only step of chapter 1 |
+| `No journal files were opened due to insufficient permissions` | `journalctl` needs `sudo` |
+| `fatal: could not create work tree dir ...: Permission denied` | the directory belongs to another user: check the path against the guide |
+| `ICAO: parameter null or not set` | a new shell: run `ICAO=...` again (chapter 2) |
+| TRACK 3D: `Live needs the airport's reference point` | an older toganomon: update (chapter 7) |
+| The console's header stays empty | `curl -s http://localhost/toganomon/summary.json`; then `/var/log/toganomon/toganomon.log` |
+
+More, for toganomon itself: [INSTALL.md](INSTALL.md#11-troubleshooting).
+
+## 10. Removing it
+
+<!-- TODO: run on the Pi -->
+
+```sh
+sudo rm /etc/cron.d/toganomon /etc/tmpfiles.d/toganomon.conf /etc/toganomon.toml
+sudo lighty-disable-mod toganomon
+sudo rm /etc/lighttpd/conf-available/89-toganomon.conf
+sudo systemctl restart lighttpd
+sudo rm /usr/local/bin/toganomon.py /usr/local/bin/fetch_wx.py /usr/local/bin/make_routes.py
+sudo rm -r /usr/local/share/toganomon /usr/local/src/toganomon /run/toganomon /var/log/toganomon
+sudo rm -r /var/lib/toganomon        # the records: go-arounds, movements log, tracks, routes
+sudo userdel toganomon
+```
+
+readsb and tar1090 have their own ways out; see their READMEs.
