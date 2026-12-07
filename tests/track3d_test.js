@@ -245,6 +245,17 @@ const COV = {
         [2, 2, 0, 90, 10, 3], 'bad', [0, 0, -1, 1, 1, 1], [0, 0, 0, 0, 0, 0], [0, 0, 0, -1, 5, 0], [0, 0]],
 };
 
+t('liveArp: the arp option first, then the map, then coverage; none without', () => {
+    const map = { arp: [33.6, 130.5] }, cov = { arp: [33.7, 130.6] };
+    // no map and no coverage (a fresh install): the airport's arp alone is enough
+    assert.deepStrictEqual(T.liveArp([33.585899, 130.451004], null, null), [33.585899, 130.451004]);
+    assert.deepStrictEqual(T.liveArp([33.5, 130.4], map, cov), [33.5, 130.4]);
+    assert.deepStrictEqual(T.liveArp(null, map, cov), [33.6, 130.5]);
+    assert.deepStrictEqual(T.liveArp(undefined, null, cov), [33.7, 130.6]);
+    assert.deepStrictEqual(T.liveArp(['x', 130.4], { arp: 'bad' }, cov), [33.7, 130.6]);
+    assert.strictEqual(T.liveArp(null, null, null), null);
+});
+
 t('parseCoverage: good cells only, bad docs null', () => {
     const c = T.parseCoverage(COV);
     assert.deepStrictEqual(c.arp, [33.5, 130.4]);

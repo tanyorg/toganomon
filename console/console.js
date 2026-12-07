@@ -190,6 +190,7 @@
         }
         // live (TRACKED AIRCRAFT's 3D, the picker's SKY) from tar1090's data
         const ensure = () => v || (v = Track3D.mount($('t3Body'), { base: DATA + 'tracks/', timeZone, map: mapOf(airport),
+            arp: airport ? airport.arp : null,
             aircraft: TAR1090_DATA + 'aircraft.json', traces: TAR1090_DATA + 'traces/', routes: ROUTES,
             onShow: rec => { shown = !!rec; fdShow(); } }));
         const win = Float.make(el, {
@@ -219,7 +220,7 @@
                 v.openMovement(m);
             },
             setAirport(a) {
-                if (v) v.setMap(mapOf(a));
+                if (v) { v.setMap(mapOf(a)); v.setArp(a.arp); }
             },
             // one aircraft live ({ hex, flight, reg, type }), opening the window if needed
             live(a) {
