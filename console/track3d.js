@@ -18,6 +18,7 @@
 //       base: 'tracks/',          // where the day files are
 //       timeZone: 'Asia/Tokyo',   // times shown (default UTC)
 //       map: 'track3d-map-ZZZZ.json', // ground map layers (tools/make_track3d_map.py), optional
+//       airport: { icao, runways },  // go-arounds.json's airport: drawn on the ground (airportLines)
 //       coverage: 'tracks/coverage.json', // default base + 'coverage.json'; null: none
 //   });
 //   v.openMovement({ hex, kind, t })   // load its day, show it (with the
@@ -25,6 +26,7 @@
 //   v.openDay('2026-12-01')            // list a UTC day's movements
 //   v.setMap(url)                      // the ground map, when it is known only later
 //   v.setArp([lat, lon])               // the reference point for live, when it is known only later
+//   v.setAirport({ icao, runways })    // the airport drawn on the ground, when it is known only later
 //   v.mapOnly(on) / v.mapOnly()        // MAP ONLY on or off / is it
 //   v.openSky()                        // live, every aircraft and none in front (SKY):
 //                                      // the picker's first entry; a click on one shows it live
@@ -132,6 +134,12 @@
     const OTHERS_FRESH_S = 900;       // ... drawn full until this old, then fading
     const OTHERS_FADED_S = 3600;      // ... to OTHERS_FADE at this age (and no fainter)
     const OTHERS_FADE = 0.3;
+    // The airport on the ground, as on an ATC radar video map: every runway,
+    // its extended centreline AIRPORT_EXT_NM out from each end with a tick
+    // every nautical mile, and the ICAO code at the reference point.
+    const NM_KM = 1.852;
+    const AIRPORT_EXT_NM = 10;
+    const AIRPORT_TICK_KM = 0.4;      // a tick's length across the centreline
     const TOUR_S = 40;                // TOUR: this long on each aircraft
     const TOUR_RECENT = 6;            // ... not one of the last this many again
     const TOUR_TURN = 0.6;            // ... the camera round it (OrbitControls autoRotateSpeed: 2 is 30 s a turn)
@@ -860,7 +868,34 @@
         return list.length ? list[list.length - 1] : null;
     }
 
+    // The airport's runways (go-arounds.json airport.runways: ends,
+    // true_track, center, length_m) as lines in frame: { rwy: [[a1, c1, a2,
+    // c2]], ext: [...], ticks: [...] } (km along / across). A runway whose
+    // ends include skip (the record's own, drawn with its labels) is left out.
+    function airportLines(runways, frame, skip) {
+        const out = { rwy: [], ext: [], ticks: [] };
+        if (!frame || !Array.isArray(frame.center) || !isNum(frame.true_track)) return out;
+        for (const r of Array.isArray(runways) ? runways : []) {
+            if (!r || !Array.isArray(r.ends) || !isNum(r.true_track) || !Array.isArray(r.center)
+                || !isNum(r.center[0]) || !isNum(r.center[1])) continue;
+            if (skip && r.ends.includes(skip)) continue;
+            const rf = { center: r.center, true_track: r.true_track };
+            const half = (isNum(r.length_m) && r.length_m > 0 && r.length_m < 6000 ? r.length_m : 2500) / 2000;
+            const at = (a, c) => reframe(a, c, rf, frame);
+            const seg = (a1, c1, a2, c2) => at(a1, c1).concat(at(a2, c2));
+            out.rwy.push(seg(-half, 0, half, 0));
+            const ext = AIRPORT_EXT_NM * NM_KM, t = AIRPORT_TICK_KM / 2;
+            out.ext.push(seg(-half - ext, 0, -half, 0), seg(half, 0, half + ext, 0));
+            for (let k = 1; k <= AIRPORT_EXT_NM; k++) {
+                const d = k * NM_KM;
+                out.ticks.push(seg(-half - d, -t, -half - d, t), seg(half + d, -t, half + d, t));
+            }
+        }
+        return out;
+    }
+
     const Track3D = {
+        airportLines, AIRPORT_EXT_NM, NM_KM,
         tourCandidates, tourWeight, tourChoose, TOUR_LIVELY,
         liveArp, validateRecord, parseLines, parseFile, saveDoc, saveName, offlineHtml, dayName, partnerOf, chainOf, reframe,
         phaseAt, buildSamples, segments, sampleAt, oppositeEnd, groundFrame, spanSide, movementItems, clock, day, copyText, esc, addLayer,
@@ -1125,6 +1160,7 @@
                 mapInfo.layers.forEach((l, i) => groundG.add(mapPlane(frame0, mapInfo.arp, l, i - mapInfo.layers.length)));
             }
             groundG.add(grid);
+            buildAirport();
             if (!frame0.rwy) return;     // a live record's frame: no runway in it
             const rw = new THREE.Mesh(new THREE.PlaneGeometry(half * 2, 0.16), new THREE.MeshBasicMaterial({ color: COL.runway }));
             rw.rotation.x = -Math.PI / 2;
@@ -1143,6 +1179,32 @@
             for (let k = 5; k <= ext; k += 5) {
                 if (-half - k >= b.a0 - 1) { const s = label(`${k} km`, COL.dim, 13); s.position.set(-half - k, 0.25, -0.9); groundG.add(s); }
                 if (half + k <= b.a1 + 1) { const s = label(`${k} km`, COL.dim, 13); s.position.set(half + k, 0.25, -0.9); groundG.add(s); }
+            }
+        }
+
+        // The airport on the ground (airportLines), the record's own runway
+        // left to the lines above; lines keep their pixel width at any scale,
+        // so the airport is found on the widest map too
+        function buildAirport() {
+            const ap = o.airport;
+            if (!ap) return;
+            const L = airportLines(ap.runways, frame0, frame0.rwy || null);
+            const v3 = (a, c, h) => new THREE.Vector3(a, h, c);
+            const lines = (segs, color, h) => {
+                if (!segs.length) return;
+                const pts = [];
+                for (const q of segs) pts.push(v3(q[0], q[1], h), v3(q[2], q[3], h));
+                groundG.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color })));
+            };
+            lines(L.rwy, COL.runway, 0.005);
+            for (const q of L.ext) groundG.add(dashed([v3(q[0], q[1], 0.004), v3(q[2], q[3], 0.004)], COL.faint, 0.4));
+            lines(L.ticks, COL.faint, 0.004);
+            const arp = liveArp(o.arp, mapInfo, cov);
+            if (typeof ap.icao === 'string' && ap.icao && arp) {
+                const [a, c] = reframe(0, 0, { center: arp, true_track: 0 }, frame0);
+                const l = label(ap.icao.slice(0, 8), COL.runway, 15);
+                l.position.set(a, 0.6, c);
+                groundG.add(l);
             }
         }
 
@@ -2676,6 +2738,10 @@
         function setArp(arp) {
             if (Array.isArray(arp) && isNum(arp[0]) && isNum(arp[1])) o.arp = [arp[0], arp[1]];
         }
+        function setAirport(a) {
+            o.airport = a && typeof a === 'object' ? { icao: a.icao, runways: a.runways } : null;
+            if (frame0) buildGround();
+        }
         loadCoverage();
         dayIn.value = new Date().toISOString().slice(0, 10);
         fillPick();
@@ -2700,7 +2766,7 @@
         // the page's own choices stop TOUR
         const byPage = f => (...args) => { stopTour(); return f(...args); };
         const api = { openMovement: byPage(openMovement), openDay: byPage(openDay), openLive: byPage(openLive), openSky: byPage(openSky),
-            append, stopLive, liveHex, resize, setT, setMap, setArp, mapOnly, sideTo, play: (from, sp) => { if (sp) setSpeed(sp); if (isNum(from)) setT(from); setPlaying(true); } };
+            append, stopLive, liveHex, resize, setT, setMap, setArp, setAirport, mapOnly, sideTo, play: (from, sp) => { if (sp) setSpeed(sp); if (isNum(from)) setT(from); setPlaying(true); } };
         return api;
     };
 })(typeof window !== 'undefined' ? window : globalThis);
