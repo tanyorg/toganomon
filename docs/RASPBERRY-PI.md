@@ -54,7 +54,7 @@ timedatectl | grep synchronized            # System clock synchronized: yes
 ```
 
 The examples use a receiver at `192.0.2.10`: use your own. The airport is
-set once, at the start of [chapter 2](#2-toganomon).
+given to the install script in [chapter 2](#2-toganomon).
 
 ## 1. readsb and tar1090
 
@@ -120,6 +120,261 @@ After 5 minutes `find /run/readsb/traces -name 'trace_full_*' | wc -l` is
 more than 0, and `http://<pi>/tar1090/` shows the aircraft.
 
 ## 2. toganomon
+
+The clone stays at `/usr/local/src/toganomon`: the console is served from
+it. Then the install script, with the airport's ICAO code (one in
+[`airports.json`](../airports.json): RJFF, RJBB, RJTT, KLAX, KJFK; for
+another, see [AIRPORTS.md](AIRPORTS.md)):
+
+```sh
+sudo git clone https://github.com/tanyorg/toganomon.git /usr/local/src/toganomon
+less /usr/local/src/toganomon/pi/toganomon-install.sh      # read it first
+sudo sh /usr/local/src/toganomon/pi/toganomon-install.sh RJFF
+```
+
+It first checks what has to be there (readsb running and writing traces,
+tar1090, lighttpd) and stops, changing nothing, if something is missing.
+Then, telling each step as it goes:
+
+- the programs to `/usr/local/bin`, a system user `toganomon`,
+  `/var/lib/toganomon` for the records, `/run/toganomon` (RAM) for what
+  changes every minute;
+- `/etc/toganomon.toml` and `/etc/cron.d/toganomon` (toganomon every
+  minute, the METAR every 10 and the TAF every 30 minutes);
+- the airport's ground map for TRACK 3D;
+- the console on lighttpd ([chapter 3](#3-the-console));
+- the flight routes ([chapter 4](#4-flight-routes));
+- `toganomon-state.service`, which keeps the state over a shutdown
+  ([chapter 6](#6-keeping-writes-off-the-sd-card));
+- a first run with the weather, then a check of the URLs.
+
+Each step is in the [appendix](#appendix-what-the-install-script-does),
+as commands to type by hand. On a Pi 3B the script takes about a minute,
+most of it the routes. It ends:
+
+```
+Check:
+  ok   /                                        the console
+  ok   /toganomon/summary.json                  the summary
+  ok   /toganomon/state.json                    the state, not served
+  ok   /tar1090/                                tar1090
+  ok   /toganomon/track3d-map-RJFF.json         the ground map
+  ok   /toganomon/routes/index.json             the routes
+toganomon-install: done: open http://<this Pi>/ in a browser
+```
+
+### Check
+
+```sh
+ls -l --time-style=+%T /run/toganomon/summary.json   # the time moves on every minute
+cat /var/log/toganomon/toganomon.log                 # empty: errors only
+```
+
+Saved tracks (`/var/lib/toganomon/tracks/`) appear a few minutes after the
+first arrival or departure, once readsb's `trace_full` covers it.
+
+### An airport not in airports.json
+
+The script stops on an airport it does not know. Write the configuration
+first, with the airport's reference point, elevation and runways, then run
+the script without the ICAO code: it takes the airport from there, and
+reads the file as toganomon does before changing anything.
+
+```sh
+sudo vi /etc/toganomon.toml
+```
+
+```toml
+[airport]
+icao = "<ICAO>"
+arp = [<lat>, <lon>]           # airport reference point
+elevation_ft = <ft>
+
+# one per runway, or per group of close parallel runways
+[[runway]]
+ends = ["18", "36"]
+true_track = <degrees>         # the TRUE track flown on the first end
+
+[paths]
+aircraft = "/run/readsb/aircraft.json"
+traces = "/run/readsb/traces"
+state = "/run/toganomon/state.json"
+summary = "/run/toganomon/summary.json"
+go_arounds = "/run/toganomon/go-arounds.json"
+movements = "/run/toganomon/movements.json"
+metar = "/run/toganomon/metar.txt"
+history = "/var/lib/toganomon/go_arounds.json"
+log = "/var/lib/toganomon/events.log"
+movements_log = "/var/lib/toganomon/movements.log"
+tracks = "/var/lib/toganomon/tracks"
+aircraft_db = "/usr/local/share/tar1090/git-db/db"
+```
+
+```sh
+sudo sh /usr/local/src/toganomon/pi/toganomon-install.sh
+```
+
+Where the values come from, the gate's other keys and how to check them
+against real traffic (`toganomon.py --check-runways`):
+[AIRPORTS.md](AIRPORTS.md) and [`examples/rjff.toml`](../examples/rjff.toml).
+There is no bundled ground map for such an airport, so TRACK 3D draws its
+tracks and live sky without the land; a map is made with
+`tools/make_track3d_map.py` on a bigger machine (it needs about 1 GB of
+memory, more than a Pi 3B has to spare) and copied to `/var/lib/toganomon/`
+([INSTALL.md](INSTALL.md#ground-map-for-track-3d-optional)).
+
+## 3. The console
+
+Open `http://<pi>/` in a browser: the header with the airport, the clocks
+and the METAR, LAST 24H and MOVEMENTS filling up, tar1090's map under the
+windows. **tar1090 | 3D** in the header switches the ground to TRACK 3D's
+live sky over the land and sea. The full tour: [CONSOLE.md](CONSOLE.md).
+
+The console takes the site's `/` on lighttpd (tar1090 stays at
+`/tar1090/`): if lighttpd already serves something else at `/`, that page
+is no longer reached. The setting is
+`/etc/lighttpd/conf-available/89-toganomon.conf`; the script writes it
+again on every run.
+
+The bundled ground maps cover the airports in `airports.json`. A map you
+made yourself (for another airport, see
+[INSTALL.md](INSTALL.md#ground-map-for-track-3d-optional)) goes to
+`/var/lib/toganomon/`, and the script leaves it as it is.
+
+## 4. Flight routes
+
+A flight's route by its callsign (RJTT→RJFF) in MOVEMENTS, TRACKED
+AIRCRAFT and TRACK 3D's labels, from
+[Virtual Radar Server's standing data](https://github.com/vradarserver/standing-data)
+(CC0). The script fetches the data to `/var/lib/toganomon/standing-data`
+and builds the routes (on a Pi 3B: 10 s for the data, 33 s for 1,539
+files); cron updates them once a day at 04:17, rewriting only the files
+that changed. To leave them out, give `--no-routes`.
+
+A route is timetable data: one the flight contradicts is marked (see
+[CONSOLE.md](CONSOLE.md#routes)).
+
+## 5. The first hour
+
+What looks missing at first, and is not:
+
+- **LAST 24H** counts from the start (it says SINCE): readsb only keeps
+  what it received since it started.
+- **TRACK 3D** has no movement of the day to pick until the first track
+  is saved, a few minutes after the first arrival or departure. Its live
+  sky (**tar1090 | 3D**, or a TRACKED AIRCRAFT row's **3D**) works at once.
+- The **TAF** shows after the first fetch (the install script's first run, then
+  on the hour and half hour).
+- **GO-AROUNDS** says NO GO-AROUNDS YET: they are not frequent.
+
+## 6. Keeping writes off the SD card
+
+What the layout above keeps in RAM, and what goes to the card:
+
+| In RAM (`/run`) | On the SD card (`/var/lib/toganomon`) |
+|---|---|
+| the state and the console's JSON, rewritten every minute | the go-around history, the movements log, the saved tracks, the weather archive: appended when something happens; the routes: rewritten when the data changes; the map |
+
+Raspberry Pi OS does its part already: the journal is kept in RAM
+(`Storage=volatile`) and swap is zram. Nothing more to set on the OS side.
+
+Measured on the Pi 3B (RJFF, 2026-12-07, two hours of normal running):
+**about 2.4 MB an hour written to the card, about 60 MB a day**, in about
+7 writes a minute. To measure it yourself, take these twice, some hours
+apart:
+
+```sh
+date +%s; cat /sys/block/mmcblk0/stat    # field 7: 512-byte sectors written since boot
+cat /sys/fs/ext4/mmcblk0p2/lifetime_write_kbytes
+```
+
+### Keeping the state over a shutdown
+
+The state (in RAM) holds the last 24 hours of movements, which LAST 24H
+and a go-around's outcome are worked out from. `toganomon-state.service`,
+set up by the install script, writes it to the card once at shutdown and
+brings it back at boot, then deletes the copy on the card:
+
+```sh
+systemctl is-active toganomon-state.service      # active
+```
+
+After a clean shutdown and boot, LAST 24H goes on from before and a
+go-around waiting for its outcome is still judged. After a power cut the
+state starts empty: LAST 24H counts from then (it says SINCE), a landing
+already seen is kept, and a go-around still waiting settles as OUTCOME
+UNKNOWN rather than a wrong NOT LANDED.
+
+[INSTALL.md](INSTALL.md) keeps the state on disk, for a host whose
+traces outlive a restart of toganomon.
+
+## 7. Updating
+
+```sh
+sudo git -C /usr/local/src/toganomon pull
+sudo sh /usr/local/src/toganomon/pi/toganomon-install.sh
+```
+
+Run again, the script installs the new programs and keeps
+`/etc/toganomon.toml` and `/etc/cron.d/toganomon` as they are (the
+airport comes from the configuration). The console is served from the
+clone: reload the page. A ground map already in `/var/lib/toganomon` is
+kept: to take a newer bundled one, delete
+`/var/lib/toganomon/track3d-map-<ICAO>*` and run the script again. The
+[releases](https://github.com/tanyorg/toganomon/releases) say what changed.
+
+## 8. Switching off
+
+Shut the Pi down before you cut the power (`sudo shutdown -h now`, wait
+for the green LED to stop): a card being written to when the power goes
+is how SD cards get corrupted. A clean shutdown also keeps the state
+([Keeping the state over a shutdown](#keeping-the-state-over-a-shutdown)).
+
+## 9. Troubleshooting
+
+| What you see | Why, and what to do |
+|---|---|
+| The install script ends with `ERROR: readsb service didn't start.` | No SDR: expected before the net-only step of chapter 1 |
+| `No journal files were opened due to insufficient permissions` | `journalctl` needs `sudo` |
+| `fatal: could not create work tree dir ...: Permission denied` | the directory belongs to another user: check the path against the guide |
+| `toganomon-install: ...` and it stops | what it says is missing (readsb, its traces, tar1090, lighttpd); nothing was changed: fix it and run it again |
+| `<ICAO> is not in airports.json` | write the configuration first: [An airport not in airports.json](#an-airport-not-in-airportsjson) |
+| `ICAO: parameter null or not set` | typing the appendix in a new shell: run `ICAO=...` again |
+| TRACK 3D: `Live needs the airport's reference point` | an older toganomon: update ([chapter 7](#7-updating)) |
+| The console's header stays empty | `curl -s http://localhost/toganomon/summary.json`; then `/var/log/toganomon/toganomon.log` |
+
+More, for toganomon itself: [INSTALL.md](INSTALL.md#11-troubleshooting).
+
+## 10. Removing it
+
+```sh
+cd ~
+sudo sh /usr/local/src/toganomon/pi/toganomon-uninstall.sh
+```
+
+It lists what it will remove and waits for `y`. It removes the state
+unit, the cron jobs, the configuration, the lighttpd module, the programs,
+the clone and what is in `/run` and `/var/log`, then lists anything named
+toganomon still left. The records (`/var/lib/toganomon`) and the
+toganomon user that owns them stay, for a later install to go on with;
+`--erase-records` removes them too. Running it again is safe.
+The install script, run again later, goes on with the kept records and
+standing data.
+
+readsb, tar1090 and lighttpd stay: other things may use them (a feeder,
+another web page). If you set them up only for toganomon and want them
+gone too, see their own projects: [tar1090](https://github.com/wiedehopf/tar1090)
+has an uninstall script; readsb, installed by
+[adsb-scripts](https://github.com/wiedehopf/adsb-scripts)' readsb-install.sh,
+has none.
+
+## Appendix: what the install script does
+
+The same steps as `pi/toganomon-install.sh`, to type by hand or to read
+what it does. The script also checks what must be there first, keeps an
+existing configuration and cron file, and ends with a check of the URLs.
+
+### Programs, user, configuration
 
 First the airport, by its ICAO code. The commands below use it as
 `$ICAO`: set it in the shell you type them in (an airport in
@@ -195,7 +450,7 @@ sudo tee /etc/cron.d/toganomon > /dev/null <<EOF
 EOF
 ```
 
-### Check
+#### Check
 
 ```sh
 cat /etc/cron.d/toganomon                            # your airport in the two fetch_wx.py lines
@@ -206,7 +461,7 @@ cat /var/log/toganomon/toganomon.log                 # empty: errors only
 Saved tracks (`/var/lib/toganomon/tracks/`) appear a few minutes after the
 first arrival or departure, once readsb's `trace_full` covers it.
 
-## 3. The console
+### Ground map and console
 
 The ground map TRACK 3D draws under the aircraft comes with the airports
 in `airports.json` (in `maps/`). Copy the airport's map next to the
@@ -253,7 +508,7 @@ The more specific aliases come first: lighttpd takes the first that
 matches. tar1090 stays at `/tar1090/`. To undo:
 `sudo lighty-disable-mod toganomon && sudo systemctl restart lighttpd`.
 
-### Check
+#### Check
 
 ```sh
 curl -sI http://localhost/ | head -1                              # 200 OK
@@ -267,7 +522,7 @@ and the METAR, LAST 24H and MOVEMENTS filling up, tar1090's map under the
 windows. **tar1090 | 3D** in the header switches the ground to TRACK 3D's
 live sky over the land and sea. The full tour: [CONSOLE.md](CONSOLE.md).
 
-## 4. Flight routes (optional)
+### Flight routes
 
 A flight's route by its callsign (RJTT→RJFF) in MOVEMENTS, TRACKED
 AIRCRAFT and TRACK 3D's labels, from
@@ -298,41 +553,7 @@ Reload the console: MOVEMENTS gets a ROUTE column. A route is timetable
 data: one the flight contradicts is marked (see
 [CONSOLE.md](CONSOLE.md#routes)).
 
-## 5. The first hour
-
-What looks missing at first, and is not:
-
-- **LAST 24H** counts from the start (it says SINCE): readsb only keeps
-  what it received since it started.
-- **TRACK 3D** has no movement of the day to pick until the first track
-  is saved, a few minutes after the first arrival or departure. Its live
-  sky (**tar1090 | 3D**, or a TRACKED AIRCRAFT row's **3D**) works at once.
-- The **TAF** shows after the first fetch (on the hour and half hour, or
-  the one by hand in chapter 2).
-- **GO-AROUNDS** says NO GO-AROUNDS YET: they are not frequent.
-
-## 6. Keeping writes off the SD card
-
-What the layout above keeps in RAM, and what goes to the card:
-
-| In RAM (`/run`) | On the SD card (`/var/lib/toganomon`) |
-|---|---|
-| the state and the console's JSON, rewritten every minute | the go-around history, the movements log, the saved tracks, the weather archive: appended when something happens; the routes: rewritten when the data changes; the map |
-
-Raspberry Pi OS does its part already: the journal is kept in RAM
-(`Storage=volatile`) and swap is zram. Nothing more to set on the OS side.
-
-Measured on the Pi 3B (RJFF, 2026-12-07, two hours of normal running):
-**about 2.4 MB an hour written to the card, about 60 MB a day**, in about
-7 writes a minute. To measure it yourself, take these twice, some hours
-apart:
-
-```sh
-date +%s; cat /sys/block/mmcblk0/stat    # field 7: 512-byte sectors written since boot
-cat /sys/fs/ext4/mmcblk0p2/lifetime_write_kbytes
-```
-
-### Keeping the state over a shutdown
+### The state unit
 
 The state (in RAM) holds the last 24 hours of movements, which LAST 24H
 and a go-around's outcome are worked out from. This unit writes it to the
@@ -360,78 +581,4 @@ EOF
 sudo systemctl daemon-reload
 sudo systemctl enable --now toganomon-state.service
 systemctl is-active toganomon-state.service      # active
-```
-
-After a clean shutdown and boot, LAST 24H goes on from before and a
-go-around waiting for its outcome is still judged. After a power cut the
-state starts empty: LAST 24H counts from then (it says SINCE), a landing
-already seen is kept, and a go-around still waiting settles as OUTCOME
-UNKNOWN rather than a wrong NOT LANDED.
-
-[INSTALL.md](INSTALL.md) keeps the state on disk, for a host whose
-traces outlive a restart of toganomon.
-
-## 7. Updating
-
-```sh
-cd /usr/local/src/toganomon && sudo git pull
-sudo install -m 0755 toganomon.py fetch_wx.py /usr/local/bin/
-sudo install -m 0644 airports.json /usr/local/share/toganomon/airports.json
-```
-
-The console is served from the clone, so `git pull` is all it needs;
-reload the page. The map was copied with `-n`: to take a newer bundled
-one, delete `/var/lib/toganomon/track3d-map-<ICAO>*` and copy it again.
-After an update of `tools/make_routes.py`, install it again as in
-[chapter 4](#4-flight-routes-optional). The
-[releases](https://github.com/tanyorg/toganomon/releases) say what changed.
-
-## 8. Switching off
-
-Shut the Pi down before you cut the power (`sudo shutdown -h now`, wait
-for the green LED to stop): a card being written to when the power goes
-is how SD cards get corrupted. A clean shutdown also keeps the state
-([Keeping the state over a shutdown](#keeping-the-state-over-a-shutdown)).
-
-## 9. Troubleshooting
-
-| What you see | Why, and what to do |
-|---|---|
-| The install script ends with `ERROR: readsb service didn't start.` | No SDR: expected before the net-only step of chapter 1 |
-| `No journal files were opened due to insufficient permissions` | `journalctl` needs `sudo` |
-| `fatal: could not create work tree dir ...: Permission denied` | the directory belongs to another user: check the path against the guide |
-| `ICAO: parameter null or not set` | a new shell: run `ICAO=...` again (chapter 2) |
-| TRACK 3D: `Live needs the airport's reference point` | an older toganomon: update (chapter 7) |
-| The console's header stays empty | `curl -s http://localhost/toganomon/summary.json`; then `/var/log/toganomon/toganomon.log` |
-
-More, for toganomon itself: [INSTALL.md](INSTALL.md#11-troubleshooting).
-
-## 10. Removing it
-
-<!-- TODO: run on the Pi -->
-
-```sh
-cd ~
-sudo sh /usr/local/src/toganomon/pi/toganomon-uninstall.sh
-```
-
-It lists what it will remove and waits for `y`. It removes the state
-unit, the cron jobs, the configuration, the lighttpd module, the programs,
-the clone and what is in `/run` and `/var/log`, then lists anything named
-toganomon still left. The records (`/var/lib/toganomon`) and the
-toganomon user that owns them stay, for a later install to go on with;
-`--erase-records` removes them too. Running it again is safe.
-Installing again over kept records, leave out the `git clone` of the
-standing data in chapter 4: it is there already.
-
-readsb, tar1090 and lighttpd stay. To remove them as well: tar1090 has its
-own script; readsb has none, so its files go by hand.
-
-```sh
-sudo bash /usr/local/share/tar1090/uninstall.sh
-sudo systemctl disable --now readsb
-sudo rm /usr/bin/readsb /usr/bin/viewadsb /lib/systemd/system/readsb.service /etc/default/readsb
-sudo systemctl daemon-reload
-sudo deluser readsb
-sudo apt-get purge lighttpd        # if nothing else uses it
 ```
