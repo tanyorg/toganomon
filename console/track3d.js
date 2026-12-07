@@ -140,6 +140,7 @@
     const NM_KM = 1.852;
     const AIRPORT_EXT_NM = 10;
     const AIRPORT_TICK_KM = 0.4;      // a tick's length across the centreline
+    const AIRPORT_LABEL_PX = 22;      // the code's size (a movement's RWY label: 17)
     const TOUR_S = 40;                // TOUR: this long on each aircraft
     const TOUR_RECENT = 6;            // ... not one of the last this many again
     const TOUR_TURN = 0.6;            // ... the camera round it (OrbitControls autoRotateSpeed: 2 is 30 s a turn)
@@ -1160,8 +1161,11 @@
                 mapInfo.layers.forEach((l, i) => groundG.add(mapPlane(frame0, mapInfo.arp, l, i - mapInfo.layers.length)));
             }
             groundG.add(grid);
-            buildAirport();
-            if (!frame0.rwy) return;     // a live record's frame: no runway in it
+            // a movement's own runway with its labels; on the live sky and
+            // the ground alone, the airport's runways of buildAirport only
+            const ownRwy = frame0.rwy && recs && recs[0].kind !== 'fly' ? frame0.rwy : null;
+            buildAirport(ownRwy);
+            if (!ownRwy) return;
             const rw = new THREE.Mesh(new THREE.PlaneGeometry(half * 2, 0.16), new THREE.MeshBasicMaterial({ color: COL.runway }));
             rw.rotation.x = -Math.PI / 2;
             rw.position.set(0, 0.003, 0);
@@ -1185,10 +1189,11 @@
         // The airport on the ground (airportLines), the record's own runway
         // left to the lines above; lines keep their pixel width at any scale,
         // so the airport is found on the widest map too
-        function buildAirport() {
+        function buildAirport(skip) {
+            apLabel = null;
             const ap = o.airport;
             if (!ap) return;
-            const L = airportLines(ap.runways, frame0, frame0.rwy || null);
+            const L = airportLines(ap.runways, frame0, skip);
             const v3 = (a, c, h) => new THREE.Vector3(a, h, c);
             const lines = (segs, color, h) => {
                 if (!segs.length) return;
@@ -1199,13 +1204,27 @@
             lines(L.rwy, COL.runway, 0.005);
             for (const q of L.ext) groundG.add(dashed([v3(q[0], q[1], 0.004), v3(q[2], q[3], 0.004)], COL.faint, 0.4));
             lines(L.ticks, COL.faint, 0.004);
-            const arp = liveArp(o.arp, mapInfo, cov);
-            if (typeof ap.icao === 'string' && ap.icao && arp) {
-                const [a, c] = reframe(0, 0, { center: arp, true_track: 0 }, frame0);
-                const l = label(ap.icao.slice(0, 8), COL.runway, 15);
-                l.position.set(a, 0.6, c);
-                groundG.add(l);
-            }
+            airportLabel();
+        }
+        // the airport's code at its reference point, ICAO or IATA as the
+        // page's ICAO / IATA button says (the IATA code from the routes'
+        // airports; the ICAO code without them)
+        let apLabel = null;          // { text, sp } in groundG
+        let apRoutes = null;         // rt below, once made (the ground can be built before)
+        function airportCode() {
+            const icao = o.airport && typeof o.airport.icao === 'string' ? o.airport.icao.slice(0, 8) : '';
+            return icao && apRoutes && apRoutes.ready() ? apRoutes.text([icao]) : icao;
+        }
+        function airportLabel() {
+            const text = airportCode(), arp = liveArp(o.arp, mapInfo, cov);
+            if (apLabel && apLabel.text === text) return;
+            if (apLabel) { groundG.remove(apLabel.sp); apLabel.sp.material.map.dispose(); apLabel.sp.material.dispose(); apLabel = null; }
+            if (!text || !arp || !frame0) return;
+            const [a, c] = reframe(0, 0, { center: arp, true_track: 0 }, frame0);
+            const sp = label(text, COL.runway, AIRPORT_LABEL_PX);
+            sp.position.set(a, 0.6, c);
+            groundG.add(sp);
+            apLabel = { text, sp };
         }
 
         // The ground map: north-up images of 2 half_km around the airport's
@@ -2353,8 +2372,9 @@
         const labelOf = new Map();       // hex -> { text, sp }
         // routes (console/routes.js): ' RJFF→RJTT', ' … ?' far off it, '' none
         const rt = o.routes && root.Routes && !off ? root.Routes.create(Object.assign({}, o.routes, {
-            onLoad: () => { codesBtn.textContent = rt.codes().toUpperCase(); buildOthers(); placeAircraft(); },
+            onLoad: () => { codesBtn.textContent = rt.codes().toUpperCase(); buildOthers(); placeAircraft(); airportLabel(); },
         })) : null;
+        apRoutes = rt;
         const codesBtn = $('.t3-codes');
         if (rt) {
             codesBtn.textContent = rt.codes().toUpperCase();
