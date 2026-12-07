@@ -32,6 +32,9 @@ the page **SAVE** writes, opened in your browser:
 - The holes over the sea to the north are where the receiver lost the
   aircraft on the approach.
 
+It runs in Docker on a Linux host, or on a **Raspberry Pi** without
+Docker: [docs/RASPBERRY-PI.md](docs/RASPBERRY-PI.md) ([all the ways](#ways-to-run-it)).
+
 ## Design principles
 
 - **You cannot see an anomaly where you cannot see normal traffic.**
@@ -86,6 +89,14 @@ The full tour of the windows and their controls:
 
 An airport needs only its ICAO code; to add yours (pull requests welcome),
 see **[docs/AIRPORTS.md](docs/AIRPORTS.md)**.
+
+## Ways to run it
+
+| You have | Start with |
+|---|---|
+| A Linux host with Docker | [Quick start](#quick-start-docker) below: the receiver, toganomon and the console in one stack |
+| **A Raspberry Pi** (Pi OS Lite, no Docker) | **[docs/RASPBERRY-PI.md](docs/RASPBERRY-PI.md)**: readsb, then one install script; what changes every minute stays in RAM, about 60 MB a day goes to the SD card |
+| readsb already running, no Docker | [docs/INSTALL.md](docs/INSTALL.md) |
 
 ## Quick start (Docker)
 
