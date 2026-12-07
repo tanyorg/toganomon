@@ -24,6 +24,7 @@
 //                                      // other half of a go-around)
 //   v.openDay('2026-12-01')            // list a UTC day's movements
 //   v.setMap(url)                      // the ground map, when it is known only later
+//   v.setArp([lat, lon])               // the reference point for live, when it is known only later
 //   v.mapOnly(on) / v.mapOnly()        // MAP ONLY on or off / is it
 //   v.openSky()                        // live, every aircraft and none in front (SKY):
 //                                      // the picker's first entry; a click on one shows it live
@@ -810,8 +811,19 @@
         return p;
     }
 
+    // the reference point live is drawn around: the arp option (the
+    // airport's, from airports.json via go-arounds.json), else the map's,
+    // else coverage's; null when none is known yet
+    function liveArp(arp, mapInfo, cov) {
+        const ok = a => Array.isArray(a) && isNum(a[0]) && isNum(a[1]);
+        if (ok(arp)) return [arp[0], arp[1]];
+        if (mapInfo && ok(mapInfo.arp)) return [mapInfo.arp[0], mapInfo.arp[1]];
+        if (cov && ok(cov.arp)) return [cov.arp[0], cov.arp[1]];
+        return null;
+    }
+
     const Track3D = {
-        validateRecord, parseLines, parseFile, saveDoc, saveName, offlineHtml, dayName, partnerOf, chainOf, reframe,
+        liveArp, validateRecord, parseLines, parseFile, saveDoc, saveName, offlineHtml, dayName, partnerOf, chainOf, reframe,
         phaseAt, buildSamples, segments, sampleAt, oppositeEnd, groundFrame, spanSide, movementItems, clock, day, copyText, esc, addLayer,
         parseCoverage, coverageBoxes, hasDay, GAP_S, MAX_POINTS, COV_LEVELS, COV_MIN_BAD,
         enOf, heightOf, fromTrace, livePoint, liveState, liveList, altHsl, skyUpdate, trailBuf, trailSync, pendRange, OTHERS_KEEP_S, OTHERS_GAP_S, OTHERS_EVERY_S, LIVE_FREEZE_S, FLY_MAX_POINTS, FLY_LEG_GAP_S,
@@ -2094,8 +2106,7 @@
             let d = null;
             try { d = await fetchDay(dayName(Date.now() / 1000)); } catch (e) { d = null; }
             const last = d && d.records.length ? d.records[d.records.length - 1] : null;
-            const arp = Array.isArray(o.arp) && isNum(o.arp[0]) && isNum(o.arp[1]) ? o.arp
-                : mapInfo ? mapInfo.arp : cov ? cov.arp : null;
+            const arp = liveArp(o.arp, mapInfo, cov);
             return { arp, elev: last ? last.elev : 0, qnh: last ? last.qnh : null, ground: last ? last.frame : null, day: d };
         }
         async function openLive(a) {
@@ -2629,6 +2640,9 @@
             mapLoad = loadMap(url);
         }
         setMap(o.map);
+        function setArp(arp) {
+            if (Array.isArray(arp) && isNum(arp[0]) && isNum(arp[1])) o.arp = [arp[0], arp[1]];
+        }
         loadCoverage();
         dayIn.value = new Date().toISOString().slice(0, 10);
         fillPick();
@@ -2653,7 +2667,7 @@
         // the page's own choices stop TOUR
         const byPage = f => (...args) => { stopTour(); return f(...args); };
         const api = { openMovement: byPage(openMovement), openDay: byPage(openDay), openLive: byPage(openLive), openSky: byPage(openSky),
-            append, stopLive, liveHex, resize, setT, setMap, mapOnly, sideTo, play: (from, sp) => { if (sp) setSpeed(sp); if (isNum(from)) setT(from); setPlaying(true); } };
+            append, stopLive, liveHex, resize, setT, setMap, setArp, mapOnly, sideTo, play: (from, sp) => { if (sp) setSpeed(sp); if (isNum(from)) setT(from); setPlaying(true); } };
         return api;
     };
 })(typeof window !== 'undefined' ? window : globalThis);
