@@ -7,13 +7,15 @@
 # readsb and tar1090 come first (the guide's chapter 1). Run it again after
 # a git pull to install the new version: /etc/toganomon.toml and
 # /etc/cron.d/toganomon are kept as they are (the airport is then taken
-# from the configuration, and ICAO may be left out).
+# from the configuration, and ICAO may be left out). For an airport not in
+# airports.json, write /etc/toganomon.toml first (the guide, chapter 2) and
+# run it without ICAO.
 #
 # Every path is written out in full below, on purpose.
 set -eu
 
 usage() {
-    sed -n '2,10s/^# \{0,1\}//p' "$0"
+    sed -n '2,13s/^# \{0,1\}//p' "$0"
 }
 
 say() {
@@ -51,15 +53,29 @@ if [ -f /etc/toganomon.toml ]; then
         die "/etc/toganomon.toml is for $conf_icao, not $icao: edit it (and /etc/cron.d/toganomon) by hand, or remove both first"
     fi
     icao=$conf_icao
-    say "updating; the airport is $icao (from /etc/toganomon.toml)"
+    say "the airport is $icao (from /etc/toganomon.toml)"
 fi
 [ -n "$icao" ] || { usage >&2; exit 2; }
 
 python3 -c 'import tomllib' 2>/dev/null || die "python3 3.11 or newer is needed (tomllib)"
-python3 - "$icao" <<'PY' || die "$icao is not in airports.json: see docs/AIRPORTS.md to add it"
+if [ -f /etc/toganomon.toml ]; then
+    # Read it as toganomon does: an airport not in airports.json needs its
+    # reference point and runways there. Stop now, before anything changes.
+    python3 -B - <<'PY' || die "fix /etc/toganomon.toml (above) and run it again"
+import sys
+sys.path.insert(0, "/usr/local/src/toganomon")
+import toganomon
+try:
+    toganomon.load_config("/etc/toganomon.toml")
+except toganomon.ConfigError as e:
+    sys.exit(f"toganomon-install: /etc/toganomon.toml: {e}")
+PY
+else
+    python3 - "$icao" <<'PY' || die "$icao is not in airports.json: write /etc/toganomon.toml first (docs/RASPBERRY-PI.md, chapter 2)"
 import json, sys
 sys.exit(0 if sys.argv[1] in json.load(open("airports.json"))["airports"] else 1)
 PY
+fi
 
 [ -x /usr/bin/readsb ] || die "readsb is not installed: chapter 1 of docs/RASPBERRY-PI.md"
 grep -qs -e '^[^#]*--write-json-globe-index' /etc/default/readsb \

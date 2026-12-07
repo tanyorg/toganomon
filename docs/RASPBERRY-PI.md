@@ -173,6 +173,56 @@ cat /var/log/toganomon/toganomon.log                 # empty: errors only
 Saved tracks (`/var/lib/toganomon/tracks/`) appear a few minutes after the
 first arrival or departure, once readsb's `trace_full` covers it.
 
+### An airport not in airports.json
+
+The script stops on an airport it does not know. Write the configuration
+first, with the airport's reference point, elevation and runways, then run
+the script without the ICAO code: it takes the airport from there, and
+reads the file as toganomon does before changing anything.
+
+```sh
+sudo vi /etc/toganomon.toml
+```
+
+```toml
+[airport]
+icao = "XXXX"
+arp = [<lat>, <lon>]           # airport reference point
+elevation_ft = <ft>
+
+# one per runway, or per group of close parallel runways
+[[runway]]
+ends = ["18", "36"]
+true_track = <degrees>         # the TRUE track flown on the first end
+
+[paths]
+aircraft = "/run/readsb/aircraft.json"
+traces = "/run/readsb/traces"
+state = "/run/toganomon/state.json"
+summary = "/run/toganomon/summary.json"
+go_arounds = "/run/toganomon/go-arounds.json"
+movements = "/run/toganomon/movements.json"
+metar = "/run/toganomon/metar.txt"
+history = "/var/lib/toganomon/go_arounds.json"
+log = "/var/lib/toganomon/events.log"
+movements_log = "/var/lib/toganomon/movements.log"
+tracks = "/var/lib/toganomon/tracks"
+aircraft_db = "/usr/local/share/tar1090/git-db/db"
+```
+
+```sh
+sudo sh /usr/local/src/toganomon/pi/toganomon-install.sh
+```
+
+Where the values come from, the gate's other keys and how to check them
+against real traffic (`toganomon.py --check-runways`):
+[AIRPORTS.md](AIRPORTS.md) and [`examples/rjff.toml`](../examples/rjff.toml).
+There is no bundled ground map for such an airport, so TRACK 3D draws its
+tracks and live sky without the land; a map is made with
+`tools/make_track3d_map.py` on a bigger machine (it needs about 1 GB of
+memory, more than a Pi 3B has to spare) and copied to `/var/lib/toganomon/`
+([INSTALL.md](INSTALL.md#ground-map-for-track-3d-optional)).
+
 ## 3. The console
 
 Open `http://<pi>/` in a browser: the header with the airport, the clocks
@@ -288,6 +338,7 @@ is how SD cards get corrupted. A clean shutdown also keeps the state
 | `No journal files were opened due to insufficient permissions` | `journalctl` needs `sudo` |
 | `fatal: could not create work tree dir ...: Permission denied` | the directory belongs to another user: check the path against the guide |
 | `toganomon-install: ...` and it stops | what it says is missing (readsb, its traces, tar1090, lighttpd); nothing was changed: fix it and run it again |
+| `XXXX is not in airports.json` | write the configuration first: [An airport not in airports.json](#an-airport-not-in-airportsjson) |
 | `ICAO: parameter null or not set` | typing the appendix in a new shell: run `ICAO=...` again |
 | TRACK 3D: `Live needs the airport's reference point` | an older toganomon: update ([chapter 7](#7-updating)) |
 | The console's header stays empty | `curl -s http://localhost/toganomon/summary.json`; then `/var/log/toganomon/toganomon.log` |
