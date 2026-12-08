@@ -86,6 +86,10 @@
 // LABELS on: each of them, and the one shown, carries its callsign and
 // height all the time (off: only when pointed at); remembered in the browser like COVERAGE.
 // COVERAGE on or off is remembered in the browser (localStorage).
+// HIDE MLAT (for screenshots to share) leaves out what MLAT placed: the
+// sky's aircraft whose position is MLAT's, a track's MLAT points and the
+// movements seen by MLAT. Only the view: toganomon.py, the lists, the counts
+// and the files are as before; remembered in the browser like COVERAGE.
 // 2D is a plan view (an orthographic camera: one scale everywhere, an
 // aircraft straight above its position whatever its height); there a drag
 // moves the map, a right drag (two fingers) turns it, the wheel zooms.
@@ -152,6 +156,7 @@
     const ALT_HUES = [[0, 20], [2000, 32.5], [4000, 43], [6000, 54], [8000, 72], [9000, 85], [11000, 140], [40000, 300]];
     const COV_KEY = 'toganomon.track3d.coverage';
     const LABELS_KEY = 'toganomon.track3d.labels';
+    const MLAT_KEY = 'toganomon.track3d.mlat';      // 'hide' while HIDE MLAT is on
     const LABEL_PX = 16;              // LABELS, this high on screen
     const FT_PER_HPA = 27.0;          // as toganomon.py qnh_offset_ft
     const STD_HPA = 1013.25;
@@ -262,6 +267,27 @@
                 live_from: r.liveFrom === null || r.liveFrom === undefined ? null : r.liveFrom,
             })).filter(r => r.p.length >= 2),
         };
+    }
+
+    // HIDE MLAT (screenshots to share): an aircraft.json aircraft whose
+    // position is MLAT's (readsb mlat ["lat", ...] or type "mlat").
+    function mlatPos(ac) {
+        return !!ac && ((Array.isArray(ac.mlat) && ac.mlat.includes('lat')) || ac.type === 'mlat');
+    }
+    // aircraft.json without the aircraft placed by MLAT (the same doc when none)
+    function noMlatDoc(doc) {
+        if (!doc || !Array.isArray(doc.aircraft) || !doc.aircraft.some(mlatPos)) return doc;
+        return Object.assign({}, doc, { aircraft: doc.aircraft.filter(a => !mlatPos(a)) });
+    }
+    // A validated record without its MLAT points: null for a movement seen
+    // by MLAT (src "mlat") or one left with too few points (as saveDoc).
+    function noMlatRecord(r) {
+        if (!r) return null;
+        const fly = r.kind === 'fly';
+        if (!fly && r.src === 'mlat') return null;
+        if (!r.p.some(q => q[6] === 1)) return r;
+        const p = r.p.filter(q => q[6] !== 1);
+        return p.length < (fly ? 1 : 2) ? null : Object.assign({}, r, { p });
     }
 
     // The offline page: { title, css, scripts: [text], license, data } -> HTML.
@@ -898,7 +924,7 @@
     const Track3D = {
         airportLines, AIRPORT_EXT_NM, NM_KM,
         tourCandidates, tourWeight, tourChoose, TOUR_LIVELY,
-        liveArp, validateRecord, parseLines, parseFile, saveDoc, saveName, offlineHtml, dayName, partnerOf, chainOf, reframe,
+        liveArp, validateRecord, mlatPos, noMlatDoc, noMlatRecord, parseLines, parseFile, saveDoc, saveName, offlineHtml, dayName, partnerOf, chainOf, reframe,
         phaseAt, buildSamples, segments, sampleAt, oppositeEnd, groundFrame, spanSide, movementItems, clock, day, copyText, esc, addLayer,
         parseCoverage, coverageBoxes, hasDay, GAP_S, MAX_POINTS, COV_LEVELS, COV_MIN_BAD,
         enOf, heightOf, fromTrace, livePoint, liveState, liveList, altHsl, skyUpdate, trailBuf, trailSync, pendRange, OTHERS_KEEP_S, OTHERS_GAP_S, OTHERS_EVERY_S, LIVE_FREEZE_S, FLY_MAX_POINTS, FLY_LEG_GAP_S,
@@ -935,7 +961,7 @@
   <div class="t3-tools">
     <span class="t3-grp"><button type="button" data-view="3d">3D</button><button type="button" data-view="2d" title="A plan view: one scale over the whole screen">2D</button></span>
     <span class="t3-grp"><button type="button" class="t3-follow" aria-pressed="true">FOLLOW</button><button type="button" class="t3-unpick" hidden title="Let go of this aircraft: every aircraft again (Esc)">× SKY</button><button type="button" class="t3-tour" aria-pressed="false" hidden title="Follow an aircraft picked at random, another every 40 s (a drag, a click or Esc stops it)">TOUR</button></span>
-    <span class="t3-grp"><button type="button" class="t3-labels" aria-pressed="false" hidden title="The other aircraft's callsign and height: always (on) or when pointed at (off)">LABELS</button><button type="button" class="t3-codes" hidden title="Airport codes of the routes: ICAO or IATA (the whole page)"></button></span>
+    <span class="t3-grp"><button type="button" class="t3-labels" aria-pressed="false" hidden title="The other aircraft's callsign and height: always (on) or when pointed at (off)">LABELS</button><button type="button" class="t3-codes" hidden title="Airport codes of the routes: ICAO or IATA (the whole page)"></button><button type="button" class="t3-mlat" aria-pressed="false" title="Hide the positions from MLAT (for screenshots to share: MLAT results are the MLAT network's, not to be passed on). Only the view: nothing else changes">HIDE MLAT</button></span>
     <span class="t3-grp"><label>HEIGHT ×<select class="t3-exag">${EXAGS.map(x => `<option${x === 3 ? ' selected' : ''}>${x}</option>`).join('')}</select></label><button type="button" class="t3-cov" aria-pressed="false" hidden title="Where the receiver lost aircraft (saved tracks)">COVERAGE</button><label class="t3-covlbl" hidden>BELOW<select class="t3-covmax">${COV_HEIGHTS.map(x => `<option value="${x}"${x === COV_HEIGHTS[COV_HEIGHTS.length - 1] ? ' selected' : ''}>${x.toLocaleString('en-US')}</option>`).join('')}</select>FT</label></span>
   </div>
   <span class="t3-title"></span>
@@ -982,6 +1008,9 @@
 
         let day = null;          // { name, records }
         let recs = null;         // records shown (1, or 2 for a go-around)
+        let shownPool = null, shownGround = null;      // what show1 was given with it (HIDE MLAT draws it again)
+        let hideMlat = false;    // HIDE MLAT (setHideMlat)
+        try { hideMlat = !off && root.localStorage.getItem(MLAT_KEY) === 'hide'; } catch (e) { /* off */ }
         let sky = null;          // live: { ctx, trails, timer, busy } (startSky)
         let labelsOn = false, mainLabel = null;      // LABELS; the shown one's { text, sp }
         let S = null, RUNS = null, items = [], rows = [];
@@ -2006,6 +2035,7 @@
                 return;
             }
             for (const r of recsOfDay) {
+                if (!vis(r)) continue;          // HIDE MLAT: a movement seen by MLAT
                 const op = document.createElement('option');
                 op.value = r.key;
                 op.textContent = `${clock(r.t, o.timeZone, false)} ${r.kind === 'fly' ? 'LIVE' : r.kind.toUpperCase() + ' ' + r.rwy} ${r.flight || r.hex}${r.src === 'mlat' ? ' (MLAT)' : ''}`;
@@ -2112,8 +2142,10 @@
         function show1(r, pool, ground) {
             const from = frame0, glideNow = glide && r.kind === 'fly';
             glide = false;
-            shown = r;
-            const pair = r.kind === 'fly' ? [r] : chainOf(r, pool);
+            shown = r; shownPool = pool; shownGround = ground;
+            const pair = (r.kind === 'fly' ? [r] : chainOf(r, pool)).map(vis).filter(Boolean);
+            if (!pair.length) { hiddenTrack(r, ground); return; }
+            if (msg.textContent === HIDDEN_MSG) message('');
             const other = pair.length > 1;
             recs = pair;
             frame0 = r.kind === 'fly' && ground ? ground : recs[0].frame;
@@ -2201,7 +2233,8 @@
 
         // live: one aircraft from aircraft.json (see the top of this file)
         let live = null;      // { hex, ctx, ground, raw, state: 'live' | 'frozen', lastT, lastPosT, since, timer }
-        let liveSeq = 0, mapLoad = null, liveDoc = null;      // liveDoc: the last aircraft.json read
+        let liveSeq = 0, mapLoad = null, liveDoc = null;      // liveDoc: the last aircraft.json read (HIDE MLAT: without MLAT)
+        let skyDoc = null;                                    // ... as read
         function flyTitle() {
             const a = recs[0];
             return [a.flight || a.hex.toUpperCase(), a.reg, a.type,
@@ -2273,6 +2306,12 @@
             fillLivePick(liveDoc);
         }
         function showLive(r) {
+            if (!vis(r)) {
+                shown = r; shownPool = [r]; shownGround = live && live.ground;
+                if (recs || msg.textContent !== HIDDEN_MSG) hiddenTrack(r, shownGround);
+                return;
+            }
+            r = vis(r);
             const head = !S || !recs || recs[0].kind !== 'fly' || cur >= T1() - 0.5;
             const keepCam = !!(recs && recs[0].kind === 'fly' && recs[0].hex === r.hex);
             if (!keepCam) {
@@ -2282,7 +2321,7 @@
             // the same aircraft again: keep the camera, the time and the selection
             const at = cur, was = sel;
             recs = [r];
-            shown = r;
+            shown = r; shownPool = [r];
             S = buildSamples(recs, frame0);
             RUNS = segments(S);
             const b = bounds();
@@ -2342,7 +2381,8 @@
             try { doc = await getJson(o.aircraft); } catch (e) { doc = null; }      // try again next second
             K.busy = false;
             if (K !== sky || !doc || !Array.isArray(doc.aircraft) || !isNum(doc.now)) return;
-            liveDoc = doc;
+            skyDoc = doc;
+            liveDoc = doc = hideMlat ? noMlatDoc(doc) : doc;
             // the list is not changed under an open drop-down
             if (pickLive && document.activeElement !== pick) fillLivePick(doc);
             if (recs) renderIdent();            // the route's mark follows the position
@@ -2610,6 +2650,50 @@
             if (was === 'live' && mine) title.textContent = flyTitle();
             if (pickLive && document.activeElement !== pick) fillLivePick(liveDoc);
         }
+
+        // HIDE MLAT: positions from MLAT are not drawn (the sky's aircraft,
+        // a track's MLAT points, movements seen by MLAT); remembered in the
+        // browser like COVERAGE. A saved file has none anyway (saveDoc).
+        const mlatBtn = $('.t3-mlat');
+        mlatBtn.hidden = !!off;
+        mlatBtn.setAttribute('aria-pressed', String(hideMlat));
+        const HIDDEN_MSG = 'HIDE MLAT is on: this track has no ADS-B positions to show.';
+        function vis(r) { return hideMlat ? noMlatRecord(r) : r; }
+        // the track shown has nothing left to draw: its ground and a note
+        function hiddenTrack(r, ground) {
+            const keepFrame = r.kind === 'fly' ? (ground || frame0) : r.frame;
+            showGround(keepFrame, r.kind === 'fly' ? flyTitle() : [r.flight || r.hex.toUpperCase(), r.kind.toUpperCase() + ' RWY ' + r.rwy].join(' · '), true);
+            message(HIDDEN_MSG);
+        }
+        function setHideMlat(on) {
+            hideMlat = !!on;
+            mlatBtn.setAttribute('aria-pressed', String(hideMlat));
+            if (sky) {
+                for (const hex of [...sky.trails.keys()]) dropOther(hex);
+                sky.trails.clear();             // the lines start again from the next aircraft.json
+                liveDoc = hideMlat ? noMlatDoc(skyDoc) : skyDoc;
+                buildOthers();
+            }
+            if (pickLive) fillLivePick(liveDoc);
+            else fillPick(shown && shown.key);
+            if (!shown) { renderLegend(); return; }
+            const pair = (shown.kind === 'fly' ? [shown] : chainOf(shown, shownPool || [shown])).map(vis).filter(Boolean);
+            if (!pair.length) { if (recs) hiddenTrack(shown, shownGround); return; }
+            if (!recs) { message(''); show1(shown, shownPool || [shown], shownGround); return; }
+            // the same track, more or fewer points: the camera and the time stay
+            const at = cur;
+            recs = pair;
+            S = buildSamples(recs, frame0);
+            RUNS = segments(S);
+            sel = null;
+            buildTrack(); renderLegend(); renderDetail();
+            saveBtn.hidden = !canSave();
+            setT(at);
+        }
+        mlatBtn.onclick = () => {
+            setHideMlat(!hideMlat);
+            try { root.localStorage.setItem(MLAT_KEY, hideMlat ? 'hide' : 'show'); } catch (e) { /* not kept */ }
+        };
 
         // SAVE: one HTML file for offline use (see the top of this file)
         const saveBtn = $('.t3-save');

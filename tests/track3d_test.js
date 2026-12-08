@@ -563,6 +563,35 @@ t('buildSamples: a live record drawn in a runway frame', () => {
     assert.ok(Math.abs(turned[0].c - 11.12) < 1e-6);      // south of the centre is right of an eastward runway
 });
 
+t('HIDE MLAT: aircraft placed by MLAT left out of aircraft.json', () => {
+    const doc = { now: 1, aircraft: [{ hex: 'aaaaaa', lat: 1, lon: 2 }, { hex: 'bbbbbb', lat: 1, lon: 2, mlat: ['lat', 'lon'] },
+        { hex: 'cccccc', lat: 1, lon: 2, type: 'mlat' }, { hex: 'dddddd', lat: 1, lon: 2, mlat: ['gs'] }] };
+    const got = T.noMlatDoc(doc);
+    assert.deepStrictEqual(got.aircraft.map(a => a.hex), ['aaaaaa', 'dddddd']);
+    assert.strictEqual(got.now, 1);
+    assert.strictEqual(doc.aircraft.length, 4);                  // the doc read stays whole
+    const clean = { aircraft: [{ hex: 'aaaaaa' }] };
+    assert.strictEqual(T.noMlatDoc(clean), clean);
+    assert.strictEqual(T.noMlatDoc(null), null);
+});
+
+t('HIDE MLAT: a record without its MLAT points, an MLAT movement not at all', () => {
+    const r = T.validateRecord(rec());                           // its last point is MLAT
+    const got = T.noMlatRecord(r);
+    assert.deepStrictEqual(got.p.map(q => q[0]), [0, 450]);
+    assert.strictEqual(r.p.length, 3);                           // the record read stays whole
+    const adsb = T.validateRecord(rec({ p: [[0, -30, 1, 6000, 230, -900, 0, null], [450, -15, 0, 3000, 180, -800, 0, null]] }));
+    assert.strictEqual(T.noMlatRecord(adsb), adsb);
+    assert.strictEqual(T.noMlatRecord(T.validateRecord(rec({ src: 'mlat' }))), null);
+    // fewer than 2 points left: nothing to draw
+    assert.strictEqual(T.noMlatRecord(T.validateRecord(rec({ p: [[0, -30, 1, 6000, 230, -900, 1, null], [450, -15, 0, 3000, 180, -800, 0, null]] }))), null);
+    // a live record: one ADS-B point is enough, none is not
+    const fly = q => T.validateRecord(rec({ kind: 'fly', rwy: null, p: q }));
+    assert.strictEqual(T.noMlatRecord(fly([[0, -3, 0, 3000, 180, null, 1, null], [5, -2, 0, 2900, 180, null, 0, null]])).p.length, 1);
+    assert.strictEqual(T.noMlatRecord(fly([[0, -3, 0, 3000, 180, null, 1, null]])), null);
+    assert.strictEqual(T.noMlatRecord(null), null);
+});
+
 if (failed) {
     console.log(`${failed} failed`);
     process.exit(1);
