@@ -284,6 +284,38 @@ made yourself (for another airport, see
 [INSTALL.md](INSTALL.md#ground-map-for-track-3d-optional)) goes to
 `/var/lib/toganomon/`, and the script leaves it as it is.
 
+### COVERAGE (optional)
+
+TRACK 3D's **COVERAGE** shows where the receiver loses aircraft around
+the airport. It is off by default, because its picture shows where the
+receiver is (the holes come from the terrain and buildings around it):
+keep it to yourself. To turn it on, add this at the end of
+`/etc/toganomon.toml` (the install script keeps the file):
+
+```sh
+sudo vi /etc/toganomon.toml
+```
+
+```toml
+[tracks]
+keep_days = 30
+coverage = true
+```
+
+toganomon reads the file on its next run (cron, every minute): no
+restart. Within a minute `coverage.json`, `coverage.kml` and
+`coverage-low.kml` appear in `/var/lib/toganomon/tracks/`; reload the
+console, and **COVERAGE** is in TRACK 3D's top row (on the live sky too).
+`keep_days` is how many days of tracks are kept (7 without it): more days
+fill the picture in. It is summed from this airport's arrivals and
+departures (15 minutes each), so it starts thin and grows over days.
+
+The files are made again at most once an hour, so the card sees little
+more (chapter 6). To lay them over tar1090's map too, see
+[Turning on COVERAGE](INSTALL.md#turning-on-coverage), step 4 (installed
+tar1090; the URL `/toganomon/tracks/` is right for this layout).
+`coverage = false` turns it off and deletes the files at the next run.
+
 ## 4. Flight routes
 
 A flight's route by its callsign (RJTT→RJFF) in MOVEMENTS, TRACKED
@@ -316,7 +348,7 @@ What the layout above keeps in RAM, and what goes to the card:
 
 | In RAM (`/run`) | On the SD card (`/var/lib/toganomon`) |
 |---|---|
-| the state and the console's JSON, rewritten every minute | the go-around history, the movements log, the saved tracks, the weather archive: appended when something happens; the routes: rewritten when the data changes; the map |
+| the state and the console's JSON, rewritten every minute | the go-around history, the movements log, the saved tracks, the weather archive: appended when something happens; the routes: rewritten when the data changes; the map; COVERAGE, if on: at most once an hour |
 
 Raspberry Pi OS does its part already: the journal is kept in RAM
 (`Storage=volatile`) and swap is zram. Nothing more to set on the OS side.
