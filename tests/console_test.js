@@ -572,6 +572,14 @@ t('Routes.text: ICAO, or IATA where there is one', () => {
     assert.strictEqual(R.text(['RJOO', 'RJOM', 'RJOO'], RAP, 'iata'), 'ITM→RJOM→ITM');
     assert.strictEqual(R.text(null, RAP, 'icao'), '');
 });
+t('Routes.parts: each airport as text() writes it, the home one marked', () => {
+    assert.deepStrictEqual(R.parts(['RJTT', 'RJFF'], RAP, 'icao', 'RJFF'),
+        [{ text: 'RJTT', home: false }, { text: 'RJFF', home: true }]);
+    assert.deepStrictEqual(R.parts(['RJOO', 'RJOM', 'RJFF'], RAP, 'iata', 'RJOM'),
+        [{ text: 'ITM', home: false }, { text: 'RJOM', home: true }, { text: 'FUK', home: false }]);
+    assert.deepStrictEqual(R.parts(['RJTT', 'RJFF'], RAP, 'icao', null).map(p => p.home), [false, false]);
+    assert.deepStrictEqual(R.parts(null, RAP, 'icao', 'RJFF'), []);
+});
 t('Routes.check: near the leg and heading for it; off it; cannot tell', () => {
     const legs = ['RJFF', 'RJTT'];
     // over Hiroshima-ish, heading east: on it

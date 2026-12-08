@@ -14,6 +14,9 @@
 //                           there are no routes, and nothing need show them
 //   rt.get('JAL300  ')   -> ['RJFF', 'RJTT'], null (no route), undefined (loading)
 //   rt.text(legs)        -> 'RJFF→RJTT' (or 'FUK→HND')
+//   rt.parts(legs, 'RJFF') -> [{ text: 'RJFF', home: true }, { text: 'RJTT', home: false }]
+//   Routes.fill(el, parts, suffix)  writes them into el, the home airport
+//                           in <span class="rt-home"> (a little brighter, the CSS's)
 //   rt.check(legs, { lat, lon, track })  -> true / false (far off it) / null (cannot tell)
 //   rt.mark(check)       -> 'ok' | 'odd' | 'unverified', and Routes.SUFFIX[mark]
 //
@@ -54,6 +57,28 @@
     function text(legs, airports, codes) {
         if (!Array.isArray(legs) || !legs.length) return '';
         return legs.map(a => (codes === 'iata' && airports && airports[a] && airports[a][0]) || a).join('→');
+    }
+
+    // The airports of a route as text() writes them, each marked home when
+    // it is the airport the page is for (home: an ICAO code, may be null)
+    function parts(legs, airports, codes, home) {
+        if (!Array.isArray(legs)) return [];
+        return legs.map(a => ({ text: text([a], airports, codes), home: !!home && a === home }));
+    }
+    // parts into el (its text replaced): 'RJTT→' then the home one in a span
+    function fill(el, ps, suffix) {
+        const doc = el.ownerDocument;
+        el.textContent = '';
+        ps.forEach((p, i) => {
+            if (i) el.append('→');
+            if (p.home) {
+                const s = doc.createElement('span');
+                s.className = 'rt-home';
+                s.textContent = p.text;
+                el.append(s);
+            } else el.append(p.text);
+        });
+        if (suffix) el.append(suffix);
     }
 
     const rad = d => d * Math.PI / 180;
@@ -163,6 +188,7 @@
             ready: () => ready,
             get,
             text: legs => text(legs, airports, codes),
+            parts: (legs, home) => parts(legs, airports, codes, home),
             check: (legs, pos) => check(legs, airports, pos),
             fits,
             mark,
@@ -171,7 +197,7 @@
         };
     }
 
-    const Routes = { create, parse, text, check, mark, SUFFIX, fits, dist, bearing, setCodes, codesOf, CODES_KEY };
+    const Routes = { create, parse, text, parts, fill, check, mark, SUFFIX, fits, dist, bearing, setCodes, codesOf, CODES_KEY };
     if (typeof module !== 'undefined' && module.exports) {
         module.exports = Routes;
         return;

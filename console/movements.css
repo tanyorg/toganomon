@@ -96,6 +96,9 @@
 .mv-row > .mv-route { color: #c9d1d9; }
 .mv-row > .mv-route.odd { color: #d29922; }          /* contradicted: '?' (routes.js) */
 .mv-row > .mv-route.unverified { color: #6e7681; }   /* not checked: dimmed */
+/* the airport this page is for: a little stronger (an amber '?' route keeps its colour) */
+.mv-route .rt-home { font-weight: 600; }
+.mv-row > .mv-route:not(.odd):not(.unverified) .rt-home { color: #e6edf3; }
 .mv-codes { font: inherit; font-size: 0.62rem; letter-spacing: 0.04em; padding: 1px 5px; background: none;
     color: #8b949e; border: 1px solid #30363d; border-radius: 3px; cursor: pointer; }
 .mv-row:hover { background: #161b22; }
