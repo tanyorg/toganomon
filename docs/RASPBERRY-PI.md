@@ -305,7 +305,7 @@ coverage = true
 toganomon reads the file on its next run (cron, every minute): no
 restart. Within a minute `coverage.json`, `coverage.kml` and
 `coverage-low.kml` appear in `/var/lib/toganomon/tracks/`; reload the
-console and open a movement, and **COVERAGE** is in TRACK 3D's top row.
+console, and **COVERAGE** is in TRACK 3D's top row (on the live sky too).
 `keep_days` is how many days of tracks are kept (7 without it): more days
 fill the picture in. It is summed from this airport's arrivals and
 departures (15 minutes each), so it starts thin and grows over days.
