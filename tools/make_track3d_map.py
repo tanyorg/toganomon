@@ -16,24 +16,35 @@ or land by points just right and left of them (draw). Only geography around
 a public airport is used.
 
     make_track3d_map.py --icao RJFF --arp 33.5859 130.4507
-        [--layer 300:4096 --layer 50:2048] [--coast coast.json | --fetch] [-o html]
+        [--layer 300:4096 --layer 50:2048] [--shp coastlines-split-4326.zip | --coast coast.json | --fetch] [-o html]
+
+--shp reads the coastlines from a file of osmdata.openstreetmap.de
+(coastlines-split-4326.zip, about 900 MB, updated daily; the .zip as it
+is, or the .shp out of it): one download for any number of airports, no
+query to anyone, and a coastline that OSMCoastline could not repair is
+not in a new file there (the previous one stays). Fetch it again only
+when it changed: curl -z coastlines-split-4326.zip -R -O <its URL>.
 
 --fetch asks overpass-api.de (one query, the widest box; about 100 MB and
 a minute for 600 km around RJFF; tried again after 30, 60 and 120 s while
-it is busy). Data: (c)
+it is busy). It is a shared public server: for one airport now and then,
+not for many (use --shp; overpass-api.de bans heavy users). Data: (c)
 OpenStreetMap contributors, ODbL; the JSON carries the attribution that the
 view shows. Needs Pillow (python3-pil).
 """
 import argparse
 import hashlib
+import io
 import json
 import math
 import os
+import struct
 import sys
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import zipfile
 
 from PIL import Image, ImageDraw
 
@@ -54,9 +65,7 @@ RETRY_HTTP = {429, 502, 503, 504}
 
 
 def fetch(arp, half_km, urlopen=urllib.request.urlopen, sleep=time.sleep):
-    dlat = half_km / KM_PER_DEG
-    dlon = half_km / (KM_PER_DEG * math.cos(math.radians(arp[0])))
-    box = f"{arp[0] - dlat},{arp[1] - dlon},{arp[0] + dlat},{arp[1] + dlon}"
+    box = ",".join(str(x) for x in box_of(arp, half_km))
     q = f'[out:json][timeout:120];way["natural"="coastline"]({box});out geom;'
     data = urllib.parse.urlencode({"data": q}).encode()
     for wait in RETRY_WAITS_S + (None,):
@@ -83,6 +92,81 @@ def ways_of(doc):
         if isinstance(g, list) and len(g) >= 2:
             out.append([(p["lat"], p["lon"]) for p in g if "lat" in p and "lon" in p])
     return out
+
+
+def box_of(arp, half_km):
+    """(lat0, lon0, lat1, lon1) of the square half_km around arp, as fetch asks."""
+    dlat = half_km / KM_PER_DEG
+    dlon = half_km / (KM_PER_DEG * math.cos(math.radians(arp[0])))
+    return arp[0] - dlat, arp[1] - dlon, arp[0] + dlat, arp[1] + dlon
+
+
+SHP_POLYLINE = 3
+
+
+def shp_ways(f, box):
+    """The PolyLine parts of a Shapefile stream (.shp, lon/lat) that touch
+    box (lat0, lon0, lat1, lon1), as ways_of gives them: [[(lat, lon), ...]].
+    The file is read once from the start; records outside the box are only
+    skipped (each carries its bounding box)."""
+    head = f.read(100)
+    if len(head) != 100 or int.from_bytes(head[0:4], "big") != 9994:
+        raise ValueError("not a Shapefile (.shp)")
+    if int.from_bytes(head[32:36], "little") != SHP_POLYLINE:
+        raise ValueError("the Shapefile is not of lines (PolyLine)")
+    lat0, lon0, lat1, lon1 = box
+    out = []
+    while True:
+        rh = f.read(8)
+        if len(rh) < 8:
+            break
+        n = int.from_bytes(rh[4:8], "big") * 2
+        rec = f.read(n)
+        if len(rec) != n:
+            raise ValueError("the Shapefile ends inside a record")
+        if n < 44 or int.from_bytes(rec[0:4], "little") != SHP_POLYLINE:
+            continue                    # a null shape
+        xmin, ymin, xmax, ymax = struct.unpack_from("<4d", rec, 4)
+        if xmax < lon0 or xmin > lon1 or ymax < lat0 or ymin > lat1:
+            continue
+        nparts, npts = struct.unpack_from("<2i", rec, 36)
+        parts = list(struct.unpack_from(f"<{nparts}i", rec, 44)) + [npts]
+        xy = struct.unpack_from(f"<{2 * npts}d", rec, 44 + 4 * nparts)
+        # osmdata's lines run the other way from OSM's ways (land on the
+        # right; checked against Overpass maps of RJFF and RJAA): turned round
+        for a, b in zip(parts, parts[1:]):
+            if b - a >= 2:
+                out.append([(xy[2 * i + 1], xy[2 * i]) for i in range(b - 1, a - 1, -1)])
+    return out
+
+
+def shp_date(path):
+    """The data's date from the README.txt in osmdata's .zip ("Date of the
+    data used is 2026-12-06T12:00:00Z"), else the file's own date."""
+    try:
+        if zipfile.is_zipfile(path):
+            with zipfile.ZipFile(path) as z:
+                for n in z.namelist():
+                    if n.endswith("README.txt"):
+                        for line in z.read(n).decode("utf-8", "replace").splitlines():
+                            if line.startswith("Date of the data used is "):
+                                return line.rsplit(" ", 1)[1]
+        return time.strftime("%Y-%m-%d", time.gmtime(os.path.getmtime(path)))
+    except (OSError, zipfile.BadZipFile):
+        return "?"
+
+
+def read_shp(path, box):
+    """shp_ways of a .shp file, or of the .shp inside a .zip (not unpacked)."""
+    if zipfile.is_zipfile(path):
+        with zipfile.ZipFile(path) as z:
+            names = [n for n in z.namelist() if n.lower().endswith(".shp")]
+            if len(names) != 1:
+                raise ValueError(f"{path}: expected one .shp inside, found {len(names)}")
+            with z.open(names[0]) as f:
+                return shp_ways(io.BufferedReader(f, 1 << 20), box)
+    with open(path, "rb") as f:
+        return shp_ways(io.BufferedReader(f, 1 << 20), box)
 
 
 SEED_STEP_PX = 4
@@ -169,6 +253,7 @@ def main(argv=None):
     ap.add_argument("--layer", action="append", metavar="HALF_KM:PIXELS",
                     help="one image: half its side in km and its side in pixels (default 300:4096 and 50:2048)")
     src = ap.add_mutually_exclusive_group(required=True)
+    src.add_argument("--shp", help="osmdata.openstreetmap.de coastlines-split-4326 (.zip or .shp)")
     src.add_argument("--coast", help="Overpass JSON (out geom) of natural=coastline ways")
     src.add_argument("--fetch", action="store_true", help="ask overpass-api.de")
     ap.add_argument("-o", "--out-dir", default="html")
@@ -179,7 +264,15 @@ def main(argv=None):
                         reverse=True)
     except ValueError:
         ap.error("--layer is HALF_KM:PIXELS")
-    if args.fetch:
+    doc = None
+    if args.shp:
+        try:
+            ways = read_shp(args.shp, box_of(arp, layers[0][0]))
+        except (OSError, ValueError, zipfile.BadZipFile) as e:
+            print(f"{args.shp}: {e}", file=sys.stderr)
+            return 1
+        when = shp_date(args.shp)
+    elif args.fetch:
         try:
             doc = fetch(arp, layers[0][0])
         except (urllib.error.URLError, TimeoutError, ValueError) as e:
@@ -188,14 +281,16 @@ def main(argv=None):
     else:
         with open(args.coast, encoding="utf-8") as f:
             doc = json.load(f)
-    when = (doc.get("osm3s") or {}).get("timestamp_osm_base") if isinstance(doc, dict) else None
+    if doc is not None:
+        when = (doc.get("osm3s") or {}).get("timestamp_osm_base") if isinstance(doc, dict) else None
     if isinstance(doc, dict) and doc.get("remark"):
         # Overpass answers 200 with a remark when it ran out of time or memory:
         # the ways are then only part of the box
         print(f"Overpass: {doc['remark']}", file=sys.stderr)
         print("the coastlines are incomplete: try again later", file=sys.stderr)
         return 1
-    ways = ways_of(doc)
+    if doc is not None:
+        ways = ways_of(doc)
     if not ways:
         print("no coastline in the box: the map would be all land", file=sys.stderr)
         return 1
@@ -209,9 +304,13 @@ def main(argv=None):
             print(f"the {2 * half_km:g} km map: the coastlines do not close (one region got {minority} of "
                   f"{total} votes the other way), so land and sea run into each other and the map "
                   f"would be wrong; nothing written", file=sys.stderr)
-            print(f"OSM data as of {when or '?'}: a coastline may be half edited; fetch again "
-                  f"later (--fetch), and give --coast only an answer for this --arp and the "
-                  f"widest --layer", file=sys.stderr)
+            if args.shp:
+                print(f"{args.shp} (OSM data of {when}): a coastline may be broken there; try a newer "
+                      f"file", file=sys.stderr)
+            else:
+                print(f"OSM data as of {when or '?'}: a coastline may be half edited; fetch again "
+                      f"later (--fetch), and give --coast only an answer for this --arp and the "
+                      f"widest --layer", file=sys.stderr)
             return 1
         image = f"{name}-{half_km:g}.png"
         path = os.path.join(args.out_dir, image)

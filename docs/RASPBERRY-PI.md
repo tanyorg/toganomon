@@ -242,7 +242,9 @@ There is no bundled ground map for such an airport: TRACK 3D draws its
 tracks and live sky without the land until you make one. Make it on
 another Linux computer (it took 0.4 GB of memory for Naha and 1.1 GB for
 Fukuoka, more than a Pi 3B has to spare), from OpenStreetMap coastlines
-(one query to the Overpass API, up to about 100 MB; a minute or two).
+(one query to the Overpass API, up to about 100 MB; a minute or two;
+for many airports use the downloaded file instead, `--shp`: see
+[INSTALL.md](INSTALL.md#ground-map-for-track-3d-optional)).
 `<lat> <lon>` is the `arp` in `/etc/toganomon-airports.json`:
 
 ```sh

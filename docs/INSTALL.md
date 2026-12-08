@@ -445,12 +445,29 @@ tools/make_track3d_map.py --icao RJFF --arp 33.585899 130.451004 --fetch -o /var
 The output directory must be there already (`mkdir` it first when you
 write elsewhere, e.g. `-o map-out` on another computer).
 
+`--fetch` is for one airport now and then: overpass-api.de is a shared
+public server and bans addresses that ask it for much (maps for some
+thirty Japanese airports in two days were enough). For more than a few,
+download the coastlines of
+[osmdata.openstreetmap.de](https://osmdata.openstreetmap.de/data/coastlines.html)
+once (`coastlines-split-4326.zip`, about 900 MB, the whole world, updated
+daily) and give it with `--shp`; it is read as it is, without unzipping
+(about a minute and 0.7 GB of memory for RJFF), and asks no one:
+
+```sh
+curl -z coastlines-split-4326.zip -R -O https://osmdata.openstreetmap.de/download/coastlines-split-4326.zip
+tools/make_track3d_map.py --icao RJFF --arp 33.585899 130.451004 --shp coastlines-split-4326.zip -o /var/www/html/toganomon
+```
+
+`curl -z` downloads it again only when it changed there.
+
 It writes nothing and says why when the coastlines it got do not close:
 Overpass ran out of time, or a coastline was half edited in OpenStreetMap
 when it was asked (on 2026-12-08 such a copy turned all of Honshu into sea
 around RJAA, and the same query 40 minutes later was fine). Run it again
 later. `--coast FILE` (a saved Overpass answer) must be for the same
-`--arp` and the widest `--layer`.
+`--arp` and the widest `--layer`. osmdata's file keeps its previous copy
+when a coastline cannot be repaired, so this is rare with `--shp`.
 
 `--arp` is the aerodrome reference point (`[airport] arp`, or the airport's
 `arp` in `airports.json`). It writes `track3d-map-RJFF.json` and two images
