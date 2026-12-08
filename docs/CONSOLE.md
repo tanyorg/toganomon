@@ -8,7 +8,7 @@ what toganomon is and how to start it.
 - [The page](#the-page): windows, the ground, the header, routes, the chime
 - [The windows](#the-windows): RWY/WIND, LAST 24H, GO-AROUNDS, MOVEMENTS,
   TRACKED AIRCRAFT, FLIGHT
-- [TRACK 3D](#track-3d): views, the live sky, playback, SAVE, COVERAGE
+- [TRACK 3D](#track-3d): views, the live sky, playback, SAVE, HIDE MLAT, COVERAGE
 - [The map is tar1090](#the-map-is-tar1090)
 
 ## What counts as a go-around
@@ -234,6 +234,17 @@ ADS-B positions only (MLAT results are the MLAT network's and not yours to
 pass on) and, if COVERAGE is on, the coverage: that shows where your
 receiver is, so to share a file, save it with COVERAGE off or cut the
 coverage to the track with `tools/demo_coverage.py`, as the demo does.
+
+### HIDE MLAT
+
+**HIDE MLAT** leaves out what MLAT placed, for a screenshot to share (MLAT
+results are the MLAT network's and not yours to pass on; their counts and
+the MLAT labels in the lists are fine): the sky's aircraft whose position
+is MLAT's, a track's MLAT parts (the ADS-B parts on either side are joined
+by NO POS) and the movements seen only by MLAT. Only the view changes:
+toganomon, MOVEMENTS, TRACKED AIRCRAFT and STATS go on as before, and
+pressed again it shows them all (the sky's lines start afresh). Off by
+default; the browser remembers it like COVERAGE.
 
 ### When tracks are saved
 
