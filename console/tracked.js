@@ -7,6 +7,7 @@
 //       url: '/tar1090/data/aircraft.json',   // polled every pollMs (2000)
 //       routes: { base: '/toganomon/routes/' },  // optional: the route under the callsign
 //                                             // (routes.js; Routes.create options or one made)
+//       icao: 'RJFF',       // optional (or a function): the airport, marked in the routes
 //       counts: element,    // optional: gets "35 AIRCRAFT · ADS-B 30 · MLAT 2 · NO POS 3"
 //       onSelect(ac) {},    // a row was clicked (the aircraft.json entry)
 //       onLive(ac) {},      // its 3D was clicked: the aircraft live in TRACK 3D;
@@ -186,7 +187,8 @@
                     const pos = r.src !== 'nopos' ? { lat: ac.lat, lon: ac.lon, track: ac.track } : null;
                     const mark = rt.mark(rt.check(legs, pos));
                     s.className = 'tk-route ' + mark;
-                    s.textContent = rt.text(legs) + root.Routes.SUFFIX[mark];
+                    const icao = typeof o.icao === 'function' ? o.icao() : o.icao;
+                    root.Routes.fill(s, rt.parts(legs, icao || null), root.Routes.SUFFIX[mark]);
                     if (mark === 'odd') s.title = 'the position or heading does not fit this route (timetable data: it may be another flight)';
                     if (mark === 'unverified') s.title = 'not checked: no position (timetable data)';
                     first.append(s);

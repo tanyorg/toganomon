@@ -316,6 +316,7 @@
     const live3d = ac => t3.live({ hex: ac.hex, flight: Tracked.callsignOf(ac), reg: ac.r || null, type: ac.t || null });
     Tracked.mount($('tkBody'), {
         url: TAR1090_DATA + 'aircraft.json', routes: ROUTES, counts: $('tkCounts'),
+        icao: () => airport && airport.icao,
         onSelect: ac => {
             if (t3.isBase() && Tracked.srcOf(ac) !== 'nopos') live3d(ac);
             else $('map').src = aircraftUrl(ac.hex, airport, zoomOf($('map').src));

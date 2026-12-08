@@ -45,6 +45,10 @@
 .tk-route { display: block; font-size: 0.72em; font-weight: normal; color: #8b949e; letter-spacing: 0.02em; }
 .tk-route.odd { color: #d29922; }
 .tk-route.unverified, .tk-table tr.tk-nopos .tk-route { color: #484f58; }
+/* the airport this page is for: a little stronger (amber and dimmed routes keep their colour) */
+.tk-route .rt-home { font-weight: 600; }
+.tk-route.ok .rt-home { color: #c9d1d9; }
+.tk-table tr.tk-nopos .tk-route .rt-home { color: inherit; }
 /* a page's own marks after the callsign */
 .tk-mark { margin-left: 4px; font-size: 0.7em; font-weight: normal; cursor: pointer; opacity: 0.8; }
 .tk-mark:hover { opacity: 1; }

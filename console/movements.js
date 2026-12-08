@@ -306,8 +306,9 @@
                 s.className = 'mv-' + k;
                 if (k === 'route') {
                     const legs = m.flight ? rt.get(m.flight) : null;
-                    const rc = routeCell(m, legs, typeof o.icao === 'function' ? o.icao() : o.icao, rt.text);
-                    s.textContent = rc.text;
+                    const icao = typeof o.icao === 'function' ? o.icao() : o.icao;
+                    const rc = routeCell(m, legs, icao, rt.text);
+                    if (rc.text) root.Routes.fill(s, rt.parts(legs, icao), rc.mark === 'odd' ? ' ?' : '');
                     if (rc.text) s.title = rt.text(legs);
                     s.classList.toggle('odd', rc.mark === 'odd');
                     s.classList.toggle('unverified', rc.mark === 'unverified');
