@@ -445,6 +445,13 @@ tools/make_track3d_map.py --icao RJFF --arp 33.585899 130.451004 --fetch -o /var
 The output directory must be there already (`mkdir` it first when you
 write elsewhere, e.g. `-o map-out` on another computer).
 
+It writes nothing and says why when the coastlines it got do not close:
+Overpass ran out of time, or a coastline was half edited in OpenStreetMap
+when it was asked (on 2026-12-08 such a copy turned all of Honshu into sea
+around RJAA, and the same query 40 minutes later was fine). Run it again
+later. `--coast FILE` (a saved Overpass answer) must be for the same
+`--arp` and the widest `--layer`.
+
 `--arp` is the aerodrome reference point (`[airport] arp`, or the airport's
 `arp` in `airports.json`). It writes `track3d-map-RJFF.json` and two images
 (600 km and 100 km square; `--layer HALF_KM:PIXELS` changes them) next to

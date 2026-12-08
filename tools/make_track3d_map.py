@@ -86,6 +86,13 @@ def ways_of(doc):
 
 
 SEED_STEP_PX = 4
+# A region that gets many votes both ways joins land and sea through a gap
+# in the coastlines (an edit half done in OSM, a box narrower than the
+# map): the votes nearly cancel and a whole mainland can come out as sea.
+# Measured at RJAA on 2026-12-08: a broken copy 3985 sea / 3683 land in one
+# region (0.48), a good one at most 119 of 3676 (0.03).
+CONFLICT_MIN_VOTES = 200
+CONFLICT_SHARE = 0.25
 
 
 def chords(pts, step):
@@ -101,14 +108,16 @@ def chords(pts, step):
     return out
 
 
-def draw(ways, arp, half_km, size):
+def draw(ways, arp, half_km, size, stats=None):
     """The land/sea image (RGB, size x size, north up).
 
     The coastlines split the image into regions. Each region is labelled
     by a flood fill, and decided by votes: a point just right of a
     coastline segment says sea, one just left says land (a single
     misplaced point, near a narrow spit, no longer floods a whole side).
-    A region with no vote is land (inland, away from the coast)."""
+    A region with no vote is land (inland, away from the coast). stats, a
+    dict, gets "conflict": (minority, total) of the region whose votes
+    disagree the most (see CONFLICT_*)."""
     k = size / (2 * half_km)
     cos0 = math.cos(math.radians(arp[0]))
 
@@ -123,7 +132,7 @@ def draw(ways, arp, half_km, size):
     lines = [[px(*p) for p in w] for w in ways]
     for pts in lines:
         d.line(pts, fill=LINE, width=2)
-    votes = {}
+    votes, cast = {}, {}
     next_label = 2
     for pts in lines:
         for (x0, y0), (x1, y1) in chords(pts, SEED_STEP_PX):
@@ -143,6 +152,10 @@ def draw(ways, arp, half_km, size):
                     next_label += 1
                     ImageDraw.floodfill(lab, (mx, my), v)
                 votes[v] = votes.get(v, 0) + vote
+                cast[v] = cast.get(v, 0) + 1
+    if stats is not None:
+        # minority votes = (all - |sum|) / 2
+        stats["conflict"] = max((((cast[v] - abs(votes[v])) // 2, cast[v]) for v in cast), default=(0, 0))
     sea = {v for v, n in votes.items() if n > 0}
     out = Image.new("RGB", (size, size), LAND)
     out.putdata([COAST if v == LINE else SEA if v in sea else LAND for v in lab.getdata()])
@@ -175,6 +188,13 @@ def main(argv=None):
     else:
         with open(args.coast, encoding="utf-8") as f:
             doc = json.load(f)
+    when = (doc.get("osm3s") or {}).get("timestamp_osm_base") if isinstance(doc, dict) else None
+    if isinstance(doc, dict) and doc.get("remark"):
+        # Overpass answers 200 with a remark when it ran out of time or memory:
+        # the ways are then only part of the box
+        print(f"Overpass: {doc['remark']}", file=sys.stderr)
+        print("the coastlines are incomplete: try again later", file=sys.stderr)
+        return 1
     ways = ways_of(doc)
     if not ways:
         print("no coastline in the box: the map would be all land", file=sys.stderr)
@@ -182,7 +202,17 @@ def main(argv=None):
     name = f"track3d-map-{args.icao.upper()}"
     meta = {"arp": [round(arp[0], 6), round(arp[1], 6)], "layers": [], "attribution": ATTRIBUTION}
     for half_km, size in layers:
-        img = draw(ways, arp, half_km, size)
+        stats = {}
+        img = draw(ways, arp, half_km, size, stats)
+        minority, total = stats["conflict"]
+        if minority >= CONFLICT_MIN_VOTES and minority >= CONFLICT_SHARE * total:
+            print(f"the {2 * half_km:g} km map: the coastlines do not close (one region got {minority} of "
+                  f"{total} votes the other way), so land and sea run into each other and the map "
+                  f"would be wrong; nothing written", file=sys.stderr)
+            print(f"OSM data as of {when or '?'}: a coastline may be half edited; fetch again "
+                  f"later (--fetch), and give --coast only an answer for this --arp and the "
+                  f"widest --layer", file=sys.stderr)
+            return 1
         image = f"{name}-{half_km:g}.png"
         path = os.path.join(args.out_dir, image)
         img.save(path, optimize=True)
