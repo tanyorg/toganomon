@@ -2628,7 +2628,9 @@
         const labelOf = new Map();       // hex -> { text, sp }
         // routes (console/routes.js): ' RJFF→RJTT', ' … ?' far off it, '' none
         const rt = o.routes && root.Routes && !off ? root.Routes.create(Object.assign({}, o.routes, {
-            onLoad: () => { codesBtn.textContent = rt.codes().toUpperCase(); buildOthers(); placeAircraft(); airportLabel(); },
+            // codes switched or more routes read: everything with codes again (a saved
+            // movement's FLIGHT window too: the live one is redrawn with each aircraft.json)
+            onLoad: () => { codesBtn.textContent = rt.codes().toUpperCase(); buildOthers(); placeAircraft(); airportLabel(); renderIdent(); },
         })) : null;
         apRoutes = rt;
         const codesBtn = $('.t3-codes');
