@@ -201,7 +201,7 @@
                 ensure();
                 if (pendingSky) { pendingSky = false; v.openSky(); }
                 else if (pendingLive) { v.openLive(pendingLive); pendingLive = null; }
-                else if (!opened) v.openDay(new Date().toISOString().slice(0, 10));
+                else if (!opened) v.openDay();
                 opened = true;
             },
             onResize: () => { if (v) v.resize(); },

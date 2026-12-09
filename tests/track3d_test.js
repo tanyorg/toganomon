@@ -185,21 +185,44 @@ t('sampleAt: interpolates, clamps, marks a gap', () => {
     assert.strictEqual(T.sampleAt(s, 2e9).h, 2000);
 });
 
-t('dayOptions: the days of days.json, newest first, today on top', () => {
-    const d = T.dayOptions({ keep_days: 30, days: ['2026-12-01', '2026-12-08', 'x', 5, '2026-12-09'] }, '2026-12-10');
-    assert.strictEqual(d.label, 'TRACKS KEPT 30 DAYS (UTC)');
+t('dayOptions: days.json in the page\'s days, newest first, today on top, NOW', () => {
+    // UTC: one day per file
+    const d = T.dayOptions({ keep_days: 30, days: ['2026-12-01', '2026-12-08', 'x', 5, '2026-12-09'] }, '2026-12-10', null, 'UTC', true);
+    assert.deepStrictEqual(d.now, { value: 'now', text: 'NOW' });
+    assert.strictEqual(d.label, 'TRACKS KEPT 30 DAYS');
     assert.deepStrictEqual(d.options, [
         { value: '2026-12-10', text: '2026-12-10 today' },
         { value: '2026-12-09', text: '2026-12-09' },
         { value: '2026-12-08', text: '2026-12-08' },
         { value: '2026-12-01', text: '2026-12-01' }]);
+    // Asia/Tokyo: the UTC day 12-09 is 12-09 09:00 to 12-10 09:00 there
+    const j = T.dayOptions({ keep_days: 30, days: ['2026-12-08', '2026-12-09'] }, '2026-12-10', null, 'Asia/Tokyo', false);
+    assert.strictEqual(j.now, null);
+    assert.deepStrictEqual(j.options.map(x => x.value), ['2026-12-10', '2026-12-09', '2026-12-08']);
+    assert.strictEqual(j.options[0].text, '2026-12-10 today');
     // a day shown that the file does not list yet; today listed once
-    const e = T.dayOptions({ keep_days: 1, days: ['2026-12-10'] }, '2026-12-10', '2026-12-05');
-    assert.strictEqual(e.label, 'TRACKS KEPT 1 DAY (UTC)');
+    const e = T.dayOptions({ keep_days: 1, days: ['2026-12-10'] }, '2026-12-10', '2026-12-05', 'UTC', false);
+    assert.strictEqual(e.label, 'TRACKS KEPT 1 DAY');
     assert.deepStrictEqual(e.options.map(x => x.value), ['2026-12-10', '2026-12-05']);
-    assert.strictEqual(T.dayOptions({ days: [] }, '2026-12-10').label, 'TRACKS (UTC)');
+    assert.strictEqual(T.dayOptions({ days: [] }, '2026-12-10', null, 'UTC', false).label, 'TRACKS');
     assert.strictEqual(T.dayOptions(null, '2026-12-10'), null);
     assert.strictEqual(T.dayOptions({ keep_days: 7 }, '2026-12-10'), null);
+});
+
+t('localDay: a day in a time zone and the UTC day files it needs', () => {
+    const j = T.localDay('2026-12-10', 'Asia/Tokyo');
+    assert.strictEqual(j.start, Date.UTC(2026, 11, 9, 15) / 1000);
+    assert.strictEqual(j.end, Date.UTC(2026, 11, 10, 15) / 1000);
+    assert.deepStrictEqual(j.files, ['tracks-2026-12-09.jsonl', 'tracks-2026-12-10.jsonl']);
+    const u = T.localDay('2026-12-10', 'UTC');
+    assert.deepStrictEqual([u.start, u.end - u.start, u.files], [Date.UTC(2026, 11, 10) / 1000, 86400, ['tracks-2026-12-10.jsonl']]);
+    // New York, the day summer time starts (2026-03-08): 23 hours, from 05:00 UTC
+    const n = T.localDay('2026-03-08', 'America/New_York');
+    assert.strictEqual(n.start, Date.UTC(2026, 2, 8, 5) / 1000);
+    assert.strictEqual(n.end - n.start, 23 * 3600);
+    assert.deepStrictEqual(n.files, ['tracks-2026-03-08.jsonl', 'tracks-2026-03-09.jsonl']);
+    assert.strictEqual(T.zoneOffset(Date.UTC(2026, 11, 10) / 1000, 'Asia/Tokyo'), 9 * 3600);
+    assert.strictEqual(T.zoneOffset(0, 'No/Such_Zone'), 0);
 });
 
 t('oppositeEnd, dayName, movementItems, esc', () => {

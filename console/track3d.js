@@ -23,7 +23,7 @@
 //   });
 //   v.openMovement({ hex, kind, t })   // load its day, show it (with the
 //                                      // other half of a go-around)
-//   v.openDay('2026-12-01')            // list a UTC day's movements
+//   v.openDay('2026-12-01')            // list a day's movements (a day in timeZone; none: today)
 //   v.setMap(url)                      // the ground map, when it is known only later
 //   v.setArp([lat, lon])               // the reference point for live, when it is known only later
 //   v.setAirport({ icao, runways })    // the airport drawn on the ground, when it is known only later
@@ -573,19 +573,57 @@
         return `tracks-${new Date(t * 1000).toISOString().slice(0, 10)}.jsonl`;
     }
 
-    // The day picker from tracks/days.json ({keep_days, days}, toganomon.py):
-    // { label, options: [{ value, text }] } newest first, today (UTC) always
-    // on top (its tracks are still to come) and also, when given, a day
-    // shown that the file does not list yet. null for a file that is not one.
+    // Seconds east of UTC in a time zone at t (0 for an unknown zone).
+    function zoneOffset(t, timeZone) {
+        try {
+            const f = new Intl.DateTimeFormat('en-GB', { timeZone: timeZone || 'UTC', hourCycle: 'h23',
+                year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+            const p = {};
+            for (const x of f.formatToParts(new Date(t * 1000))) p[x.type] = x.value;
+            return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second) / 1000 - t;
+        } catch (e) {
+            return 0;
+        }
+    }
+
+    // A day (YYYY-MM-DD) in a time zone: { start, end } (unix seconds, end
+    // excluded) and the UTC day files that hold its movements (one or two).
+    function localDay(date, timeZone) {
+        const [y, m, d] = date.split('-').map(Number);
+        const startOf = (yy, mm, dd) => {
+            const guess = Date.UTC(yy, mm - 1, dd) / 1000;
+            let t = guess - zoneOffset(guess, timeZone);
+            t = guess - zoneOffset(t, timeZone);           // the offset at the start itself (summer time)
+            return t;
+        };
+        const start = startOf(y, m, d), end = startOf(y, m, d + 1);
+        return { start, end, files: [...new Set([dayName(start), dayName(end - 1)])] };
+    }
+
+    // The day picker from tracks/days.json ({keep_days, days}: UTC days,
+    // toganomon.py), in the days of a time zone: { now, label, options:
+    // [{ value, text }] } newest first. A UTC day file gives the one or two
+    // days it touches there; today is always on top (its tracks are still to
+    // come), and so is, when given, a day shown that the file does not list
+    // yet. now (live there is): { value: 'now', text: 'NOW' } for live, above
+    // the days. null for a file that is not one.
     const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
-    function dayOptions(doc, today, also) {
+    function dayOptions(doc, today, also, timeZone, now) {
         if (!doc || typeof doc !== 'object' || !Array.isArray(doc.days)) return null;
-        const set = new Set(doc.days.filter(d => typeof d === 'string' && DAY_RE.test(d)));
+        const set = new Set();
+        for (const u of doc.days) {
+            if (typeof u !== 'string' || !DAY_RE.test(u)) continue;
+            const t = Date.parse(u + 'T00:00:00Z') / 1000;
+            if (!Number.isFinite(t)) continue;
+            set.add(day(t, timeZone));
+            set.add(day(t + 86399, timeZone));
+        }
         for (const d of [today, also]) if (typeof d === 'string' && DAY_RE.test(d)) set.add(d);
         const days = [...set].sort().reverse();
         const keep = Number.isInteger(doc.keep_days) && doc.keep_days > 0 ? doc.keep_days : null;
         return {
-            label: keep ? `TRACKS KEPT ${keep} DAY${keep === 1 ? '' : 'S'} (UTC)` : 'TRACKS (UTC)',
+            now: now ? { value: 'now', text: 'NOW' } : null,
+            label: keep ? `TRACKS KEPT ${keep} DAY${keep === 1 ? '' : 'S'}` : 'TRACKS',
             options: days.map(d => ({ value: d, text: d === today ? `${d} today` : d })),
         };
     }
@@ -781,6 +819,9 @@
         }
     }
 
+    // day() for the view, where "day" is the day shown
+    const dayOf = day;
+
     // The clipboard text for an item: "date time[ - end] title", a blank
     // line and the text. '' when the item has no text.
     function copyText(it, timeZone) {
@@ -941,7 +982,7 @@
     const Track3D = {
         airportLines, AIRPORT_EXT_NM, NM_KM,
         tourCandidates, tourWeight, tourChoose, TOUR_LIVELY,
-        liveArp, validateRecord, mlatPos, noMlatDoc, noMlatRecord, parseLines, parseFile, saveDoc, saveName, offlineHtml, dayName, dayOptions, partnerOf, chainOf, reframe,
+        liveArp, validateRecord, mlatPos, noMlatDoc, noMlatRecord, parseLines, parseFile, saveDoc, saveName, offlineHtml, dayName, dayOptions, localDay, zoneOffset, partnerOf, chainOf, reframe,
         phaseAt, buildSamples, segments, sampleAt, oppositeEnd, groundFrame, spanSide, movementItems, clock, day, copyText, esc, addLayer,
         parseCoverage, coverageBoxes, hasDay, GAP_S, MAX_POINTS, COV_LEVELS, COV_MIN_BAD,
         enOf, heightOf, fromTrace, livePoint, liveState, liveList, altHsl, skyUpdate, trailBuf, trailSync, pendRange, OTHERS_KEEP_S, OTHERS_GAP_S, OTHERS_EVERY_S, LIVE_FREEZE_S, FLY_MAX_POINTS, FLY_LEG_GAP_S,
@@ -973,8 +1014,8 @@
         el.classList.add('t3');
         el.innerHTML = `
 <div class="t3-top">
-  <select class="t3-days" aria-label="UTC day of the saved tracks" title="The UTC days with saved tracks: older ones are deleted" hidden></select>
-  <input type="date" class="t3-day" aria-label="UTC day">
+  <select class="t3-days" aria-label="Live, or a day of the saved tracks" title="NOW: live. A day: its saved tracks (older ones are deleted)" hidden></select>
+  <input type="date" class="t3-day" aria-label="Day">
   <select class="t3-pick" aria-label="Movement"></select>
   <div class="t3-tools">
     <span class="t3-grp"><button type="button" data-view="3d">3D</button><button type="button" data-view="2d" title="A plan view: one scale over the whole screen">2D</button></span>
@@ -2044,12 +2085,19 @@
         function fillPick(selectKey) {
             pickLive = false;
             pick.innerHTML = '';
+            if (o.aircraft && !off) {           // back to live from a day's movements
+                const op = document.createElement('option');
+                op.value = 'sky';
+                op.textContent = '— SKY: ALL AIRCRAFT —';
+                pick.appendChild(op);
+            }
             const recsOfDay = day ? day.records.slice().reverse() : [];
             if (!recsOfDay.length) {
                 const op = document.createElement('option');
                 op.textContent = day ? 'no tracks this day' : '—';
                 op.value = '';
                 pick.appendChild(op);
+                pick.value = '';
                 return;
             }
             for (const r of recsOfDay) {
@@ -2092,6 +2140,7 @@
         }
         pick.onchange = () => {
             stopTour();
+            if (pick.value === 'sky' && !pickLive) { openSky(); return; }
             if (pickLive) {
                 if (pick.value === 'sky') { if (live) openSky(); return; }
                 const hex = pick.value.startsWith('live:') ? pick.value.slice(5) : '';
@@ -2100,25 +2149,34 @@
                 return;
             }
             const r = day && day.records.find(x => x.key === pick.value);
-            if (r) { stopSky(); show1(r, day.records); }
+            if (r) { stopSky(); show1(r, day.pool || day.records); }
         };
         dayIn.onchange = () => { if (dayIn.value) { stopTour(); stopSky(); openDay(dayIn.value); } };
-        daySel.onchange = () => { if (daySel.value) { stopTour(); stopSky(); openDay(daySel.value); } };
+        daySel.onchange = () => {
+            stopTour();
+            if (daySel.value === 'now') openSky();
+            else if (daySel.value) openDay(daySel.value);
+        };
 
         // The days there are (tracks/days.json): a list in place of the date
         // input. Without the file (an older toganomon) the date input stays.
         let daysDoc = null, daysAt = 0;
+        const today = () => dayOf(Date.now() / 1000, o.timeZone);
         function fillDays(also) {
-            const today = new Date().toISOString().slice(0, 10);
-            const d = dayOptions(daysDoc, today, also || dayIn.value);
+            const d = dayOptions(daysDoc, today(), also || dayIn.value, o.timeZone, !!o.aircraft && !off);
             if (!d) return;
             const g = document.createElement('optgroup');
             g.label = d.label;
             for (const x of d.options) g.append(new Option(x.text, x.value));
-            daySel.replaceChildren(g);
-            daySel.value = also || dayIn.value || today;
+            daySel.replaceChildren(...(d.now ? [new Option(d.now.text, d.now.value)] : []), g);
             daySel.hidden = false;
             dayIn.hidden = true;
+            syncDays(also);
+        }
+        // the picker says what is shown: NOW while live, else the day
+        function syncDays(date) {
+            if (daySel.hidden) return;
+            daySel.value = sky && o.aircraft ? 'now' : (date || dayIn.value || today());
         }
         async function loadDays() {
             if (off || Date.now() - daysAt < 60 * 1000) return;
@@ -2143,18 +2201,30 @@
             const text = await res.text();
             return Object.assign({ name }, parseFile(text));
         }
+        // a day in o.timeZone: the movements of its one or two UTC day files
+        // that fall in it (pool: all of them, for the other half of a
+        // go-around). Without selectKey its last movement is shown.
         async function openDay(date, selectKey) {
+            if (!date) date = today();
+            stopSky();
             const seq = ++loadSeq;
             message('Loading…');
             try {
-                const d = await fetchDay(`tracks-${date}.jsonl`);
+                const span = localDay(date, o.timeZone);
+                const got = await Promise.all(span.files.map(f => fetchDay(f)));
                 if (seq !== loadSeq) return null;
+                const pool = [].concat(...got.map(g => g.records)).sort((a, b) => a.t - b.t);
+                const d = { name: date, files: span.files, pool, records: pool.filter(r => r.t >= span.start && r.t < span.end) };
                 day = d;
                 dayIn.value = date;
                 if (daysDoc) fillDays(date);
                 fillPick(selectKey);
-                message(d.records.length ? '' : 'No tracks saved for this UTC day.');
-                if (!selectKey && d.records.length && !recs) show1(d.records[d.records.length - 1], d.records);
+                if (!selectKey) {
+                    const last = d.records[d.records.length - 1];
+                    if (last) { pick.value = last.key; show1(last, d.pool); }
+                    else showGround(frame0, date);
+                }
+                message(d.records.length ? '' : 'No tracks saved for this day.');
                 return d;
             } catch (e) {
                 if (seq === loadSeq) message(`Cannot read the tracks: ${e.message}`);
@@ -2165,7 +2235,7 @@
             if (!m || !isNum(m.t) || typeof m.hex !== 'string') return;
             stopSky();
             const key = `${m.hex.toLowerCase()}|${m.kind}|${Math.floor(m.t)}`;
-            const date = new Date(m.t * 1000).toISOString().slice(0, 10);
+            const date = dayOf(m.t, o.timeZone);
             const d = await openDay(date, key);
             if (!d) return;
             // a go-around row (kind "ga") opens its climb (with its approach)
@@ -2173,11 +2243,11 @@
             let r = d.records.find(x => x.key === key)
                 || d.records.filter(x => x.hex === m.hex.toLowerCase() && (m.kind === 'ga' || x.kind === m.kind) && Math.abs(x.t - m.t) < near)
                     .sort((x, y) => (y.kind === 'dep') - (x.kind === 'dep') || Math.abs(x.t - m.t) - Math.abs(y.t - m.t))[0];
-            let pool = d.records;
-            if (r && partnerOf(r, pool) === null && Math.abs(r.t - Math.round(r.t / 86400) * 86400) < GA_PAIR_S) {
-                // the other half of a go-around may be in the next or previous day's file
-                const other = new Date((r.kind === 'arr' ? r.t + GA_PAIR_S : r.t - GA_PAIR_S) * 1000).toISOString().slice(0, 10);
-                if (other !== date) { try { pool = pool.concat((await fetchDay(`tracks-${other}.jsonl`)).records); } catch (e) { /* this day only */ } }
+            let pool = d.pool;
+            if (r && partnerOf(r, pool) === null) {
+                // the other half of a go-around may be in a day file not read
+                const other = dayName(r.kind === 'arr' ? r.t + GA_PAIR_S : r.t - GA_PAIR_S);
+                if (!d.files.includes(other)) { try { pool = pool.concat((await fetchDay(other)).records); } catch (e) { /* this day only */ } }
             }
             if (r) { pick.value = r.key; show1(r, pool); message(''); return; }
             pick.value = '';
@@ -2412,6 +2482,7 @@
         function startSky(ctx) {
             if (sky) { sky.ctx = ctx; skyTick(); return; }
             sky = { ctx, trails: new Map(), timer: setInterval(skyTick, 1000), busy: false, base: null };
+            syncDays();
             skyTick();
         }
         function stopSky() {
@@ -2420,6 +2491,7 @@
             if (!sky) return;
             clearInterval(sky.timer);
             sky = null;
+            syncDays();
             buildOthers();
             renderLegend();
         }
@@ -2898,7 +2970,7 @@
             if (frame0) buildGround();
         }
         loadCoverage();
-        dayIn.value = new Date().toISOString().slice(0, 10);
+        dayIn.value = today();
         loadDays();
         fillPick();
         renderDetail();
