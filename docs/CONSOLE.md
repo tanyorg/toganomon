@@ -203,6 +203,8 @@ Its buttons are in the top row, by the pickers.
   a right drag turns it, and a faint cross marks the middle, where 3D
   will look. 3D and 2D each keep their own scale while the page is open,
   looking at the same place; a view's button pressed again resets it.
+- **ICAO / IATA** switches the codes on the whole page: the routes, the
+  airport's code on the ground and the FLIGHT window, live or saved.
 - **FOLLOW** keeps the aircraft in the middle.
 - **HEIGHT ×** stretches heights only.
 - **MAP ONLY** (or m) gives the window to the view.
@@ -217,7 +219,6 @@ one. Click one to show it live, with its track so far on this flight from
 readsb's traces.
 
 - **LABELS** puts callsign, route and height on every aircraft.
-- **ICAO / IATA** switches the route codes.
 - **SKY: ALL AIRCRAFT** in the movement list (or Esc) lets go of the
   aircraft shown, back to every aircraft with the camera where it is.
 - **TOUR** follows an aircraft picked at random (ADS-B positions only,
