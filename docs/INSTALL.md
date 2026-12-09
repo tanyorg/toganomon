@@ -432,7 +432,11 @@ for them (Docker does this by itself):
 sudo cp -n maps/track3d-map-RJFF.json maps/track3d-map-RJFF-*.png /var/www/html/toganomon/
 ```
 
-Without a map, TRACK 3D draws a grid. For another airport, `tools/make_track3d_map.py` draws a
+Without a map, TRACK 3D draws a grid. For an airport in Japan, take its
+map from `toganomon-maps-jp-20261209.zip` on the
+[releases page](https://github.com/tanyorg/toganomon/releases) (121
+airports, about 17 MB; copy its three files as below). For another
+airport, `tools/make_track3d_map.py` draws a
 land/sea map from OpenStreetMap coastlines (one Overpass API query, about
 100 MB and a minute for 600 km around an airport by the sea; needs Pillow,
 `apt install python3-pil`; about 1 GB of memory for that size, so it need not run on
