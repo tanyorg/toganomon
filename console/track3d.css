@@ -134,7 +134,6 @@
 .t3-detail time { font-family: var(--t3-mono); color: var(--t3-dim); }
 .t3-detail h3 { font-size: 12px; margin: 3px 0; font-weight: 600; }
 .t3-detail p { margin: 0 0 4px; color: var(--t3-dim); white-space: pre-wrap; max-height: 8em; overflow-y: auto; }
-.t3-hint { margin: 0; color: var(--t3-dim); }
 .t3-moment { font-family: var(--t3-mono); font-size: 11px; background: var(--t3-panel2); border-radius: 4px; padding: 4px 6px; font-variant-numeric: tabular-nums; }
 .t3-moment em { font-style: normal; color: var(--t3-faint); font-size: 9px; letter-spacing: 0.08em; display: block; }
 .t3-near { font-family: var(--t3-mono); font-size: 10px; color: var(--t3-faint); margin-top: 4px; }

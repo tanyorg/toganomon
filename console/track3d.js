@@ -1932,7 +1932,7 @@
         }
         function renderDetail() {
             if (!sel) {
-                detail.innerHTML = S ? '<p class="t3-hint">Pick a marker to see where the aircraft was at that moment.</p>' : '';
+                detail.innerHTML = '';          // empty: hidden (.t3-detail:empty)
                 return;
             }
             const near = {};
