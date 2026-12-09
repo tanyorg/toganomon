@@ -49,7 +49,10 @@
 }
 .t3 button:hover, .t3 select:hover { border-color: var(--t3-dim); }
 .t3 button:focus-visible, .t3 select:focus-visible, .t3 li:focus-visible { outline: 2px solid var(--t3-app); outline-offset: 1px; }
-.t3 button[aria-pressed="true"] { background: var(--t3-line); border-color: var(--t3-dim); }
+/* a switch in the top row (FOLLOW, TOUR, LABELS, MLAT): lit in blue when on,
+   dimmer when off. MAP ONLY / ALL PANELS says its state in its words. */
+.t3-tools button[aria-pressed]:not(.t3-maxbtn) { color: var(--t3-dim); }
+.t3-tools button[aria-pressed="true"]:not(.t3-maxbtn) { color: var(--t3-app); border-color: var(--t3-app); background: rgba(88, 166, 255, 0.14); }
 .t3-top { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .t3-pick { max-width: 260px; }
 .t3-title { font-family: var(--t3-mono); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }

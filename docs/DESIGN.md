@@ -147,7 +147,7 @@ was found before 2026-12-01 and is now only listed.
 What follows from the second reason, for everything meant to leave the
 machine:
 - **SAVE** writes ADS-B positions only.
-- **HIDE MLAT** leaves MLAT out of the view for a screenshot to share.
+- **MLAT** turned off leaves MLAT out of the view for a screenshot to share.
   Only the view: toganomon and the lists go on as before.
 - **COVERAGE** is summed from ADS-B positions only (MLAT added 13 s of
   48,000 lost seconds at RJFF, 2026-12-03); a track with no ADS-B position
