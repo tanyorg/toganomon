@@ -125,6 +125,10 @@ node tests/track3d_test.js
 
 `tests/test_make_track3d_map.py` is skipped without Pillow.
 
+GitHub Actions runs the same tests on every push and pull request
+(`.github/workflows/tests.yml`: Python 3.11 and 3.13 with Pillow, Node 22,
+and `tools/stamp_console.py --check`); it keeps no artifacts or caches.
+
 After changing a file in `console/` or `web/`, run `tools/stamp_console.py`:
 it sets the `?v=` of that file in `console/index.html`, so browsers load it
 again (the tests fail until it is run).
