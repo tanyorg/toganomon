@@ -190,7 +190,9 @@ kept (`[tracks] keep_days`); with an older toganomon (no
 SKY: ALL AIRCRAFT, back to live as well; both halves of a go-around (the
 approach and the climb) are marked [G/A]. A missed approach passed no gate
 and has no row of its own: the arrival whose track holds it is marked
-[MISSED hh:mm] (from go-arounds.json).
+[MISSED hh:mm] (from go-arounds.json). A saved movement shown leaves MAP
+ONLY (its time strip is needed) and live takes it again, unless MAP ONLY
+was pressed meanwhile.
 Its buttons are in the top row, by the pickers.
 
 ### Views and buttons

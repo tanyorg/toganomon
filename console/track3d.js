@@ -674,6 +674,27 @@
         return out;
     }
 
+    // MAP ONLY around a saved movement: st { max (MAP ONLY now), auto (the
+    // panels were opened for a saved movement), keep (MAP ONLY chosen while
+    // one was shown) } and an event: 'record' (a saved movement shown),
+    // 'live' (SKY or an aircraft live), 'user' (MAP ONLY pressed; on: its new
+    // state, a record: one is shown). -> { st, max: the MAP ONLY to set, or
+    // null to leave it }. A saved movement needs the time strip: MAP ONLY is
+    // left for it and taken again back live, unless chosen meanwhile.
+    function panelsStep(st, ev, on, record) {
+        st = Object.assign({ max: false, auto: false, keep: false }, st);
+        if (ev === 'record') {
+            if (st.max && !st.keep) return { st: Object.assign(st, { max: false, auto: true }), max: false };
+            return { st, max: null };
+        }
+        if (ev === 'live') {
+            const back = st.auto && !st.max;
+            return { st: Object.assign(st, { max: back ? true : st.max, auto: false, keep: false }), max: back ? true : null };
+        }
+        if (ev === 'user') return { st: Object.assign(st, { max: !!on, auto: false, keep: record ? !!on : st.keep }), max: null };
+        return { st, max: null };
+    }
+
     // The whole go-around loop a record belongs to, in time order: the
     // approach, the go-around climb, the next arrival of the aircraft
     // (within GA_LOOP_S; the landing, or the next go-around and so on).
@@ -1016,7 +1037,7 @@
     const Track3D = {
         airportLines, AIRPORT_EXT_NM, NM_KM,
         tourCandidates, tourWeight, tourChoose, TOUR_LIVELY,
-        liveArp, validateRecord, mlatPos, noMlatDoc, noMlatRecord, parseLines, parseFile, saveDoc, saveName, offlineHtml, dayName, dayOptions, localDay, zoneOffset, partnerOf, gaKeys, missedMarks, chainOf, reframe,
+        liveArp, validateRecord, mlatPos, noMlatDoc, noMlatRecord, parseLines, parseFile, saveDoc, saveName, offlineHtml, dayName, dayOptions, localDay, zoneOffset, partnerOf, gaKeys, missedMarks, panelsStep, chainOf, reframe,
         phaseAt, buildSamples, segments, sampleAt, oppositeEnd, groundFrame, spanSide, movementItems, clock, day, copyText, esc, addLayer,
         parseCoverage, coverageBoxes, hasDay, GAP_S, MAX_POINTS, COV_LEVELS, COV_MIN_BAD,
         enOf, heightOf, fromTrace, livePoint, liveState, liveList, altHsl, skyUpdate, trailBuf, trailSync, pendRange, OTHERS_KEEP_S, OTHERS_GAP_S, OTHERS_EVERY_S, LIVE_FREEZE_S, FLY_MAX_POINTS, FLY_LEG_GAP_S,
@@ -2094,15 +2115,24 @@
             tip2.hidden = true;
             resize();
         }
-        maxBtn.onclick = () => setMax(!el.classList.contains('t3-max'));
+        // MAP ONLY left for a saved movement and taken again back live (panelsStep)
+        let panels = { max: false, auto: false, keep: false };
+        function panelsOn(ev, on) {
+            panels.max = el.classList.contains('t3-max');
+            const r = panelsStep(panels, ev, on, !!(recs && recs[0].kind !== 'fly'));
+            panels = r.st;
+            if (r.max !== null && r.max !== el.classList.contains('t3-max')) setMax(r.max);
+        }
+        function userMax(on) { setMax(on); panelsOn('user', on); }
+        maxBtn.onclick = () => userMax(!el.classList.contains('t3-max'));
         el.tabIndex = -1;
         el.addEventListener('keydown', e => {
             if (e.target.closest && e.target.closest('select, input')) return;
             // Esc: first let go of the aircraft (SKY), then MAP ONLY
             if (e.key === 'Escape' && tour) { stopTour(); return; }
             if (e.key === 'Escape' && canUnpick()) { unpick(); return; }
-            if (e.key === 'Escape' && el.classList.contains('t3-max')) { setMax(false); return; }
-            if ((e.key === 'm' || e.key === 'M') && !e.ctrlKey && !e.metaKey && !e.altKey) { setMax(!el.classList.contains('t3-max')); return; }
+            if (e.key === 'Escape' && el.classList.contains('t3-max')) { userMax(false); return; }
+            if ((e.key === 'm' || e.key === 'M') && !e.ctrlKey && !e.metaKey && !e.altKey) { userMax(!el.classList.contains('t3-max')); return; }
             if (!S || (e.target.closest && e.target.closest('select, button, input, li'))) return;
             if (e.key === ' ') { e.preventDefault(); setPlaying(!playing); }
             else if (e.key === 'ArrowLeft') setT(cur - 5);
@@ -2310,6 +2340,7 @@
         // show one record (with its go-around partner); a live record ("fly")
         // in ground, the frame to draw the ground in (else its own)
         function show1(r, pool, ground) {
+            if (r.kind !== 'fly' && !off) panelsOn('record');
             const from = frame0, glideNow = glide && r.kind === 'fly';
             glide = false;
             shown = r; shownPool = pool; shownGround = ground;
@@ -2532,6 +2563,7 @@
             if (sky) { sky.ctx = ctx; skyTick(); return; }
             sky = { ctx, trails: new Map(), timer: setInterval(skyTick, 1000), busy: false, base: null };
             syncDays();
+            panelsOn('live');
             skyTick();
         }
         function stopSky() {
