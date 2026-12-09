@@ -182,10 +182,12 @@ One movement is shown in the frame of its runway: the approach or the
 climb (15 minutes of it, as in TRACE); for a go-around the whole loop (the
 approach, the climb and the aircraft's next arrival within an hour, the
 go-around part in amber), the runway, a compass and, if there is one, a
-land/sea map. Pick a UTC day and a movement, or click a MOVEMENTS row.
-The day list shows the days with saved tracks and how long they are kept
-(`[tracks] keep_days`); with an older toganomon (no `tracks/days.json`)
-it is a date field.
+land/sea map. Pick a day and a movement, or click a MOVEMENTS row.
+The day list shows NOW while live (pick it to go back to live) and the
+days with saved tracks, in the page's time zone, with how long they are
+kept (`[tracks] keep_days`); with an older toganomon (no
+`tracks/days.json`) it is a date field. The movement list starts with
+SKY: ALL AIRCRAFT, back to live as well.
 Its buttons are in the top row, by the pickers.
 
 ### Views and buttons
