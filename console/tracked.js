@@ -8,7 +8,7 @@
 //       routes: { base: '/toganomon/routes/' },  // optional: the route under the callsign
 //                                             // (routes.js; Routes.create options or one made)
 //       icao: 'RJFF',       // optional (or a function): the airport, marked in the routes
-//       counts: element,    // optional: gets "35 · ADS-B 30 · MLAT 2 · NO POS 3"
+//       counts: element,    // optional: gets the number of aircraft ("35")
 //       onSelect(ac) {},    // a row was clicked (the aircraft.json entry)
 //       onLive(ac) {},      // its 3D was clicked: the aircraft live in TRACK 3D;
 //                           // without onLive there is no 3D
@@ -17,6 +17,9 @@
 //       onData(list, doc) {},   // each aircraft.json read (list: doc.aircraft)
 //   });
 //   -> { refresh(), render(), stop(), aircraft() }
+//
+// A line above the table says where the positions come from
+// ("ADS-B 30 · MLAT 2 · NO POS 3").
 //
 // Where the position comes from: ADS-B (white), MLAT (purple, marked
 // MLAT: coarser than ADS-B) or none (dimmed, NO POS: Mode S only; no 3D).
@@ -49,10 +52,16 @@
         return n;
     }
 
+    // for the window's title: the number of aircraft
     function countsText(list) {
+        return list.length ? String(list.length) : '';
+    }
+
+    // for the line above the table: where the positions come from
+    function srcText(list) {
         if (!list.length) return '';
         const n = srcCounts(list);
-        return `${list.length} · ADS-B ${n.adsb} · MLAT ${n.mlat} · NO POS ${n.nopos}`;
+        return `ADS-B ${n.adsb} · MLAT ${n.mlat} · NO POS ${n.nopos}`;
     }
 
     // the callsign without spaces; null for none or "@@@@@@@@" (an empty one)
@@ -106,6 +115,9 @@
         }
 
         el.classList.add('tk-view');
+        const srcs = document.createElement('div');
+        srcs.className = 'tk-srcs';
+        srcs.hidden = true;
         const wrap = document.createElement('div');
         wrap.className = 'tk-list';
         const table = document.createElement('table');
@@ -130,7 +142,7 @@
         const tbody = document.createElement('tbody');
         table.append(thead, tbody);
         wrap.append(table);
-        el.append(wrap);
+        el.append(srcs, wrap);
 
         function message(text, error) {
             const tr = document.createElement('tr');
@@ -151,7 +163,9 @@
 
         function render() {
             for (const k of SORTS) inds[k].textContent = k === key ? (order === 'asc' ? ' ▲' : ' ▼') : '';
-            if (o.counts) o.counts.textContent = o.counts.title = countsText(list);
+            if (o.counts) o.counts.textContent = countsText(list);
+            srcs.textContent = srcText(list);
+            srcs.hidden = !srcs.textContent;
             if (failed) { message('⚠️ DATA ERROR', true); return; }
             if (!read) { message('Awaiting data…'); return; }
             if (!list.length) { message('No aircraft in range'); return; }
@@ -253,7 +267,7 @@
         };
     }
 
-    const Tracked = { mount, altOf, srcOf, srcCounts, countsText, callsignOf, sortList, rowOf };
+    const Tracked = { mount, altOf, srcOf, srcCounts, countsText, srcText, callsignOf, sortList, rowOf };
     if (typeof module !== 'undefined' && module.exports) {
         module.exports = Tracked;
         return;
