@@ -20,6 +20,7 @@
 //       map: 'track3d-map-ZZZZ.json', // ground map layers (tools/make_track3d_map.py), optional
 //       airport: { icao, runways },  // go-arounds.json's airport: drawn on the ground (airportLines)
 //       coverage: 'tracks/coverage.json', // default base + 'coverage.json'; null: none
+//       goArounds: 'go-arounds.json',  // optional: its missed approaches marked in the movement list
 //   });
 //   v.openMovement({ hex, kind, t })   // load its day, show it (with the
 //                                      // other half of a go-around)
@@ -654,6 +655,25 @@
         return keys;
     }
 
+    // The arrivals whose track holds a missed approach of go-arounds.json
+    // (same aircraft, the missed approach between the track's first point
+    // and the arrival; the first such arrival): Map key -> [its times].
+    function missedMarks(records, goArounds) {
+        const out = new Map();
+        if (!Array.isArray(goArounds)) return out;
+        for (const g of goArounds) {
+            if (!g || !g.missed || !isNum(g.t) || typeof g.hex !== 'string') continue;
+            const hex = g.hex.toLowerCase();
+            let best = null;
+            for (const r of records) {
+                if (r.kind !== 'arr' || r.hex !== hex || !isNum(r.t0) || !Array.isArray(r.p) || !r.p.length) continue;
+                if (r.t0 + r.p[0][0] <= g.t && g.t <= r.t && (!best || r.t < best.t)) best = r;
+            }
+            if (best) out.set(best.key, (out.get(best.key) || []).concat(g.t).sort((a, b) => a - b));
+        }
+        return out;
+    }
+
     // The whole go-around loop a record belongs to, in time order: the
     // approach, the go-around climb, the next arrival of the aircraft
     // (within GA_LOOP_S; the landing, or the next go-around and so on).
@@ -996,7 +1016,7 @@
     const Track3D = {
         airportLines, AIRPORT_EXT_NM, NM_KM,
         tourCandidates, tourWeight, tourChoose, TOUR_LIVELY,
-        liveArp, validateRecord, mlatPos, noMlatDoc, noMlatRecord, parseLines, parseFile, saveDoc, saveName, offlineHtml, dayName, dayOptions, localDay, zoneOffset, partnerOf, gaKeys, chainOf, reframe,
+        liveArp, validateRecord, mlatPos, noMlatDoc, noMlatRecord, parseLines, parseFile, saveDoc, saveName, offlineHtml, dayName, dayOptions, localDay, zoneOffset, partnerOf, gaKeys, missedMarks, chainOf, reframe,
         phaseAt, buildSamples, segments, sampleAt, oppositeEnd, groundFrame, spanSide, movementItems, clock, day, copyText, esc, addLayer,
         parseCoverage, coverageBoxes, hasDay, GAP_S, MAX_POINTS, COV_LEVELS, COV_MIN_BAD,
         enOf, heightOf, fromTrace, livePoint, liveState, liveList, altHsl, skyUpdate, trailBuf, trailSync, pendRange, OTHERS_KEEP_S, OTHERS_GAP_S, OTHERS_EVERY_S, LIVE_FREEZE_S, FLY_MAX_POINTS, FLY_LEG_GAP_S,
@@ -2114,12 +2134,13 @@
                 pick.value = '';
                 return;
             }
-            const ga = gaKeys(day.pool || day.records);
+            const ga = gaKeys(day.pool || day.records), missed = missedMarks(day.records, gaList);
             for (const r of recsOfDay) {
                 if (!vis(r)) continue;          // HIDE MLAT: a movement seen by MLAT
                 const op = document.createElement('option');
                 op.value = r.key;
-                op.textContent = `${clock(r.t, o.timeZone, false)} ${r.kind === 'fly' ? 'LIVE' : r.kind.toUpperCase() + ' ' + r.rwy} ${r.flight || r.hex}${r.src === 'mlat' ? ' (MLAT)' : ''}${ga.has(r.key) ? ' [G/A]' : ''}`;
+                op.textContent = `${clock(r.t, o.timeZone, false)} ${r.kind === 'fly' ? 'LIVE' : r.kind.toUpperCase() + ' ' + r.rwy} ${r.flight || r.hex}${r.src === 'mlat' ? ' (MLAT)' : ''}${ga.has(r.key) ? ' [G/A]' : ''}`
+                    + (missed.get(r.key) || []).map(t => ` [MISSED ${clock(t, o.timeZone, false)}]`).join('');
                 pick.appendChild(op);
             }
             if (selectKey) pick.value = selectKey;
@@ -2216,6 +2237,19 @@
             const text = await res.text();
             return Object.assign({ name }, parseFile(text));
         }
+        // go-arounds.json's go-arounds (goArounds option), for the missed
+        // approaches in the movement list; read again after a minute
+        let gaList = null, gaAt = 0;
+        async function loadGoArounds() {
+            if (!o.goArounds || off || Date.now() - gaAt < 60 * 1000) return;
+            gaAt = Date.now();
+            try {
+                const res = await fetch(o.goArounds, { cache: 'no-cache' });
+                const doc = res.ok ? await res.json() : null;
+                gaList = doc && Array.isArray(doc.go_arounds) ? doc.go_arounds : null;
+            } catch (e) { /* no marks */ }
+        }
+
         // a day in o.timeZone: the movements of its one or two UTC day files
         // that fall in it (pool: all of them, for the other half of a
         // go-around). Without selectKey its last movement is shown.
@@ -2226,7 +2260,7 @@
             message('Loading…');
             try {
                 const span = localDay(date, o.timeZone);
-                const got = await Promise.all(span.files.map(f => fetchDay(f)));
+                const [got] = await Promise.all([Promise.all(span.files.map(f => fetchDay(f))), loadGoArounds()]);
                 if (seq !== loadSeq) return null;
                 const pool = [].concat(...got.map(g => g.records)).sort((a, b) => a.t - b.t);
                 const d = { name: date, files: span.files, pool, records: pool.filter(r => r.t >= span.start && r.t < span.end) };

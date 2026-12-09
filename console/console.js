@@ -189,7 +189,7 @@
             if (was && !idle && fd.isOpen()) fd.open();      // placed now it has a size
         }
         // live (TRACKED AIRCRAFT's 3D, the picker's SKY) from tar1090's data
-        const ensure = () => v || (v = Track3D.mount($('t3Body'), { base: DATA + 'tracks/', timeZone, map: mapOf(airport),
+        const ensure = () => v || (v = Track3D.mount($('t3Body'), { base: DATA + 'tracks/', timeZone, map: mapOf(airport), goArounds: DATA + 'go-arounds.json',
             arp: airport ? airport.arp : null,
             airport: airport ? { icao: airport.icao, runways: airport.runways } : null,
             aircraft: TAR1090_DATA + 'aircraft.json', traces: TAR1090_DATA + 'traces/', routes: ROUTES,
