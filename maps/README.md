@@ -11,8 +11,14 @@ The land/sea maps TRACK 3D draws under the tracks, for the airports in
   [docs/RASPBERRY-PI.md](../docs/RASPBERRY-PI.md).
 
 Made with `tools/make_track3d_map.py --icao <ICAO> --arp <lat> <lon> --fetch`
-(the `arp` of `airports.json`) on 2026-12-07. For another airport, make
-one the same way ([docs/INSTALL.md](../docs/INSTALL.md#ground-map-for-track-3d-optional)).
+(the `arp` of `airports.json`) on 2026-12-07.
+
+Maps for 121 airports in Japan (every one with an ICAO code and a runway
+in OurAirports) are in a release, not here, to keep the repository small:
+`toganomon-maps-jp-20261209.zip` (about 17 MB, OSM data of 2026-12-06) on
+the [releases page](https://github.com/tanyorg/toganomon/releases); its
+README lists them and says where to copy one. For another airport, make
+one ([docs/INSTALL.md](../docs/INSTALL.md#ground-map-for-track-3d-optional)).
 
 Map data © OpenStreetMap contributors, available under the Open Database
 License (ODbL): <https://www.openstreetmap.org/copyright>. TRACK 3D shows
