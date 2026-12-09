@@ -98,6 +98,21 @@ t('offlineHtml: one page, nothing closes a script or the style early', () => {
     assert.ok(html.includes('{ offline: JSON.parse('));
 });
 
+t('missedMarks: the arrival whose track holds a missed approach', () => {
+    const arr = T.validateRecord(rec());                                              // track 1796099100..1796100000
+    const later = T.validateRecord(rec({ t: 1796103000, t0: 1796102100 }));
+    const dep = T.validateRecord(rec({ kind: 'dep', t: 1796099500, t0: 1796099500 }));
+    const m = T.missedMarks([arr, later, dep], [
+        { hex: 'ABC123', t: 1796099400, missed: true },        // in arr's track
+        { hex: 'abc123', t: 1796099450, missed: false },       // not missed
+        { hex: 'def456', t: 1796099400, missed: true },        // another aircraft
+        { hex: 'abc123', t: 1796101000, missed: true },        // in no track
+        { hex: 'abc123', t: 1796102500, missed: true },        // in later's
+    ]);
+    assert.deepStrictEqual([...m.entries()], [[arr.key, [1796099400]], [later.key, [1796102500]]]);
+    assert.strictEqual(T.missedMarks([arr], null).size, 0);
+});
+
 t('gaKeys: both halves of a go-around, nothing else', () => {
     const arr = T.validateRecord(rec());
     const dep = T.validateRecord(rec({ kind: 'dep', t: 1796100300, ga: { arr_t: 1796100000 } }));
