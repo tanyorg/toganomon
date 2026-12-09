@@ -75,6 +75,13 @@
 .t3-grp:not(:has(> :not([hidden]))) { display: none; }
 .t3-grp > label:first-child { margin-left: 0; }
 .t3-tools label { font-family: var(--t3-mono); font-size: 10px; color: var(--t3-dim); display: flex; gap: 3px; align-items: center; margin-left: 6px; }
+/* a label and its list in one frame, as one control (HEIGHT ×3, COVERAGE OFF) */
+.t3-tools label.t3-box { margin-left: 0; gap: 0; padding-left: 7px; border: 1px solid var(--t3-line); border-radius: 4px;
+    background: var(--t3-panel2); color: var(--t3-dim); font-size: 11px; }
+.t3-tools label.t3-box:hover { border-color: var(--t3-dim); }
+.t3-tools label.t3-box[hidden] { display: none; }
+.t3 .t3-box select { border: 0; background: transparent; padding-left: 3px; }
+.t3 .t3-box select:focus-visible { outline-offset: -1px; }
 .t3-legend { position: absolute; left: 6px; bottom: 6px; right: 6px; display: flex; flex-wrap: wrap; gap: 3px 10px; align-items: center;
     font-family: var(--t3-mono); font-size: 10px; color: var(--t3-dim); pointer-events: none; }
 .t3-legend > * { pointer-events: auto; }

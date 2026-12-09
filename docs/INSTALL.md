@@ -546,7 +546,8 @@ again at most once an hour.
 
 **3. TRACK 3D.** Reload the console and open a movement: **COVERAGE**
 appears in TRACK 3D's top row (it is not shown while there is no
-`coverage.json`). Press it; **BELOW** limits the height.
+`coverage.json`). Pick a height in its list (**ALL** for every cell; **OFF**
+hides them).
 
 **4. tar1090's map (optional).** tar1090 can lay a KML file over its map
 with `add_kml_overlay(url, name, opacity)` in its `config.js`. These three

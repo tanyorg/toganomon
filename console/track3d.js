@@ -155,7 +155,8 @@
     const TOUR_TURN_DPS = 0.5;        //     or turning at least this fast (track_rate, deg/s)
     // tar1090's colours by height (its default ColorByAlt hues): [ft, hue]
     const ALT_HUES = [[0, 20], [2000, 32.5], [4000, 43], [6000, 54], [8000, 72], [9000, 85], [11000, 140], [40000, 300]];
-    const COV_KEY = 'toganomon.track3d.coverage';
+    const COV_KEY = 'toganomon.track3d.coverage';            // 'on' / 'off'
+    const COV_MAX_KEY = 'toganomon.track3d.coverage.max';    // the height picked (COV_HEIGHTS)
     const LABELS_KEY = 'toganomon.track3d.labels';
     const MLAT_KEY = 'toganomon.track3d.mlat';      // 'hide' while HIDE MLAT is on
     const LABEL_PX = 16;              // LABELS, this high on screen
@@ -1076,7 +1077,7 @@
     <span class="t3-grp"><button type="button" data-view="3d">3D</button><button type="button" data-view="2d" title="A plan view: one scale over the whole screen">2D</button></span>
     <span class="t3-grp"><button type="button" class="t3-follow" aria-pressed="true">FOLLOW</button><button type="button" class="t3-unpick" hidden title="Let go of this aircraft: every aircraft again (Esc)">× SKY</button><button type="button" class="t3-tour" aria-pressed="false" hidden title="Follow an aircraft picked at random, another every 40 s (a drag, a click or Esc stops it)">TOUR</button></span>
     <span class="t3-grp"><button type="button" class="t3-labels" aria-pressed="false" hidden title="The other aircraft's callsign and height: always (on) or when pointed at (off)">LABELS</button><button type="button" class="t3-codes" hidden title="Airport codes of the routes: ICAO or IATA (the whole page)"></button><button type="button" class="t3-mlat" aria-pressed="false" title="Hide the positions from MLAT (for screenshots to share: MLAT results are the MLAT network's, not to be passed on). Only the view: nothing else changes">HIDE MLAT</button></span>
-    <span class="t3-grp"><label>HEIGHT ×<select class="t3-exag">${EXAGS.map(x => `<option${x === 3 ? ' selected' : ''}>${x}</option>`).join('')}</select></label><button type="button" class="t3-cov" aria-pressed="false" hidden title="Where the receiver lost aircraft (saved tracks)">COVERAGE</button><label class="t3-covlbl" hidden>BELOW<select class="t3-covmax">${COV_HEIGHTS.map(x => `<option value="${x}"${x === COV_HEIGHTS[COV_HEIGHTS.length - 1] ? ' selected' : ''}>${x.toLocaleString('en-US')}</option>`).join('')}</select>FT</label></span>
+    <span class="t3-grp"><label class="t3-box" title="Heights drawn this many times taller">HEIGHT ×<select class="t3-exag">${EXAGS.map(x => `<option${x === 3 ? ' selected' : ''}>${x}</option>`).join('')}</select></label><label class="t3-box t3-covbox" hidden title="Where the receiver lost aircraft (saved tracks)">COVERAGE<select class="t3-covsel"><option value="off">OFF</option>${COV_HEIGHTS.map((x, i) => `<option value="${x}">${i === COV_HEIGHTS.length - 1 ? 'ALL' : `≤${x.toLocaleString('en-US')} FT`}</option>`).join('')}</select></label></span>
   </div>
   <span class="t3-title"></span>
   <span class="t3-sp"></span>
@@ -1429,7 +1430,14 @@
         // Coverage cells: boxes in a north-up group at the reference point,
         // turned into the runway frame like the map; heights as the track's.
         let cov = null, covOn = false, covMax = COV_HEIGHTS[COV_HEIGHTS.length - 1], covAt = 0;
-        const covBtn = $('.t3-cov'), covLbl = $('.t3-covlbl');
+        const covBox = $('.t3-covbox'), covSel = $('.t3-covsel');
+        // the height last picked (this browser) or a saved file's
+        {
+            let m = null;
+            if (off) m = off.coverageMax;
+            else { try { m = +root.localStorage.getItem(COV_MAX_KEY); } catch (e) { m = null; } }
+            if (COV_HEIGHTS.includes(m)) covMax = m;
+        }
         function buildCoverage() {
             dispose(covG);
             if (!cov || !covOn || !frame0) return;
@@ -1464,8 +1472,8 @@
                 cov = parseCoverage(covDoc);
             } catch (e) { cov = null; }
             if (!cov) covDoc = null;
-            covBtn.hidden = !cov;
-            if (cov) covBtn.title = cov.note ? `Where the receiver lost aircraft: ${cov.note}`
+            covBox.hidden = !cov;
+            if (cov) covBox.title = cov.note ? `Where the receiver lost aircraft: ${cov.note}`
                 : `Where the receiver lost aircraft: ${cov.nDays} day(s) of saved tracks`
                 + (cov.days ? ` (${cov.days[0]} – ${cov.days[1]} UTC)` : '');
             if (!cov) setCoverage(false);
@@ -1473,22 +1481,27 @@
             else if (!off && !covOn && covRemembered()) setCoverage(true);
             else buildCoverage();
         }
-        // COVERAGE on or off, as last set with the button (this browser; not in a saved file)
+        // COVERAGE on or off, as last set (this browser; not in a saved file)
         function covRemembered() {
             try { return root.localStorage.getItem(COV_KEY) === 'on'; } catch (e) { return false; }
         }
         function setCoverage(on) {
             covOn = on && !!cov;
-            covBtn.setAttribute('aria-pressed', String(covOn));
-            covLbl.hidden = !covOn;
+            covSel.value = covOn ? String(covMax) : 'off';
             buildCoverage();
             renderLegend();
         }
-        covBtn.onclick = () => {
-            setCoverage(!covOn);
-            if (!off) { try { root.localStorage.setItem(COV_KEY, covOn ? 'on' : 'off'); } catch (e) { /* not kept */ } }
+        // one list: OFF, or the height the cells are shown below (ALL: every one)
+        covSel.onchange = () => {
+            if (covSel.value !== 'off') covMax = +covSel.value;
+            setCoverage(covSel.value !== 'off');
+            if (!off) {
+                try {
+                    root.localStorage.setItem(COV_KEY, covOn ? 'on' : 'off');
+                    root.localStorage.setItem(COV_MAX_KEY, String(covMax));
+                } catch (e) { /* not kept */ }
+            }
         };
-        $('.t3-covmax').onchange = ev => { covMax = +ev.target.value; buildCoverage(); };
 
         function buildTrack() {
             dispose(trackG);
@@ -2940,7 +2953,7 @@
                 // coverage as on the screen: only when COVERAGE is on
                 const data = Object.assign(doc, { show: keep && keep.key, timeZone: o.timeZone, map,
                     ground: recs[0].kind === 'fly' ? frame0 : null,
-                    coverage: covOn ? covDoc : null, coverageOn: covOn });
+                    coverage: covOn ? covDoc : null, coverageOn: covOn, coverageMax: covMax });
                 const name = saveName(recs);
                 const html = offlineHtml({ title: `TRACK 3D · ${title.textContent}`, css, license, scripts, data });
                 const a = document.createElement('a');
