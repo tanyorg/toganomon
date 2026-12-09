@@ -7,6 +7,30 @@ with the traffic they were measured on.
 
 Where a reason is not known, the note says so rather than guess.
 
+Last reviewed: 2026-12-09 (v0.9.0).
+
+## How to read this note
+
+```
+Airport (one per instance: a reference point, an elevation, its runways)
+  └─ Runway
+       └─ Gate (a box around the runway's extended centreline, below a height)
+            └─ Movement (one pass through a gate: an arrival or a departure)
+                 └─ Go-around (probable: an arrival then a departure of the same
+                    aircraft on the same runway within 10 minutes, or a missed
+                    approach, with no arrival)
+                      └─ Outcome (landed, again, not landed, or unknown)
+```
+
+Candidate feeds Movement: a prefilter (within 15 km, below 6000 ft, kept
+for 5 minutes), not a judgement. Coverage is separate: where this receiver
+loses aircraft, from ADS-B positions only.
+
+- To change a number, read §5 first (what does not change), then §2
+  (where the number came from) and §7 (how to check the change).
+- To change a judgement, read §4 first (the case that made the rule),
+  then §1 (what the words mean).
+
 ## 1. What the words mean, and what they do not
 
 **Airport.** One airport per instance: a reference point, an elevation
@@ -109,8 +133,9 @@ approach (since 2026-12-01). Two reasons, either enough on its own:
 - **Quality.** MLAT positions are coarse and late at low height: at RJFF
   on 2026-12-01 a quarter of those below 3000 ft were over 10 s old, with
   jumps of kilometres. A go-around is decided by a few hundred feet in
-  half a minute. An MLAT position also jitters in flight, so TOUR does not
-  follow an MLAT aircraft (its line would be ragged).
+  half a minute. An MLAT position also jitters in flight, so TOUR (the
+  console's camera tour) does not follow an MLAT aircraft (its line would
+  be ragged).
 - **Whose data it is.** MLAT results are computed by the MLAT network
   from many feeders' receivers, for the feeders' personal, non-commercial
   use, without redistribution. They are not this receiver's to pass on.
