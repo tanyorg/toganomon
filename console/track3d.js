@@ -640,6 +640,20 @@
         return null;
     }
 
+    // The keys of the records that are half of a go-around (the approach
+    // and its climb), for a mark in the movement list. A missed approach
+    // has no record (it passed no gate).
+    function gaKeys(records) {
+        const keys = new Set();
+        for (const r of records) {
+            if (r.kind !== 'dep' || r.gaArr === null || r.gaArr === undefined) continue;
+            const a = partnerOf(r, records);
+            keys.add(r.key);
+            if (a) keys.add(a.key);
+        }
+        return keys;
+    }
+
     // The whole go-around loop a record belongs to, in time order: the
     // approach, the go-around climb, the next arrival of the aircraft
     // (within GA_LOOP_S; the landing, or the next go-around and so on).
@@ -982,7 +996,7 @@
     const Track3D = {
         airportLines, AIRPORT_EXT_NM, NM_KM,
         tourCandidates, tourWeight, tourChoose, TOUR_LIVELY,
-        liveArp, validateRecord, mlatPos, noMlatDoc, noMlatRecord, parseLines, parseFile, saveDoc, saveName, offlineHtml, dayName, dayOptions, localDay, zoneOffset, partnerOf, chainOf, reframe,
+        liveArp, validateRecord, mlatPos, noMlatDoc, noMlatRecord, parseLines, parseFile, saveDoc, saveName, offlineHtml, dayName, dayOptions, localDay, zoneOffset, partnerOf, gaKeys, chainOf, reframe,
         phaseAt, buildSamples, segments, sampleAt, oppositeEnd, groundFrame, spanSide, movementItems, clock, day, copyText, esc, addLayer,
         parseCoverage, coverageBoxes, hasDay, GAP_S, MAX_POINTS, COV_LEVELS, COV_MIN_BAD,
         enOf, heightOf, fromTrace, livePoint, liveState, liveList, altHsl, skyUpdate, trailBuf, trailSync, pendRange, OTHERS_KEEP_S, OTHERS_GAP_S, OTHERS_EVERY_S, LIVE_FREEZE_S, FLY_MAX_POINTS, FLY_LEG_GAP_S,
@@ -2100,11 +2114,12 @@
                 pick.value = '';
                 return;
             }
+            const ga = gaKeys(day.pool || day.records);
             for (const r of recsOfDay) {
                 if (!vis(r)) continue;          // HIDE MLAT: a movement seen by MLAT
                 const op = document.createElement('option');
                 op.value = r.key;
-                op.textContent = `${clock(r.t, o.timeZone, false)} ${r.kind === 'fly' ? 'LIVE' : r.kind.toUpperCase() + ' ' + r.rwy} ${r.flight || r.hex}${r.src === 'mlat' ? ' (MLAT)' : ''}`;
+                op.textContent = `${clock(r.t, o.timeZone, false)} ${r.kind === 'fly' ? 'LIVE' : r.kind.toUpperCase() + ' ' + r.rwy} ${r.flight || r.hex}${r.src === 'mlat' ? ' (MLAT)' : ''}${ga.has(r.key) ? ' [G/A]' : ''}`;
                 pick.appendChild(op);
             }
             if (selectKey) pick.value = selectKey;
