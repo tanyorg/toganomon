@@ -11,11 +11,12 @@
     resize: both;               /* float.js keeps the size */
 }
 .tk-window .float-body { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; padding: 0; }
-/* the title and the counts stay on one line; a narrow window cuts the end
-   with an ellipsis (the counts' title has it all) */
+/* the title stays on one line; a narrow window cuts it with an ellipsis */
 .tk-window > .float-bar > span:first-child { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .tk-counts { margin-left: 6px; font-weight: normal; letter-spacing: 0; color: #6e7681; }
 .tk-view { display: flex; flex-direction: column; min-height: 0; }
+/* where the positions come from, above the table */
+.tk-srcs { flex: none; padding: 3px 8px; border-bottom: 1px solid #30363d; font-size: 0.65rem; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: #6e7681; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tk-window .tk-view { flex: 1; }
 .tk-list { flex: 1; min-height: 0; overflow-y: auto; }
 .tk-table { width: 100%; border-collapse: collapse; font-size: 0.7rem; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
