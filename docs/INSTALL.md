@@ -219,7 +219,8 @@ receiver's sight) is saved 5 minutes after its last position, from
 `trace_full` and the newer points of `trace_recent` (readsb may not rewrite
 `trace_full` of such an aircraft for half an hour); otherwise what there is
 is saved after an hour. Day files
-older than `keep_days` are deleted. About 2 MB a day at an airport of some
+older than `keep_days` are deleted, and `tracks/days.json` lists the days
+there are (TRACK 3D's day list). About 2 MB a day at an airport of some
 300 movements.
 
 `coverage = true` also sums, from the saved tracks, where the receiver lost

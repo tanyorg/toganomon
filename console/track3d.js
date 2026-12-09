@@ -573,6 +573,23 @@
         return `tracks-${new Date(t * 1000).toISOString().slice(0, 10)}.jsonl`;
     }
 
+    // The day picker from tracks/days.json ({keep_days, days}, toganomon.py):
+    // { label, options: [{ value, text }] } newest first, today (UTC) always
+    // on top (its tracks are still to come) and also, when given, a day
+    // shown that the file does not list yet. null for a file that is not one.
+    const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+    function dayOptions(doc, today, also) {
+        if (!doc || typeof doc !== 'object' || !Array.isArray(doc.days)) return null;
+        const set = new Set(doc.days.filter(d => typeof d === 'string' && DAY_RE.test(d)));
+        for (const d of [today, also]) if (typeof d === 'string' && DAY_RE.test(d)) set.add(d);
+        const days = [...set].sort().reverse();
+        const keep = Number.isInteger(doc.keep_days) && doc.keep_days > 0 ? doc.keep_days : null;
+        return {
+            label: keep ? `TRACKS KEPT ${keep} DAY${keep === 1 ? '' : 'S'} (UTC)` : 'TRACKS (UTC)',
+            options: days.map(d => ({ value: d, text: d === today ? `${d} today` : d })),
+        };
+    }
+
     // The other half of a go-around, as toganomon judged it: the climb's
     // record carries ga.arr_t, the time of its arrival (gaArr). Records
     // without it (older files) are never paired.
@@ -924,7 +941,7 @@
     const Track3D = {
         airportLines, AIRPORT_EXT_NM, NM_KM,
         tourCandidates, tourWeight, tourChoose, TOUR_LIVELY,
-        liveArp, validateRecord, mlatPos, noMlatDoc, noMlatRecord, parseLines, parseFile, saveDoc, saveName, offlineHtml, dayName, partnerOf, chainOf, reframe,
+        liveArp, validateRecord, mlatPos, noMlatDoc, noMlatRecord, parseLines, parseFile, saveDoc, saveName, offlineHtml, dayName, dayOptions, partnerOf, chainOf, reframe,
         phaseAt, buildSamples, segments, sampleAt, oppositeEnd, groundFrame, spanSide, movementItems, clock, day, copyText, esc, addLayer,
         parseCoverage, coverageBoxes, hasDay, GAP_S, MAX_POINTS, COV_LEVELS, COV_MIN_BAD,
         enOf, heightOf, fromTrace, livePoint, liveState, liveList, altHsl, skyUpdate, trailBuf, trailSync, pendRange, OTHERS_KEEP_S, OTHERS_GAP_S, OTHERS_EVERY_S, LIVE_FREEZE_S, FLY_MAX_POINTS, FLY_LEG_GAP_S,
@@ -956,6 +973,7 @@
         el.classList.add('t3');
         el.innerHTML = `
 <div class="t3-top">
+  <select class="t3-days" aria-label="UTC day of the saved tracks" title="The UTC days with saved tracks: older ones are deleted" hidden></select>
   <input type="date" class="t3-day" aria-label="UTC day">
   <select class="t3-pick" aria-label="Movement"></select>
   <div class="t3-tools">
@@ -2021,7 +2039,7 @@
         function message(text) { msg.textContent = text || ''; msg.hidden = !text; }
 
         // picking a movement
-        const dayIn = $('.t3-day'), pick = $('.t3-pick'), title = $('.t3-title');
+        const dayIn = $('.t3-day'), daySel = $('.t3-days'), pick = $('.t3-pick'), title = $('.t3-title');
         let pickLive = false;     // the pick lists live aircraft (fillLivePick), not the day's movements
         function fillPick(selectKey) {
             pickLive = false;
@@ -2085,6 +2103,38 @@
             if (r) { stopSky(); show1(r, day.records); }
         };
         dayIn.onchange = () => { if (dayIn.value) { stopTour(); stopSky(); openDay(dayIn.value); } };
+        daySel.onchange = () => { if (daySel.value) { stopTour(); stopSky(); openDay(daySel.value); } };
+
+        // The days there are (tracks/days.json): a list in place of the date
+        // input. Without the file (an older toganomon) the date input stays.
+        let daysDoc = null, daysAt = 0;
+        function fillDays(also) {
+            const today = new Date().toISOString().slice(0, 10);
+            const d = dayOptions(daysDoc, today, also || dayIn.value);
+            if (!d) return;
+            const g = document.createElement('optgroup');
+            g.label = d.label;
+            for (const x of d.options) g.append(new Option(x.text, x.value));
+            daySel.replaceChildren(g);
+            daySel.value = also || dayIn.value || today;
+            daySel.hidden = false;
+            dayIn.hidden = true;
+        }
+        async function loadDays() {
+            if (off || Date.now() - daysAt < 60 * 1000) return;
+            daysAt = Date.now();
+            try {
+                const res = await fetch(o.base + 'days.json', { cache: 'no-cache' });
+                if (!res.ok) return;
+                const doc = await res.json();
+                // the same list again: leave an open list alone
+                if (daysDoc && JSON.stringify(doc) === JSON.stringify(daysDoc)) return;
+                daysDoc = doc;
+                fillDays();
+            } catch (e) { /* the date input stays */ }
+        }
+        // a day kept for long gets new days while the page is open
+        daySel.addEventListener('focus', loadDays);
 
         async function fetchDay(name) {
             const res = await fetch(o.base + name, { cache: 'no-cache' });
@@ -2101,6 +2151,7 @@
                 if (seq !== loadSeq) return null;
                 day = d;
                 dayIn.value = date;
+                if (daysDoc) fillDays(date);
                 fillPick(selectKey);
                 message(d.records.length ? '' : 'No tracks saved for this UTC day.');
                 if (!selectKey && d.records.length && !recs) show1(d.records[d.records.length - 1], d.records);
@@ -2848,6 +2899,7 @@
         }
         loadCoverage();
         dayIn.value = new Date().toISOString().slice(0, 10);
+        loadDays();
         fillPick();
         renderDetail();
         if (off) {
