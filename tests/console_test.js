@@ -640,7 +640,7 @@ t('Tracked: callsign, altitude and where the position comes from', () => {
     assert.strictEqual(TK.srcOf({ type: 'mode_s' }), 'nopos');
     const list = [{ lat: 1, lon: 2 }, { lat: 1, lon: 2, type: 'mlat' }, {}, {}];
     assert.deepStrictEqual(TK.srcCounts(list), { adsb: 1, mlat: 1, nopos: 2 });
-    assert.strictEqual(TK.countsText(list), '4 AIRCRAFT · ADS-B 1 · MLAT 1 · NO POS 2');
+    assert.strictEqual(TK.countsText(list), '4 · ADS-B 1 · MLAT 1 · NO POS 2');
     assert.strictEqual(TK.countsText([]), '');
 });
 

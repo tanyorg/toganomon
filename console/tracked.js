@@ -8,7 +8,7 @@
 //       routes: { base: '/toganomon/routes/' },  // optional: the route under the callsign
 //                                             // (routes.js; Routes.create options or one made)
 //       icao: 'RJFF',       // optional (or a function): the airport, marked in the routes
-//       counts: element,    // optional: gets "35 AIRCRAFT · ADS-B 30 · MLAT 2 · NO POS 3"
+//       counts: element,    // optional: gets "35 · ADS-B 30 · MLAT 2 · NO POS 3"
 //       onSelect(ac) {},    // a row was clicked (the aircraft.json entry)
 //       onLive(ac) {},      // its 3D was clicked: the aircraft live in TRACK 3D;
 //                           // without onLive there is no 3D
@@ -52,7 +52,7 @@
     function countsText(list) {
         if (!list.length) return '';
         const n = srcCounts(list);
-        return `${list.length} AIRCRAFT · ADS-B ${n.adsb} · MLAT ${n.mlat} · NO POS ${n.nopos}`;
+        return `${list.length} · ADS-B ${n.adsb} · MLAT ${n.mlat} · NO POS ${n.nopos}`;
     }
 
     // the callsign without spaces; null for none or "@@@@@@@@" (an empty one)
@@ -151,7 +151,7 @@
 
         function render() {
             for (const k of SORTS) inds[k].textContent = k === key ? (order === 'asc' ? ' ▲' : ' ▼') : '';
-            if (o.counts) o.counts.textContent = countsText(list);
+            if (o.counts) o.counts.textContent = o.counts.title = countsText(list);
             if (failed) { message('⚠️ DATA ERROR', true); return; }
             if (!read) { message('Awaiting data…'); return; }
             if (!list.length) { message('No aircraft in range'); return; }
