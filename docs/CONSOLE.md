@@ -183,6 +183,9 @@ climb (15 minutes of it, as in TRACE); for a go-around the whole loop (the
 approach, the climb and the aircraft's next arrival within an hour, the
 go-around part in amber), the runway, a compass and, if there is one, a
 land/sea map. Pick a UTC day and a movement, or click a MOVEMENTS row.
+The day list shows the days with saved tracks and how long they are kept
+(`[tracks] keep_days`); with an older toganomon (no `tracks/days.json`)
+it is a date field.
 Its buttons are in the top row, by the pickers.
 
 ### Views and buttons

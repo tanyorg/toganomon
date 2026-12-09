@@ -98,7 +98,8 @@ default tracks/ next to the summary, "" turns it off). Points are in the
 frame of the runway used, "along" positive in the direction of travel, so
 no latitude or longitude is written. The climb of a go-around carries
 "ga": {"arr_t"}, the time of its arrival. Day files older than keep_days
-are deleted. With [tracks] coverage = true, update_coverage also sums from
+are deleted; tracks/days.json lists the days there are, for the console's
+day picker ({"keep_days", "days": [oldest, ..., newest]}). With [tracks] coverage = true, update_coverage also sums from
 those files where the receiver lost aircraft (tracks/coverage.json).
 
 --check-runways measures every configured runway against the traffic in
@@ -1760,6 +1761,35 @@ def prune_track_files(out_dir, now, keep_days):
     return removed
 
 
+TRK_DAYS_FILE = "days.json"
+
+
+def write_track_days(out_dir, keep_days):
+    """tracks/days.json: {"keep_days", "days": the UTC days with a day
+    file, oldest first}, for the console's day picker. Written only when
+    it changes (a Pi's SD card). Returns True if it was written."""
+    try:
+        names = os.listdir(out_dir)
+    except OSError:
+        return False
+    days = []
+    for m in map(TRK_FILE_RE.match, names):
+        # a real date only: the picker could not show "2026-13-01"
+        if m and 1 <= int(m[2]) <= 12 and 1 <= int(m[3]) <= calendar.monthrange(int(m[1]), int(m[2]))[1]:
+            days.append(f"{m[1]}-{m[2]}-{m[3]}")
+    days.sort()
+    text = json.dumps({"keep_days": keep_days, "days": days}, separators=(",", ":")) + "\n"
+    path = os.path.join(out_dir, TRK_DAYS_FILE)
+    try:
+        with open(path, encoding="utf-8") as f:
+            if f.read() == text:
+                return False
+    except OSError:
+        pass
+    write_atomic(path, text)
+    return True
+
+
 # ---------- coverage ([tracks] coverage = true) ----------
 # Where the receiver loses aircraft, from the saved tracks. Each track is cut
 # into pieces of at most COV_STEP_S, each counted in a cell: COV_CELL_KM
@@ -2158,6 +2188,7 @@ def main(argv=None):
         try:
             save_tracks(state, now, TRACKS_DIR, qnh)
             prune_track_files(TRACKS_DIR, now, TRACKS_KEEP_DAYS)
+            write_track_days(TRACKS_DIR, TRACKS_KEEP_DAYS)
         except OSError as e:
             print(f"[{stamp}] cannot write under {TRACKS_DIR}: {e}", file=sys.stderr)
     if TRACKS_DIR:

@@ -185,6 +185,23 @@ t('sampleAt: interpolates, clamps, marks a gap', () => {
     assert.strictEqual(T.sampleAt(s, 2e9).h, 2000);
 });
 
+t('dayOptions: the days of days.json, newest first, today on top', () => {
+    const d = T.dayOptions({ keep_days: 30, days: ['2026-12-01', '2026-12-08', 'x', 5, '2026-12-09'] }, '2026-12-10');
+    assert.strictEqual(d.label, 'TRACKS KEPT 30 DAYS (UTC)');
+    assert.deepStrictEqual(d.options, [
+        { value: '2026-12-10', text: '2026-12-10 today' },
+        { value: '2026-12-09', text: '2026-12-09' },
+        { value: '2026-12-08', text: '2026-12-08' },
+        { value: '2026-12-01', text: '2026-12-01' }]);
+    // a day shown that the file does not list yet; today listed once
+    const e = T.dayOptions({ keep_days: 1, days: ['2026-12-10'] }, '2026-12-10', '2026-12-05');
+    assert.strictEqual(e.label, 'TRACKS KEPT 1 DAY (UTC)');
+    assert.deepStrictEqual(e.options.map(x => x.value), ['2026-12-10', '2026-12-05']);
+    assert.strictEqual(T.dayOptions({ days: [] }, '2026-12-10').label, 'TRACKS (UTC)');
+    assert.strictEqual(T.dayOptions(null, '2026-12-10'), null);
+    assert.strictEqual(T.dayOptions({ keep_days: 7 }, '2026-12-10'), null);
+});
+
 t('oppositeEnd, dayName, movementItems, esc', () => {
     assert.strictEqual(T.oppositeEnd('34'), '16');
     assert.strictEqual(T.oppositeEnd('16L'), '34R');

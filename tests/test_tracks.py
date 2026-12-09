@@ -400,6 +400,21 @@ class TestFiles(unittest.TestCase):
             self.assertEqual(removed, ["tracks-2026-10-31.jsonl"])
             self.assertEqual(sorted(os.listdir(d)), sorted(names[1:]))
 
+    def test_days_json(self):
+        with tempfile.TemporaryDirectory() as d:
+            for n in ["tracks-2026-12-02.jsonl", "tracks-2026-11-30.jsonl", "tracks-2026-13-01.jsonl",
+                      "tracks-2026-02-30.jsonl", "coverage-2026-12-02.json", "notes.txt"]:
+                open(os.path.join(d, n), "w").close()
+            path = os.path.join(d, "days.json")
+            self.assertTrue(cs.write_track_days(d, 30))
+            with open(path, encoding="utf-8") as f:
+                self.assertEqual(json.load(f), {"keep_days": 30, "days": ["2026-11-30", "2026-12-02"]})
+            mtime = os.stat(path).st_mtime_ns
+            self.assertFalse(cs.write_track_days(d, 30))        # unchanged: not written again
+            self.assertEqual(os.stat(path).st_mtime_ns, mtime)
+            self.assertTrue(cs.write_track_days(d, 7))           # keep_days changed
+        self.assertFalse(cs.write_track_days("/nonexistent-toganomon-dir", 7))
+
     def test_day_file_is_utc(self):
         self.assertTrue(cs.track_day_file("/x", 1796169599).endswith("tracks-2026-12-01.jsonl"))   # 23:59:59 UTC
         self.assertTrue(cs.track_day_file("/x", 1796169600).endswith("tracks-2026-12-02.jsonl"))

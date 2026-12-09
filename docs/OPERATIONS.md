@@ -102,6 +102,8 @@ not pulled) fetches them.
   go-arounds come from ADS-B only). It keeps every gate pass: a go-around
   through the gate is an `arr` and a `dep` line here.
 - `events.log`: one line per go-around.
+- `tracks/days.json`: `keep_days` and the UTC days with a day file, for
+  TRACK 3D's day list (rewritten only when it changes).
 - `tracks/tracks-YYYY-MM-DD.jsonl` (`[tracks] keep_days`, default 7; UTC
   day of the movement): one JSON object per arrival or departure, the TRACK
   3D data. Points are in the frame of the runway used (km along, positive
