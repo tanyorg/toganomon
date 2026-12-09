@@ -187,7 +187,9 @@ The day list shows NOW while live (pick it to go back to live) and the
 days with saved tracks, in the page's time zone, with how long they are
 kept (`[tracks] keep_days`); with an older toganomon (no
 `tracks/days.json`) it is a date field. The movement list starts with
-SKY: ALL AIRCRAFT, back to live as well.
+SKY: ALL AIRCRAFT, back to live as well; both halves of a go-around (the
+approach and the climb) are marked [G/A] (a missed approach passed no gate
+and has no row).
 Its buttons are in the top row, by the pickers.
 
 ### Views and buttons

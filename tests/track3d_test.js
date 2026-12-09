@@ -98,6 +98,16 @@ t('offlineHtml: one page, nothing closes a script or the style early', () => {
     assert.ok(html.includes('{ offline: JSON.parse('));
 });
 
+t('gaKeys: both halves of a go-around, nothing else', () => {
+    const arr = T.validateRecord(rec());
+    const dep = T.validateRecord(rec({ kind: 'dep', t: 1796100300, ga: { arr_t: 1796100000 } }));
+    const quick = T.validateRecord(rec({ kind: 'dep', t: 1796100200 }));              // not marked
+    const lone = T.validateRecord(rec({ kind: 'dep', t: 1796100300, hex: 'def456', ga: { arr_t: 1796100000 } }));
+    assert.deepStrictEqual([...T.gaKeys([arr, quick, dep])].sort(), [arr.key, dep.key].sort());
+    assert.deepStrictEqual([...T.gaKeys([lone])], [lone.key]);     // its approach in another file: the climb still marked
+    assert.strictEqual(T.gaKeys([arr, quick]).size, 0);
+});
+
 t('partnerOf: only the climb toganomon marked as a go-around, with its arrival', () => {
     const arr = T.validateRecord(rec());
     const dep = T.validateRecord(rec({ kind: 'dep', t: 1796100300, ga: { arr_t: 1796100000 } }));
