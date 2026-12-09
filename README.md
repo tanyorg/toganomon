@@ -87,6 +87,12 @@ The full tour of the windows and their controls:
   Haneda (**RJTT**), Los Angeles (**KLAX**) and New York JFK (**KJFK**),
   four days of adsb.lol data each.
 
+Ground maps for TRACK 3D are also available for 121 airports in Japan
+([maps-jp-20261209](https://github.com/tanyorg/toganomon/releases/tag/maps-jp-20261209)),
+drawn from public data (OurAirports, OpenStreetMap). They are not
+airports supported by toganomon: use them as a reference when you set up
+your own airport (see [docs/AIRPORTS.md](docs/AIRPORTS.md)).
+
 An airport needs only its ICAO code; to add yours (pull requests welcome),
 see **[docs/AIRPORTS.md](docs/AIRPORTS.md)**.
 
