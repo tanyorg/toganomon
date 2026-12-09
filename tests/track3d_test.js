@@ -113,6 +113,26 @@ t('missedMarks: the arrival whose track holds a missed approach', () => {
     assert.strictEqual(T.missedMarks([arr], null).size, 0);
 });
 
+t('panelsStep: the panels for a saved movement, MAP ONLY again back live', () => {
+    let r = T.panelsStep({ max: true }, 'record');
+    assert.deepStrictEqual([r.max, r.st.auto], [false, true]);                 // MAP ONLY left for it
+    r = T.panelsStep(Object.assign(r.st, { max: false }), 'record');
+    assert.strictEqual(r.max, null);                                           // another one: as it is
+    r = T.panelsStep(r.st, 'live');
+    assert.deepStrictEqual([r.max, r.st.auto], [true, false]);                 // back live: MAP ONLY again
+    // panels open by choice: live leaves them
+    assert.strictEqual(T.panelsStep({ max: false }, 'live').max, null);
+    // MAP ONLY pressed while a saved movement is shown: kept for the next ones
+    r = T.panelsStep({ max: false, auto: true }, 'user', true, true);
+    assert.deepStrictEqual(r.st, { max: true, auto: false, keep: true });
+    assert.strictEqual(T.panelsStep(r.st, 'record').max, null);
+    r = T.panelsStep(r.st, 'live');
+    assert.deepStrictEqual([r.max, r.st.keep], [null, false]);                 // live forgets it
+    // ALL PANELS pressed for a saved movement: not taken back live
+    r = T.panelsStep({ max: false, auto: true }, 'user', false, true);
+    assert.strictEqual(T.panelsStep(r.st, 'live').max, null);
+});
+
 t('gaKeys: both halves of a go-around, nothing else', () => {
     const arr = T.validateRecord(rec());
     const dep = T.validateRecord(rec({ kind: 'dep', t: 1796100300, ga: { arr_t: 1796100000 } }));
