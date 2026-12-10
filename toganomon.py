@@ -908,6 +908,8 @@ def record_movements(state, hx, events, now):
 
 
 def load_trace(path):
+    if path is None:
+        return None
     try:
         with open(path, "rb") as f:
             raw = f.read()
@@ -1020,7 +1022,19 @@ def check_report(results):
     return lines
 
 
+# readsb's hex: 24-bit address, ~ for a non-ICAO one. Anything else never
+# becomes part of a file name.
+HEX_RE = re.compile(r"~?[0-9a-f]{6}")
+
+
+def good_hex(hx):
+    return isinstance(hx, str) and HEX_RE.fullmatch(hx) is not None
+
+
 def trace_path(hx, kind):
+    """readsb's trace file of hx; None for a hex not in readsb's form."""
+    if not good_hex(hx) or kind not in ("full", "recent"):
+        return None
     return os.path.join(TRACES_DIR, hx[-2:], f"trace_{kind}_{hx}.json")
 
 
@@ -1029,7 +1043,7 @@ def candidates(snapshot, alt_offset=0.0):
     out = []
     for a in snapshot.get("aircraft", []):
         hx, lat, lon, alt = a.get("hex"), a.get("lat"), a.get("lon"), a.get("alt_baro")
-        if not isinstance(hx, str) or not isinstance(lat, (int, float)) or not isinstance(lon, (int, float)):
+        if not good_hex(hx) or not isinstance(lat, (int, float)) or not isinstance(lon, (int, float)):
             continue
         if not MLAT_ON and a.get("type") == "mlat":
             continue
