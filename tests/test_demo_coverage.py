@@ -71,6 +71,7 @@ class TestPage(unittest.TestCase):
         c = back["coverage"]
         self.assertEqual((c["cells"], c["days"], c["note"], back["coverageOn"]),
                          ([[0, 2, 0, 10, 5, 3]], ["2026-12-01", "2026-12-03"], "only along this track", True))
+        self.assertEqual(back["coverageMax"], 45000)                    # opens at ALL
         self.assertTrue(got.endswith("<script>boot</script>\n"))
 
 
