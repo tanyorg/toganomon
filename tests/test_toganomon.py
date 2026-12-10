@@ -264,6 +264,18 @@ class Movements(unittest.TestCase):
         moves += [[now - 200, "dep", "34", "c"]]
         self.assertEqual(cs.runways_in_use(moves, now), {"arr": ["16"], "dep": ["34"]})
 
+    def test_hex_in_file_names(self):
+        # only readsb's form becomes part of a path: 6 hex digits, ~ for non-ICAO
+        self.assertTrue(cs.trace_path("abcdef", "full").endswith(os.path.join("ef", "trace_full_abcdef.json")))
+        self.assertTrue(cs.trace_path("~1a2b3c", "recent").endswith(os.path.join("3c", "trace_recent_~1a2b3c.json")))
+        for bad in ("../../etc/passwd", "abcde", "ABCDEF", "abcdef/..", "abcdefa", "", None, 123):
+            self.assertIsNone(cs.trace_path(bad, "full"), bad)
+        self.assertIsNone(cs.trace_path("abcdef", "../x"))
+        self.assertIsNone(cs.load_trace(None))
+        at = {"lat": cs.ARP_LAT, "lon": cs.ARP_LON, "alt_baro": "ground"}
+        snap = {"now": 0, "aircraft": [dict(at, hex="../../x"), dict(at, hex="86803b")]}
+        self.assertEqual(cs.candidates(snap), ["86803b"])
+
     def test_backfill_then_recent(self):
         with tempfile.TemporaryDirectory() as d:
             old = cs.TRACES_DIR
