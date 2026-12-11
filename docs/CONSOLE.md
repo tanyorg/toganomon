@@ -298,6 +298,28 @@ turning the view with the mouse stayed smooth. The lines are now thinned
 longer lines. `../console/track3d-bench.html?n=500&labels=1` measures it on
 your own computer with made-up aircraft; nothing is fetched or sent.
 
+## pocket (a phone)
+
+`pocket.html` (`http://<host>:8080/pocket.html` with Docker) is the
+console for a phone: what a glance needs on one screen, nothing to open or
+move. From the top:
+
+- the airport, UTC and the browser's time (one clock when the browser is
+  on UTC; `?tz=` as for the console), and **3D**;
+- the latest go-around, for 30 minutes after it;
+- METAR and TAF decoded as in the header; a tap shows the raw reports;
+- RWY/WIND and LAST 24H side by side (MLAT ONLY and RECEIVER included);
+- the last five movements: time, ARR/DEP, runway, callsign, type,
+  registration and source.
+
+The same files as the console, read every 30 s (the weather every 5
+minutes). **3D** opens `pocket-3d.html`: TRACK 3D alone, its view most of
+the screen high, on the live sky; the movement picker, the side panel and
+the time strip are below it. A drag inside the view turns it; scroll the
+page outside it. **← POCKET** goes back.
+
+On an iPhone, Safari's *Add to Home Screen* keeps it one tap away.
+
 ## The map is tar1090
 
 toganomon only tells it which aircraft, day, time span and zoom to show;
