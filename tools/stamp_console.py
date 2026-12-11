@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Set ?v= on the console's own scripts and stylesheets in console/index.html.
+"""Set ?v= on the console's own scripts and stylesheets in its pages
+(console/*.html: the console, pocket, pocket-3d, ...).
 
 Each local reference (src="x.js", href="x.css", and /web/... for the
 go-around view parts) gets ?v=<the first 8 hex digits of the file's
@@ -16,12 +17,17 @@ import re
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
-PAGE = os.path.join(ROOT, "console", "index.html")
+CONSOLE = os.path.join(ROOT, "console")
+
+
+def pages():
+    """The console's pages, console/*.html."""
+    return sorted(os.path.join(CONSOLE, f) for f in os.listdir(CONSOLE) if f.endswith(".html"))
 REF = re.compile(r'(?P<attr>src|href)="(?P<path>[^":?#]+\.(?:js|css))(?:\?v=[0-9a-f]*)?"')
 
 
 def local_file(path):
-    """The file a reference in console/index.html names, or None."""
+    """The file a reference in a console page names, or None."""
     if path.startswith("/web/"):
         return os.path.join(ROOT, "web", path[len("/web/"):])
     if path.startswith("/") or "//" in path:
@@ -54,18 +60,22 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description="Set ?v= on the console's scripts and stylesheets.")
     ap.add_argument("--check", action="store_true", help="only report references that are not up to date")
     args = ap.parse_args(argv)
-    with open(PAGE, encoding="utf-8") as f:
-        text = f.read()
-    new, changed = stamp(text)
-    if args.check:
-        for p in changed:
-            print(f"console/index.html: {p} needs a new ?v= (run tools/stamp_console.py)")
-        return 1 if changed else 0
-    if changed:
-        with open(PAGE, "w", encoding="utf-8") as f:
-            f.write(new)
-    print(f"console/index.html: {len(changed)} reference(s) updated")
-    return 0
+    stale = 0
+    for page in pages():
+        name = os.path.relpath(page, ROOT)
+        with open(page, encoding="utf-8") as f:
+            text = f.read()
+        new, changed = stamp(text)
+        if args.check:
+            for p in changed:
+                print(f"{name}: {p} needs a new ?v= (run tools/stamp_console.py)")
+            stale += len(changed)
+            continue
+        if changed:
+            with open(page, "w", encoding="utf-8") as f:
+                f.write(new)
+        print(f"{name}: {len(changed)} reference(s) updated")
+    return 1 if stale else 0
 
 
 if __name__ == "__main__":

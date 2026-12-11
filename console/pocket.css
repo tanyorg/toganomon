@@ -1,0 +1,62 @@
+/* toganomon pocket (pocket.html): one phone screen, the console's colours */
+:root { color-scheme: dark; }
+body {
+    margin: 0;
+    padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right))
+             max(10px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+    background: #0d1117; color: #c9d1d9;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 12px;
+    display: flex; flex-direction: column; gap: 5px;
+    -webkit-text-size-adjust: 100%;
+}
+.pk-top { display: flex; align-items: center; gap: 12px; padding: 2px 2px 0; }
+.pk-icao { font-size: 20px; font-weight: 700; letter-spacing: 0.04em; color: #e6edf3; }
+.pk-clock { display: flex; align-items: baseline; gap: 4px; }
+.pk-clock[hidden] { display: none; }
+.pk-clock i { font-style: normal; font-size: 10px; color: #8b949e; }
+.pk-clock b { font-size: 15px; font-weight: 600; color: #e6edf3; }
+.pk-clock:first-of-type b { color: #58a6ff; }
+.pk-3d { margin-left: auto; color: #58a6ff; text-decoration: none; font-weight: 700;
+    border: 1px solid #30363d; border-radius: 4px; padding: 3px 10px; }
+
+.pk-card { background: #161b22; border: 1px solid #30363d; border-radius: 6px; padding: 4px 6px; min-width: 0; }
+.pk-card h2 { margin: 0 0 3px; font-size: 10px; font-weight: 600; color: #8b949e; letter-spacing: 0.08em; }
+.pk-none { color: #6e7681; }
+
+/* the latest go-around: the console's G/A amber */
+.pk-ga { border: 1px solid #d29922; background: rgba(210, 153, 34, 0.12); border-radius: 6px; padding: 4px 7px; }
+.pk-ga-title { color: #e3b341; font-weight: 700; }
+.pk-ga-out { color: #c9d1d9; }
+
+/* METAR / TAF: one row each, blocks wrap */
+.pk-wx { cursor: pointer; }
+.pk-row { display: flex; flex-wrap: wrap; gap: 1px 9px; align-items: baseline; line-height: 1.45; }
+.pk-row + .pk-row { margin-top: 2px; }
+.pk-k { color: #8b949e; font-weight: 700; font-size: 10px; width: 38px; }
+.pk-b i { font-style: normal; color: #8b949e; font-size: 10px; margin-right: 3px; }
+.pk-b b { font-weight: 500; color: #e6edf3; }
+.pk-b.stale-warn b { color: #d29922; }
+.pk-b.stale-alert b { color: #f85149; }
+.pk-raw { margin: 4px 0 0; white-space: pre-wrap; word-break: break-word; font: inherit; font-size: 11px; color: #c9d1d9;
+    border-top: 1px solid #30363d; padding-top: 4px; }
+
+/* RWY/WIND | LAST 24H */
+.pk-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px; }
+.pk-pair .wind-panel { padding: 0; }
+/* a narrow half: the MLAT ONLY counts go under their label instead of being cut */
+.pk-pair .st-row { flex-wrap: wrap; }
+.pk-pair .st-row dd { margin-left: auto; }
+
+/* MOVEMENTS: one line a movement */
+.pk-mv { display: grid; grid-template-columns: 3.3em 2.4em 2.2em minmax(0, 1fr) 3.4em 4.6em 3.6em; gap: 6px;
+    line-height: 1.5; white-space: nowrap; }
+.pk-mv span { overflow: hidden; text-overflow: ellipsis; }
+.pk-mv.mv-arr .pk-dir { color: #58a6ff; }
+.pk-mv.mv-dep .pk-dir { color: #3fb950; }
+.pk-flight { color: #e6edf3; font-weight: 600; }
+.pk-time, .pk-type, .pk-reg, .pk-src { color: #8b949e; }
+.pk-mlat .pk-src { color: #bc8cff; }
+
+.pk-foot { text-align: right; }
+.pk-foot a { color: #58a6ff; text-decoration: none; font-size: 11px; }

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""tools/stamp_console.py: the ?v= in console/index.html are up to date."""
+"""tools/stamp_console.py: the ?v= in the console's pages are up to date."""
 import importlib.util
 import os
 import unittest
@@ -11,11 +11,15 @@ spec.loader.exec_module(sc)
 
 
 class StampConsole(unittest.TestCase):
-    def test_index_is_up_to_date(self):
+    def test_pages_are_up_to_date(self):
         # fails after a change to console/ or web/: run tools/stamp_console.py
-        with open(sc.PAGE, encoding="utf-8") as f:
-            _, changed = sc.stamp(f.read())
-        self.assertEqual(changed, [])
+        names = [os.path.basename(p) for p in sc.pages()]
+        self.assertIn("index.html", names)
+        self.assertIn("pocket.html", names)
+        for page in sc.pages():
+            with open(page, encoding="utf-8") as f:
+                _, changed = sc.stamp(f.read())
+            self.assertEqual(changed, [], page)
 
     def test_stamp(self):
         text = ('<script src="wind.js"></script><script src="/web/goaround.js?v=00000000"></script>'

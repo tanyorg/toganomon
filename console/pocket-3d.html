@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#0a0e13">
+    <title>toganomon pocket · TRACK 3D</title>
+    <meta name="apple-mobile-web-app-title" content="pocket 3D">
+    <link rel="icon" type="image/svg+xml" href="favicon.svg">
+    <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+    <link rel="apple-touch-icon" href="apple-touch-icon.png">
+    <link rel="stylesheet" href="track3d.css?v=7b5c3f0b">
+    <style>
+        :root { color-scheme: dark; }
+        body {
+            margin: 0; background: #0a0e13; color: #c9d1d9;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+            padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right))
+                     max(14px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+        }
+        .bar { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; font-size: 12px; }
+        .bar a { color: #58a6ff; text-decoration: none; padding: 4px 0; }
+        .bar span { color: #8b949e; font-weight: 700; letter-spacing: 0.06em; }
+        /* The page scrolls: the 3D view takes most of the screen, the side
+           panel and the time strip follow; a drag inside the view turns it */
+        #t3 { height: auto; }
+        #t3 .t3-main { flex: none; grid-template-columns: minmax(0, 1fr); grid-template-rows: 62svh auto; }
+        #t3 .t3-list { max-height: 40svh; }
+    </style>
+</head>
+<body>
+    <div class="bar"><a href="pocket.html">← POCKET</a><span>TRACK 3D</span></div>
+    <div id="t3"></div>
+
+<script src="clock.js?v=4d61bac0"></script>
+<script src="routes.js?v=cb5bfc48"></script>
+<script src="lib/three-0.147.0/three.min.js?v=f34446bf"></script>
+<script src="lib/three-0.147.0/OrbitControls.js?v=b4c6e53f"></script>
+<script src="lib/three-0.147.0/LineSegmentsGeometry.js?v=3d263747"></script>
+<script src="lib/three-0.147.0/LineGeometry.js?v=b8597c1a"></script>
+<script src="lib/three-0.147.0/LineMaterial.js?v=d8c893e2"></script>
+<script src="lib/three-0.147.0/LineSegments2.js?v=281c6bc3"></script>
+<script src="lib/three-0.147.0/Line2.js?v=69ea3ded"></script>
+<script src="track3d.js?v=a9aee447"></script>
+<script>
+// toganomon pocket's TRACK 3D: the console's sources, opening on the live sky.
+(() => {
+    const DATA = '/toganomon/';
+    const q = new URLSearchParams(location.search);
+    const view = Track3D.mount(document.getElementById('t3'), {
+        base: DATA + 'tracks/', timeZone: q.get('tz') || Clock.browserZone(), goArounds: DATA + 'go-arounds.json',
+        aircraft: '/tar1090/data/aircraft.json', traces: '/tar1090/data/traces/', routes: { base: DATA + 'routes/' },
+    });
+    // the airport (its ground map, runways and reference point) from go-arounds.json
+    async function loadAirport() {
+        try {
+            const res = await fetch(DATA + 'go-arounds.json', { cache: 'no-store' });
+            const a = res.ok ? (await res.json()).airport : null;
+            if (a && a.icao && Array.isArray(a.runways)) {
+                view.setMap(`${DATA}track3d-map-${a.icao}.json`);
+                view.setArp(a.arp);
+                view.setAirport({ icao: a.icao, runways: a.runways });
+                return;
+            }
+        } catch (e) { /* not written yet */ }
+        setTimeout(loadAirport, 15000);
+    }
+    loadAirport();
+    view.openSky();
+})();
+</script>
+</body>
+</html>
