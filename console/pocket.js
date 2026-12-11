@@ -10,7 +10,12 @@
 //   RWY/WIND | LAST 24H side by side
 //   the last five movements
 //
-//   Pocket.start({ timeZone })    // pocket.html; default ?tz= or the browser's
+//   Pocket.start({
+//       timeZone: 'Asia/Tokyo',   // default ?tz= or the browser's
+//       urls: { goArounds, movements, summary, metar, taf },  // default under /toganomon/
+//       chime() {},               // a new go-around (default GoAroundView.chime(); ?chime=0: none)
+//   });
+// A page of its own can put more cards around these (the element ids below).
 //
 // Pocket.recent, Pocket.gaStrip and Pocket.wxRows do not touch the DOM
 // (tests/console_test.js).
@@ -56,6 +61,11 @@
     function start(options) {
         const q = new URLSearchParams(root.location.search);
         const o = Object.assign({ timeZone: q.get('tz') || root.Clock.browserZone() }, options || {});
+        const url = Object.assign({ goArounds: DATA + 'go-arounds.json', movements: DATA + 'movements.json',
+            summary: DATA + 'summary.json', metar: DATA + 'metar.txt', taf: DATA + 'taf.txt' }, o.urls || {});
+        const chimeOn = q.get('chime') !== '0';
+        const chime = o.chime || (() => G().chime());
+        if (chimeOn) root.document.addEventListener('pointerdown', () => G().unlockChime(), { once: true });
         const $ = id => root.document.getElementById(id);
         const el = (tag, cls, text) => {
             const e = root.document.createElement(tag);
@@ -82,7 +92,7 @@
         let stats = null;
         async function loadAirport() {
             try {
-                const a = (await getJson(DATA + 'go-arounds.json')).airport;
+                const a = (await getJson(url.goArounds)).airport;
                 if (a && a.icao) {
                     $('pkIcao').textContent = a.icao;
                     root.document.title = `${a.icao} · toganomon pocket`;
@@ -110,7 +120,7 @@
             $('pkRaw').textContent = `${raw.metar}\n\n${raw.taf}`;
         }
         async function loadWx() {
-            const [m, t] = await Promise.all([getText(DATA + 'metar.txt').catch(() => null), getText(DATA + 'taf.txt').catch(() => null)]);
+            const [m, t] = await Promise.all([getText(url.metar).catch(() => null), getText(url.taf).catch(() => null)]);
             if (m !== null) { metarRaw = m; wind.update({ metar: m }); }
             if (t !== null) tafRaw = t;
             drawWx();
@@ -130,7 +140,7 @@
         }
         async function loadMovements() {
             try {
-                const doc = await getJson(DATA + 'movements.json');
+                const doc = await getJson(url.movements);
                 if (lastDoc === null) {
                     const e = M().lastEvent(doc, o.timeZone);
                     if (e) wind.note(e.kind, e.text);
@@ -144,15 +154,18 @@
                 drawMovements(doc);
             } catch (e) { /* the next round */ }
             try {
-                const s = gaStrip(await getJson(DATA + 'go-arounds.json'), Date.now() / 1000, o.timeZone);
+                const s = gaStrip(await getJson(url.goArounds), Date.now() / 1000, o.timeZone);
                 $('pkGa').hidden = !s;
                 if (s) $('pkGa').replaceChildren(el('div', 'pk-ga-title', s.title + (s.more ? `  (+${s.more})` : '')), el('div', 'pk-ga-out', s.outcome));
             } catch (e) { /* the next round */ }
         }
 
         stats = root.Stats.mount($('pkStats'), {
-            url: DATA + 'summary.json', historyUrl: DATA + 'go-arounds.json', timeZone: o.timeZone, pollMs: POLL_MS,
-            onIncrease: () => loadMovements(),
+            url: url.summary, historyUrl: url.goArounds, timeZone: o.timeZone, pollMs: POLL_MS,
+            onIncrease: () => {
+                if (chimeOn) chime();
+                loadMovements();
+            },
             onRunway: rwy => wind.update({ runway: rwy }),
         });
         loadAirport();

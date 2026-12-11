@@ -313,7 +313,7 @@ move. From the top:
   registration and source.
 
 The same files as the console, read every 30 s (the weather every 5
-minutes). **3D** opens `pocket-3d.html`: TRACK 3D alone, its view most of
+minutes), and the console's chime for a new go-around (`?chime=0`: none). **3D** opens `pocket-3d.html`: TRACK 3D alone, its view most of
 the screen high, on the live sky; the movement picker, the side panel and
 the time strip are below it. A drag inside the view turns it; scroll the
 page outside it. **POCKET**, where **3D** was, goes back.
