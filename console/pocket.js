@@ -1,0 +1,172 @@
+// toganomon pocket: the console's essentials on one phone screen
+// (pocket.html; TRACK 3D on its own page, pocket-3d.html). The same parts as
+// the console (clock.js, wx.js, header.js's weather blocks, wind.js,
+// stats.js, movements.js, web/goaround.js) on the same files under
+// /toganomon/, laid out as a few compact cards:
+//
+//   the airport, UTC and the local time, the POCKET 3D link
+//   the latest go-around (the last 30 min only)
+//   METAR and TAF decoded (a tap: the raw reports)
+//   RWY/WIND | LAST 24H side by side
+//   the last five movements
+//
+//   Pocket.start({ timeZone })    // pocket.html; default ?tz= or the browser's
+//
+// Pocket.recent, Pocket.gaStrip and Pocket.wxRows do not touch the DOM
+// (tests/console_test.js).
+(function (root) {
+    'use strict';
+
+    const DATA = '/toganomon/';
+    const POLL_MS = 30000;           // toganomon writes every minute
+    const WX_MS = 300000;
+    const ROWS = 5;                  // movements shown
+    const GA_SHOW_S = 30 * 60;       // a go-around stays on the strip this long
+    const need = (name, file) => root[name] || (typeof require === 'function' ? require(file) : null);
+    const M = () => need('Movements', './movements.js');
+    const G = () => need('GoAroundView', '../web/goaround.js');
+    const W = () => need('Wx', './wx.js');
+    const H = () => need('Header', './header.js');
+
+    // the newest movements of movements.json, newest first
+    function recent(doc, n = ROWS) {
+        return M().view(doc, 'ALL').rows.slice().sort((a, b) => b.t - a.t).slice(0, n);
+    }
+
+    // { title, outcome, more } for the newest go-around of go-arounds.json
+    // within GA_SHOW_S before now (seconds; a little ahead still counts), or null
+    function gaStrip(gaDoc, now, timeZone) {
+        const list = gaDoc && Array.isArray(gaDoc.go_arounds) ? gaDoc.go_arounds : [];
+        const gas = list.filter(g => g && typeof g.t === 'number' && g.t <= now + 60 && now - g.t <= GA_SHOW_S)
+            .sort((a, b) => b.t - a.t);
+        if (!gas.length) return null;
+        const g = gas[0];
+        return { title: `GO-AROUND  ${G().title(g, timeZone)}`, outcome: G().outcomeText(g, timeZone), more: gas.length - 1 };
+    }
+
+    // the weather card's two rows of blocks (header.js's), [] for a report not there
+    function wxRows(metarRaw, tafRaw, now = new Date()) {
+        const m = metarRaw ? W().parseMetar(metarRaw, now) : null;
+        const f = tafRaw ? W().parseTaf(tafRaw, now) : null;
+        return { metar: H().metarBlocks(m, now), taf: H().tafBlocks(f, now) };
+    }
+
+    // ---- the page ----------------------------------------------------------
+
+    function start(options) {
+        const q = new URLSearchParams(root.location.search);
+        const o = Object.assign({ timeZone: q.get('tz') || root.Clock.browserZone() }, options || {});
+        const $ = id => root.document.getElementById(id);
+        const el = (tag, cls, text) => {
+            const e = root.document.createElement(tag);
+            if (cls) e.className = cls;
+            if (text !== undefined) e.textContent = text;
+            return e;
+        };
+        const getJson = async url => {
+            const res = await fetch(url, { cache: 'no-store' });
+            if (!res.ok) throw new Error(`${url}: ${res.status}`);
+            return res.json();
+        };
+        const getText = async url => {
+            const res = await fetch(url, { cache: 'no-store' });
+            return res.ok ? (await res.text()).trim() : null;
+        };
+
+        root.Clock.start({ utc: $('pkUtc'), local: $('pkLocal'), label: $('pkZone'), timeZone: o.timeZone, seconds: false });
+        // a browser on UTC: one clock is enough
+        if (root.Clock.zoneLabel(o.timeZone) === 'UTC') $('pkLocal').parentNode.hidden = true;
+        const wind = root.Wind.mount($('pkWind'));
+
+        // the airport: its code, the runways on the dial, the caption of LAST 24H
+        let stats = null;
+        async function loadAirport() {
+            try {
+                const a = (await getJson(DATA + 'go-arounds.json')).airport;
+                if (a && a.icao) {
+                    $('pkIcao').textContent = a.icao;
+                    root.document.title = `${a.icao} · toganomon pocket`;
+                    if (stats) stats.setAirport(a.icao);
+                }
+                if (a && Array.isArray(a.runways)) { wind.update({ airport: a }); return; }
+            } catch (e) { /* not written yet */ }
+            setTimeout(loadAirport, 15000);
+        }
+
+        // METAR / TAF: the decoded blocks; a tap shows the raw reports
+        let metarRaw = null, tafRaw = null;
+        const blockEls = blocks => blocks.map(b => {
+            const s = el('span', 'pk-b ' + (b.cls || ''));
+            if (b.k) s.appendChild(el('i', null, b.k));
+            const v = typeof b.v === 'string' ? b.v : b.v.text + (b.v.gust ? ' ' + b.v.gust : '');
+            s.appendChild(el('b', null, v));
+            return s;
+        });
+        function drawWx() {
+            const r = wxRows(metarRaw, tafRaw);
+            $('pkMetar').replaceChildren(el('span', 'pk-k', 'METAR'), ...(r.metar.length ? blockEls(r.metar) : [el('span', 'pk-none', 'NOT AVAILABLE')]));
+            $('pkTaf').replaceChildren(el('span', 'pk-k', 'TAF'), ...(r.taf.length ? blockEls(r.taf) : [el('span', 'pk-none', 'NOT AVAILABLE')]));
+            const raw = H().rawText(metarRaw, tafRaw);
+            $('pkRaw').textContent = `${raw.metar}\n\n${raw.taf}`;
+        }
+        async function loadWx() {
+            const [m, t] = await Promise.all([getText(DATA + 'metar.txt').catch(() => null), getText(DATA + 'taf.txt').catch(() => null)]);
+            if (m !== null) { metarRaw = m; wind.update({ metar: m }); }
+            if (t !== null) tafRaw = t;
+            drawWx();
+        }
+        $('pkWx').addEventListener('click', () => { $('pkRaw').hidden = !$('pkRaw').hidden; });
+
+        // MOVEMENTS: the last few, each new one landing or taking off on the dial
+        let lastDoc = null;
+        function drawMovements(doc) {
+            const rows = recent(doc);
+            $('pkMv').replaceChildren(...(rows.length ? rows.map(m => {
+                const c = M().cells(m, o.timeZone);
+                const r = el('div', `pk-mv mv-${m.kind}` + (m.src === 'mlat' ? ' pk-mlat' : ''));
+                for (const k of ['time', 'dir', 'rwy', 'flight', 'type', 'reg', 'src']) r.appendChild(el('span', 'pk-' + k, c[k]));
+                return r;
+            }) : [el('div', 'pk-none', 'NO MOVEMENTS')]));
+        }
+        async function loadMovements() {
+            try {
+                const doc = await getJson(DATA + 'movements.json');
+                if (lastDoc === null) {
+                    const e = M().lastEvent(doc, o.timeZone);
+                    if (e) wind.note(e.kind, e.text);
+                } else {
+                    M().newMovements(lastDoc, doc).forEach((m, i) => setTimeout(() => {
+                        const p = M().pulseOf(m, o.timeZone);
+                        wind.pulse(p.end, p.kind, p.text);
+                    }, i * 900));
+                }
+                lastDoc = doc;
+                drawMovements(doc);
+            } catch (e) { /* the next round */ }
+            try {
+                const s = gaStrip(await getJson(DATA + 'go-arounds.json'), Date.now() / 1000, o.timeZone);
+                $('pkGa').hidden = !s;
+                if (s) $('pkGa').replaceChildren(el('div', 'pk-ga-title', s.title + (s.more ? `  (+${s.more})` : '')), el('div', 'pk-ga-out', s.outcome));
+            } catch (e) { /* the next round */ }
+        }
+
+        stats = root.Stats.mount($('pkStats'), {
+            url: DATA + 'summary.json', historyUrl: DATA + 'go-arounds.json', timeZone: o.timeZone, pollMs: POLL_MS,
+            onIncrease: () => loadMovements(),
+            onRunway: rwy => wind.update({ runway: rwy }),
+        });
+        loadAirport();
+        loadWx();
+        loadMovements();
+        setInterval(loadWx, WX_MS);
+        setInterval(drawWx, 30000);          // the ages
+        setInterval(loadMovements, POLL_MS);
+    }
+
+    const Pocket = { recent, gaStrip, wxRows, start };
+    if (typeof module !== 'undefined' && module.exports) {
+        module.exports = Pocket;
+    } else {
+        root.Pocket = Pocket;
+    }
+})(typeof window !== 'undefined' ? window : globalThis);

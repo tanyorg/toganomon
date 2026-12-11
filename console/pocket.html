@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#0d1117">
+    <title>toganomon pocket</title>
+    <meta name="apple-mobile-web-app-title" content="pocket">
+    <link rel="icon" type="image/svg+xml" href="favicon.svg">
+    <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+    <link rel="apple-touch-icon" href="apple-touch-icon.png">
+    <link rel="stylesheet" href="stats.css?v=3e7ab781">
+    <link rel="stylesheet" href="wind.css?v=d99efe32">
+    <link rel="stylesheet" href="pocket.css?v=737b0e38">
+</head>
+<body>
+    <!-- toganomon pocket: the observatory in your pocket. One phone screen:
+         the airport and clocks, the latest go-around, METAR / TAF, RWY/WIND
+         next to LAST 24H, the last movements (pocket.js). TRACK 3D on its
+         own page. ADS-B only, like the console: no audio, no datalink. -->
+    <header class="pk-top">
+        <span class="pk-icao" id="pkIcao">----</span>
+        <span class="pk-clock"><i>UTC</i><b id="pkUtc">--:--</b></span>
+        <span class="pk-clock"><i id="pkZone">LCL</i><b id="pkLocal">--:--</b></span>
+        <a class="pk-3d" href="pocket-3d.html">3D</a>
+    </header>
+    <div class="pk-ga" id="pkGa" hidden></div>
+    <section class="pk-card pk-wx" id="pkWx" title="tap: the raw METAR and TAF">
+        <div class="pk-row" id="pkMetar"></div>
+        <div class="pk-row" id="pkTaf"></div>
+        <pre class="pk-raw" id="pkRaw" hidden></pre>
+    </section>
+    <div class="pk-pair">
+        <section class="pk-card"><h2>RWY/WIND</h2><div id="pkWind"></div></section>
+        <section class="pk-card"><h2>LAST 24H</h2><div id="pkStats"></div></section>
+    </div>
+    <section class="pk-card"><h2>MOVEMENTS</h2><div id="pkMv"></div></section>
+    <footer class="pk-foot"><a href="./">CONSOLE ›</a></footer>
+
+<script src="/web/goaround.js?v=4c1c17cf"></script>
+<script src="clock.js?v=4d61bac0"></script>
+<script src="wx.js?v=3b5bf40d"></script>
+<script src="wind.js?v=c55758f3"></script>
+<script src="header.js?v=8f77170d"></script>
+<script src="stats.js?v=551b8a11"></script>
+<script src="movements.js?v=239bcc13"></script>
+<script src="pocket.js?v=9390d88e"></script>
+<script>Pocket.start();</script>
+</body>
+</html>

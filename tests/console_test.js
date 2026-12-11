@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Tests for the DOM-free parts of console/wind.js, console/stats.js,
-// console/clock.js, console/float.js, console/movements.js, console/wx.js, console/routes.js, console/tracked.js and console/console.js. Run: node tests/console_test.js
+// console/clock.js, console/float.js, console/movements.js, console/wx.js, console/routes.js, console/tracked.js, console/console.js and console/pocket.js. Run: node tests/console_test.js
 'use strict';
 const assert = require('assert');
 const path = require('path');
@@ -671,6 +671,29 @@ t('Tracked sortList: by each key, unknowns last going up, a copy, stable', () =>
     const e = { hex: 'e', alt_baro: 9000 };
     assert.strictEqual(hex(TK.sortList([c, e], 'altitude', 'asc')), 'ce');
     assert.strictEqual(hex(TK.sortList([e, c], 'altitude', 'asc')), 'ec');
+});
+const P = require(path.join(__dirname, '..', 'console', 'pocket.js'));
+t('Pocket.recent: the newest movements first, at most n', () => {
+    assert.deepStrictEqual(P.recent(MV).map(m => m.t), [T, T - 60, T - 120, T - 900]);
+    assert.deepStrictEqual(P.recent(MV, 2).map(m => m.t), [T, T - 60]);
+    assert.deepStrictEqual(P.recent({ movements: [] }), []);
+});
+t('Pocket.gaStrip: the newest go-around of the last 30 minutes', () => {
+    const g = (t, flight) => ({ t, flight, rwy: '16', hex: '86804e', outcome: { status: 'pending' } });
+    assert.strictEqual(P.gaStrip(null, T, 'UTC'), null);
+    assert.strictEqual(P.gaStrip({ go_arounds: [g(T - 1801, 'OLD1')] }, T, 'UTC'), null);
+    const s = P.gaStrip({ go_arounds: [g(T - 1200, 'SKY508'), g(T - 60, 'ANA240'), g(T - 4000, 'OLD1')] }, T, 'UTC');
+    assert.ok(s.title.startsWith('GO-AROUND  ') && s.title.includes('ANA240'), s.title);
+    assert.strictEqual(s.more, 1);
+    assert.strictEqual(typeof s.outcome, 'string');
+});
+t('Pocket.wxRows: the header blocks for METAR and TAF', () => {
+    const now = new Date(Date.UTC(2026, 11, 11, 10, 21));
+    const r = P.wxRows('RJFF 111000Z 32004KT 250V360 9999 FEW025 14/06 Q1026', 'TAF RJFF 110505Z 1106/1212 33009KT 9999 FEW020 BECMG 1113/1115 14005KT', now);
+    assert.deepStrictEqual(r.metar.map(b => b.k), ['', 'WIND', 'VIS', 'SKY', 'T/D', 'QNH']);
+    assert.ok(r.metar[0].v.startsWith('1000Z'), r.metar[0].v);
+    assert.deepStrictEqual(r.taf.map(b => b.k), ['', 'VALID', 'WND', 'NEXT']);
+    assert.deepStrictEqual(P.wxRows(null, null, now), { metar: [], taf: [] });
 });
 if (failed) {
     console.log(`${failed} failed`);
