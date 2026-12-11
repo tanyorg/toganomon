@@ -306,6 +306,7 @@
             + `<!-- Saved from toganomon's Track 3D. Includes three.js r147:\n${String(page.license || '').replace(/--/g, '- -')}\n-->\n`
             + `<style>${String(page.css).replace(/<\/(style)/gi, '<\\/$1')}\n`
             + 'html, body { margin: 0; height: 100%; background: #0a0e13; }\n'
+            + 'body { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }\n'
             + '#t3 { height: 100%; box-sizing: border-box; padding: 6px 8px; }</style>\n'
             + '</head><body><div id="t3"></div>\n'
             + page.scripts.map(t => `<script>${js(t)}\n</script>\n`).join('')
@@ -1833,6 +1834,7 @@
                 cx.fillRect(x0, rs.y, w, rs.h);
             }
             cx.globalAlpha = 1;
+            const tags = [];       // [x0, x1, line] of the event tags drawn
             for (const it of items) {
                 const r = ROWY[it.row];
                 if (!r || show[it.row] === false || spanSide(it, T0(), T1())) continue;
@@ -1846,8 +1848,12 @@
                     cx.beginPath(); cx.moveTo(x, ra.y); cx.lineTo(x, ra.y + ra.h); cx.stroke();
                     cx.setLineDash([]); cx.globalAlpha = 1;
                     // the tag right of its line, or left of it near the right edge
-                    const tw = cx.measureText(it.tag).width;
-                    cx.fillStyle = COL.event; cx.fillText(it.tag, x + 3 + tw > SW - GR ? x - 3 - tw : x + 3, ra.y + 6);
+                    // (one line lower when it would overlap a tag already drawn)
+                    const tw = cx.measureText(it.tag).width, tx = x + 3 + tw > SW - GR ? x - 3 - tw : x + 3;
+                    let line = 0;
+                    while (line < 3 && tags.some(g => g[2] === line && tx < g[1] + 4 && tx + tw + 4 > g[0])) line++;
+                    tags.push([tx, tx + tw, line]);
+                    cx.fillStyle = COL.event; cx.fillText(it.tag, tx, ra.y + 6 + line * 11);
                 }
                 if (sel === it) {
                     cx.strokeStyle = COL.cursor; cx.lineWidth = 1.5;
@@ -3009,9 +3015,13 @@
             cv.height = Math.round(SH * dpr);
             drawStrip();
         }
+        // the map's attribution just above the legend (it wraps on a narrow view)
+        const legendEl = $('.t3-legend'), attrEl = $('.t3-attr');
+        const placeAttr = () => { attrEl.style.bottom = `${legendEl.offsetHeight + 8}px`; };
         if (typeof ResizeObserver !== 'undefined') {
             new ResizeObserver(resize).observe(gl);
             new ResizeObserver(resize).observe(cv);
+            new ResizeObserver(placeAttr).observe(legendEl);
         }
         let last = performance.now();
         const ease = x => (x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2);
