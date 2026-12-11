@@ -310,7 +310,8 @@ move. From the top:
 - METAR and TAF decoded as in the header; a tap shows the raw reports;
 - RWY/WIND and LAST 24H side by side (MLAT ONLY and RECEIVER included);
 - the last five movements: time, ARR/DEP, runway, callsign, type,
-  registration and source.
+  registration and source;
+- at the foot, toganomon-pocket and its version, and the way to the console.
 
 The same files as the console, read every 30 s (the weather every 5
 minutes), and the console's chime for a new go-around (`?chime=0`: none). **3D** opens `pocket-3d.html`: TRACK 3D alone, its view most of

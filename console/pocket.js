@@ -14,6 +14,8 @@
 //       timeZone: 'Asia/Tokyo',   // default ?tz= or the browser's
 //       urls: { goArounds, movements, summary, metar, taf },  // default under /toganomon/
 //       chime() {},               // a new go-around (default GoAroundView.chime(); ?chime=0: none)
+//       name: 'toganomon-pocket', // the software and its version at the foot (#pkVer);
+//       version: 'v0.9.0',        //   default version.js's; name null: the page writes it
 //   });
 // A page of its own can put more cards around these (the element ids below).
 //
@@ -63,6 +65,10 @@
         const o = Object.assign({ timeZone: q.get('tz') || root.Clock.browserZone() }, options || {});
         const url = Object.assign({ goArounds: DATA + 'go-arounds.json', movements: DATA + 'movements.json',
             summary: DATA + 'summary.json', metar: DATA + 'metar.txt', taf: DATA + 'taf.txt' }, o.urls || {});
+        const ver = $('pkVer');
+        if (ver && o.name !== null) {
+            ver.textContent = `${o.name || 'toganomon-pocket'} ${o.version || (root.TOGANOMON_VERSION ? 'v' + root.TOGANOMON_VERSION : '')}`.trim();
+        }
         const chimeOn = q.get('chime') !== '0';
         const chime = o.chime || (() => G().chime());
         if (chimeOn) root.document.addEventListener('pointerdown', () => G().unlockChime(), { once: true });
