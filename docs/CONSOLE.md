@@ -9,6 +9,8 @@ what toganomon is and how to start it.
 - [The windows](#the-windows): RWY/WIND, LAST 24H, GO-AROUNDS, MOVEMENTS,
   TRACKED AIRCRAFT, FLIGHT
 - [TRACK 3D](#track-3d): views, the live sky, playback, SAVE, MLAT, COVERAGE
+- [pocket (a phone)](#pocket-a-phone): one screen, its 3D, its cards on a
+  page of your own
 - [The map is tar1090](#the-map-is-tar1090)
 
 ## What counts as a go-around
@@ -314,12 +316,35 @@ move. From the top:
 - at the foot, toganomon-pocket and its version, and the way to the console.
 
 The same files as the console, read every 30 s (the weather every 5
-minutes), and the console's chime for a new go-around (`?chime=0`: none). **3D** opens `pocket-3d.html`: TRACK 3D alone, its view most of
-the screen high, on the live sky; the movement picker, the side panel and
-the time strip are below it. A drag inside the view turns it; scroll the
-page outside it. **POCKET**, where **3D** was, goes back.
+minutes). A new go-around chimes as on the console (after the first tap,
+as browsers require; `?chime=0` turns it off).
 
-On an iPhone, Safari's *Add to Home Screen* keeps it one tap away.
+**3D** opens `pocket-3d.html`: TRACK 3D alone, its view most of the
+screen high, on the live sky; the movement picker, the side panel and the
+time strip are below it. A drag inside the view turns it; scroll the page
+outside it. **POCKET**, in the same corner as **3D**, goes back.
+
+On an iPhone, Safari's *Add to Home Screen* keeps it one tap away (named
+"pocket").
+
+### pocket's cards on a page of your own
+
+`pocket.js` fills the elements of `pocket.html` by id (`pkIcao`, `pkUtc`,
+`pkZone`, `pkLocal`, `pkGa`, `pkWx`, `pkMetar`, `pkTaf`, `pkRaw`, `pkWind`,
+`pkStats`, `pkMv`, `pkVer`), so a page of your own can keep them and put
+its own cards around them. `Pocket.start` takes:
+
+```js
+Pocket.start({
+    timeZone: 'Asia/Tokyo',          // default ?tz= or the browser's
+    urls: {                          // default: the files under /toganomon/
+        goArounds: 'go-arounds.json', movements: 'movements.json',
+        summary: 'summary.json', metar: 'metar.txt', taf: 'taf.txt',
+    },
+    chime: () => GoAroundView.chime(),   // what a new go-around plays
+    name: 'my-pocket', version: '1.0',   // the foot; name: null leaves #pkVer to the page
+});
+```
 
 ## The map is tar1090
 
