@@ -65,14 +65,15 @@
         const o = Object.assign({ timeZone: q.get('tz') || root.Clock.browserZone() }, options || {});
         const url = Object.assign({ goArounds: DATA + 'go-arounds.json', movements: DATA + 'movements.json',
             summary: DATA + 'summary.json', metar: DATA + 'metar.txt', taf: DATA + 'taf.txt' }, o.urls || {});
-        const ver = $('pkVer');
-        if (ver && o.name !== null) {
-            ver.textContent = `${o.name || 'toganomon-pocket'} ${o.version || (root.TOGANOMON_VERSION ? 'v' + root.TOGANOMON_VERSION : '')}`.trim();
-        }
         const chimeOn = q.get('chime') !== '0';
         const chime = o.chime || (() => G().chime());
         if (chimeOn) root.document.addEventListener('pointerdown', () => G().unlockChime(), { once: true });
         const $ = id => root.document.getElementById(id);
+        // the foot: the software and its version (after $, which it needs)
+        const ver = $('pkVer');
+        if (ver && o.name !== null) {
+            ver.textContent = `${o.name || 'toganomon-pocket'} ${o.version || (root.TOGANOMON_VERSION ? 'v' + root.TOGANOMON_VERSION : '')}`.trim();
+        }
         const el = (tag, cls, text) => {
             const e = root.document.createElement(tag);
             if (cls) e.className = cls;
