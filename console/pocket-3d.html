@@ -19,8 +19,10 @@
                      max(14px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
         }
         .bar { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; font-size: 12px; }
-        .bar a { color: #58a6ff; text-decoration: none; padding: 4px 0; }
         .bar span { color: #8b949e; font-weight: 700; letter-spacing: 0.06em; }
+        /* the same button as pocket's 3D, in the same place: a tap goes back and forth */
+        .bar a { margin-left: auto; color: #58a6ff; text-decoration: none; font-weight: 700;
+            border: 1px solid #30363d; border-radius: 4px; padding: 3px 10px; }
         /* The page scrolls: the 3D view takes most of the screen, the side
            panel and the time strip follow; a drag inside the view turns it */
         #t3 { height: auto; }
@@ -29,7 +31,7 @@
     </style>
 </head>
 <body>
-    <div class="bar"><a href="pocket.html">← POCKET</a><span>TRACK 3D</span></div>
+    <div class="bar"><span>TRACK 3D</span><a href="pocket.html">POCKET</a></div>
     <div id="t3"></div>
 
 <script src="clock.js?v=4d61bac0"></script>
