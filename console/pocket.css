@@ -58,5 +58,6 @@ body {
 .pk-time, .pk-type, .pk-reg, .pk-src { color: #8b949e; }
 .pk-mlat .pk-src { color: #bc8cff; }
 
-.pk-foot { text-align: right; }
+.pk-foot { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.pk-ver { color: #6e7681; font-size: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .pk-foot a { color: #58a6ff; text-decoration: none; font-size: 11px; }
