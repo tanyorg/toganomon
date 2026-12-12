@@ -39,6 +39,8 @@
 //   option onShow(rec)                 // what is shown changed: its record
 //                                      // ({ hex, flight, kind, ... }) or null (SKY, nothing)
 //   (readsb's), arp: [lat, lon] (else the map's or coverage's)
+//   metar: 'metar.txt' (the airport's latest METAR, raw) for WIND; metarText:
+//   a METAR used as it is instead (to try the levels), read only from here
 //   routes: { base: '/routes/', codes: 'icao' } (console/routes.js loaded):
 //   the route in the live labels and when pointed at, " ?" when the
 //   aircraft is far off it (Routes.check); an ICAO / IATA button
@@ -87,6 +89,14 @@
 // LABELS on: each of them, and the one shown, carries its callsign and
 // height all the time (off: only when pointed at); remembered in the browser like COVERAGE.
 // COVERAGE on or off is remembered in the browser (localStorage).
+// WIND (live, with the metar option and the airport): a white ring lying
+// flat round each aircraft landing or taking off (in the air, within
+// WIND_NM, at most WIND_FT up, along a runway within WIND_TRACK_DEG),
+// beating "lub-dub" faster and wider with the level of the METAR wind on
+// that runway: windLevel, the same levels as wind_log.py records (gust
+// crosswind WIND_XW_KT, tailwind WIND_TW_KT; level 4 rare on purpose).
+// No colour: colour is the height. With prefers-reduced-motion the ring
+// stands still, thicker by level. Off at first; remembered like COVERAGE.
 // MLAT off (for screenshots to share) leaves out what MLAT placed: the
 // sky's aircraft whose position is MLAT's, a track's MLAT points and the
 // movements seen by MLAT. Only the view: toganomon.py, the lists, the counts
@@ -169,6 +179,17 @@
     const GA_PAIR_S = 900;            // arrival -> departure of one go-around, at most
     const GA_LOOP_S = 3600;           // go-around climb -> the next arrival of the loop, at most
     const KM_PER_DEG = 111.2;
+    // WIND (windLevel, windRunway, windRings): the levels as wind_log.py's
+    const WIND_XW_KT = [10, 15, 20, 25];  // crosswind (at the gust) at or above: level 1-4 (4: rare on purpose)
+    const WIND_TW_KT = [5, 10];           // tailwind (at the gust) at or above: level 1-2
+    const WIND_NM = 10;                   // ringed: within this of the reference point,
+    const WIND_FT = 3000;                 // at most this above the airport,
+    const WIND_TRACK_DEG = 30;            // along a runway within this
+    const WIND_PERIOD_S = [0, 2.0, 1.2, 0.8, 0.7];   // a beat this often, by level (0: no ring)
+    const WIND_RMAX = [0, 1.9, 2.6, 3.4, 4.4];       // a ring at its widest, in marker sizes
+    const WIND_DUB_S = 0.22;              // the beat's second ring after the first
+    const WIND_KEY = 'toganomon.track3d.wind';       // 'on' / 'off'
+    const WIND_METAR_S = 300;             // the METAR read again this often
     const FT_KM = 0.0003048;
 
     // ---------- validation ----------
@@ -447,6 +468,74 @@
             if (ft <= a1) { hue = h0 + (h1 - h0) * (Math.max(ft, a0) - a0) / (a1 - a0); break; }
         }
         return [Math.round(hue * 10) / 10, 88, 55];
+    }
+
+    // ---------- WIND: a beating ring round each aircraft landing or taking off ----------
+
+    // The wind of a METAR (its first wind group, before RMK or a trend) in
+    // knots: { dir (true; null for VRB), spd, gust (null without) }, or null.
+    function metarWind(metar) {
+        if (typeof metar !== 'string') return null;
+        for (const t of metar.trim().split(/\s+/)) {
+            if (t === 'RMK' || t === 'NOSIG' || t === 'BECMG' || t === 'TEMPO') break;
+            const m = t.match(/^(\d{3}|VRB)(\d{2,3})(?:G(\d{2,3}))?(KT|MPS)$/);
+            if (!m) continue;
+            const k = m[4] === 'MPS' ? 1.944 : 1;
+            return { dir: m[1] === 'VRB' ? null : +m[1] % 360, spd: Math.round(+m[2] * k),
+                gust: m[3] ? Math.round(+m[3] * k) : null };
+        }
+        return null;
+    }
+
+    // The level (0-4) of a wind on a runway flown at true track: from the
+    // crosswind and tailwind at the gust speed (the steady speed without a
+    // gust), as wind_log.py records it for every movement. null: no level
+    // (no wind, or a variable one: VRB).
+    function windLevel(wind, track) {
+        if (!wind || wind.dir === null || !isNum(track)) return null;
+        const v = isNum(wind.gust) ? wind.gust : wind.spd;
+        const a = (wind.dir - track) * Math.PI / 180;
+        const xw = Math.abs(Math.round(v * Math.sin(a))), tw = Math.max(0, -Math.round(v * Math.cos(a)));
+        const n = (ks, x) => ks.filter(k => x >= k).length;
+        return Math.max(n(WIND_XW_KT, xw), n(WIND_TW_KT, tw));
+    }
+
+    // The true track of the runway an aircraft of aircraft.json is landing
+    // on or taking off from, or null: in the air within WIND_NM of the
+    // reference point, at most WIND_FT above the airport, its track within
+    // WIND_TRACK_DEG of a runway end's (runways: go-arounds.json's airport).
+    function windRunway(ac, ctx, runways) {
+        if (!ac || !isNum(ac.lat) || !isNum(ac.lon) || !isNum(ac.track) || !ctx || !Array.isArray(ctx.arp)) return null;
+        const h = heightOf(ac.alt_baro, ctx);
+        if (h === null || ac.alt_baro === 'ground' || h > WIND_FT) return null;
+        const [n, e] = enOf(ac.lat, ac.lon, ctx.arp);
+        if (Math.hypot(n, e) > WIND_NM * NM_KM) return null;
+        let best = null, off = WIND_TRACK_DEG;
+        for (const r of Array.isArray(runways) ? runways : []) {
+            if (!r || !isNum(r.true_track)) continue;
+            for (const t of [r.true_track % 360, (r.true_track + 180) % 360]) {
+                const d = Math.abs(((ac.track - t) % 360 + 540) % 360 - 180);
+                if (d <= off) { off = d; best = t; }
+            }
+        }
+        return best;
+    }
+
+    // The rings alive at time t (s) for a level: [{ age 0..1, second }].
+    // Two to a beat ("lub-dub", the second WIND_DUB_S after the first),
+    // a beat every WIND_PERIOD_S[level]; phase keeps aircraft out of step.
+    function windRings(t, level, phase) {
+        const p = WIND_PERIOD_S[level];
+        if (!p || !isNum(t)) return [];
+        const life = Math.min(0.9, p * 0.75), out = [], ph = isNum(phase) ? phase : 0;
+        for (let k = -2; k <= 0; k++) {
+            const base = (Math.floor((t + ph) / p) + k) * p - ph;
+            for (const s of [0, WIND_DUB_S]) {
+                const age = (t - base - s) / life;
+                if (age >= 0 && age < 1) out.push({ age, second: s > 0 });
+            }
+        }
+        return out;
     }
 
     // The other aircraft's lines, from one aircraft.json: trails (Map hex ->
@@ -1042,6 +1131,7 @@
         liveArp, validateRecord, mlatPos, noMlatDoc, noMlatRecord, parseLines, parseFile, saveDoc, saveName, offlineHtml, dayName, dayOptions, localDay, zoneOffset, partnerOf, gaKeys, missedMarks, panelsStep, chainOf, reframe,
         phaseAt, buildSamples, segments, sampleAt, oppositeEnd, groundFrame, spanSide, movementItems, clock, day, copyText, esc, addLayer,
         parseCoverage, coverageBoxes, hasDay, GAP_S, MAX_POINTS, COV_LEVELS, COV_MIN_BAD,
+        metarWind, windLevel, windRunway, windRings, WIND_PERIOD_S, WIND_XW_KT, WIND_TW_KT,
         enOf, heightOf, fromTrace, livePoint, liveState, liveList, altHsl, skyUpdate, trailBuf, trailSync, pendRange, OTHERS_KEEP_S, OTHERS_GAP_S, OTHERS_EVERY_S, LIVE_FREEZE_S, FLY_MAX_POINTS, FLY_LEG_GAP_S,
     };
     if (typeof module !== 'undefined' && module.exports) {
@@ -1078,7 +1168,7 @@
     <span class="t3-grp"><button type="button" data-view="3d">3D</button><button type="button" data-view="2d" title="A plan view: one scale over the whole screen">2D</button></span>
     <span class="t3-grp"><button type="button" class="t3-codes" hidden title="Airport codes of the routes: ICAO or IATA (the whole page)"></button></span>
     <span class="t3-grp"><button type="button" class="t3-follow" aria-pressed="true">FOLLOW</button><button type="button" class="t3-tour" aria-pressed="false" hidden title="Follow an aircraft picked at random, another every 40 s (a drag, a click or Esc stops it)">TOUR</button></span>
-    <span class="t3-grp"><button type="button" class="t3-labels" aria-pressed="false" hidden title="The other aircraft's callsign and height: always (on) or when pointed at (off)">LABELS</button><button type="button" class="t3-mlat" aria-pressed="true" title="The positions from MLAT: on, shown; off, left out (for screenshots to share: MLAT results are the MLAT network's, not to be passed on). Only the view: nothing else changes">MLAT</button></span>
+    <span class="t3-grp"><button type="button" class="t3-labels" aria-pressed="false" hidden title="The other aircraft's callsign and height: always (on) or when pointed at (off)">LABELS</button><button type="button" class="t3-wind" aria-pressed="false" hidden title="A ring beating round each aircraft landing or taking off, faster and wider the harder the METAR wind is on its runway (gust crosswind, tailwind): levels 1-4, none at 0">WIND</button><button type="button" class="t3-mlat" aria-pressed="true" title="The positions from MLAT: on, shown; off, left out (for screenshots to share: MLAT results are the MLAT network's, not to be passed on). Only the view: nothing else changes">MLAT</button></span>
     <span class="t3-grp"><label class="t3-box" title="Heights drawn this many times taller">HEIGHT ×<select class="t3-exag">${EXAGS.map(x => `<option${x === 3 ? ' selected' : ''}>${x}</option>`).join('')}</select></label><label class="t3-box t3-covbox" hidden title="Where the receiver lost aircraft (saved tracks)">COVERAGE<select class="t3-covsel"><option value="off">OFF</option>${COV_HEIGHTS.map((x, i) => `<option value="${x}">${i === COV_HEIGHTS.length - 1 ? 'ALL' : `≤${x.toLocaleString('en-US')} FT`}</option>`).join('')}</select></label></span>
   </div>
   <span class="t3-title"></span>
@@ -2614,6 +2704,7 @@
             if (!isNum(K.base)) K.base = doc.now;           // the lines' times from here (floats on the GPU)
             othersNow.value = doc.now - K.base;
             buildOthers();
+            if (windOn) { loadWind(); windFind(doc); }
             if (had !== pickOthers.length > 0) renderLegend();
             if (live && live.state === 'live') pollLive(doc);
             if (tour && live && live.state === 'frozen') tourNext();       // lost it: the next one
@@ -2847,6 +2938,101 @@
                 pickOthers.push(pts);
             }
         }
+        // WIND: a ring lying flat round each aircraft landing or taking off
+        // (windRunway), beating faster and wider with the level of the METAR
+        // wind on its runway (windLevel, windRings); with reduced motion a
+        // still ring, thicker by level. Off at first; remembered like
+        // COVERAGE. Live only (the sky's aircraft and the one shown).
+        const windBtn = $('.t3-wind');
+        const reduceMotion = typeof root.matchMedia === 'function' && root.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const windG = new THREE.Group();
+        scene.add(windG);
+        const windGeo = [new THREE.RingGeometry(0.86, 1, 64), new THREE.RingGeometry(0.91, 1, 64)];
+        const windStill = [0, 0.08, 0.16, 0.24, 0.32].map(w => new THREE.RingGeometry(1 - w, 1, 64));
+        for (const g of [...windGeo, ...windStill]) g.rotateX(-Math.PI / 2);
+        let windOn = false, wind = null, windAt = 0, windBusy = false;
+        let windTargets = [];        // [{ hex, level, phase, a, c, h, main }]
+        try { windOn = !off && root.localStorage.getItem(WIND_KEY) === 'on'; } catch (e) { /* off */ }
+        windBtn.setAttribute('aria-pressed', String(windOn));
+        windBtn.onclick = () => {
+            windOn = !windOn;
+            windBtn.setAttribute('aria-pressed', String(windOn));
+            try { root.localStorage.setItem(WIND_KEY, windOn ? 'on' : 'off'); } catch (e) { /* not kept */ }
+            if (windOn) loadWind();
+            windFind(liveDoc);
+        };
+        // the METAR: o.metarText as it is (a test), else o.metar read every WIND_METAR_S
+        async function loadWind() {
+            if (typeof o.metarText === 'string') { wind = metarWind(o.metarText); return; }
+            if (!o.metar || windBusy || Date.now() - windAt < WIND_METAR_S * 1000) return;
+            windBusy = true;
+            try {
+                const res = await fetch(o.metar, { cache: 'no-store' });
+                if (res.ok) { wind = metarWind((await res.text()).slice(0, 4096)); windAt = Date.now(); }
+            } catch (e) {
+                // tried again with the next aircraft.json
+            }
+            windBusy = false;
+        }
+        // the aircraft to ring, from one aircraft.json (as drawn: MLAT off leaves them out)
+        function windFind(doc) {
+            windTargets = [];
+            const rws = o.airport && o.airport.runways;
+            if (!windOn || !sky || !wind || !doc || !Array.isArray(doc.aircraft) || !Array.isArray(rws)) return;
+            for (const x of doc.aircraft) {
+                if (!x || typeof x.hex !== 'string') continue;
+                const level = windLevel(wind, windRunway(x, sky.ctx, rws));
+                if (!level) continue;
+                const hex = x.hex.toLowerCase();
+                const [a, c] = enOf(x.lat, x.lon, sky.ctx.arp);
+                let phase = 0;
+                for (const ch of hex) phase = (phase * 31 + ch.charCodeAt(0)) % 997;
+                windTargets.push({ hex, level, phase: phase / 997 * WIND_PERIOD_S[level], a, c,
+                    h: heightOf(x.alt_baro, sky.ctx), main: !!(live && live.hex === hex) });
+            }
+        }
+        const windMeshes = [];
+        function windMesh(i) {
+            if (!windMeshes[i]) {
+                const m = new THREE.Mesh(windGeo[0], new THREE.MeshBasicMaterial({ color: COL.fg, transparent: true,
+                    depthWrite: false, side: THREE.DoubleSide }));
+                m.renderOrder = 2;
+                windG.add(m);
+                windMeshes.push(m);
+            }
+            return windMeshes[i];
+        }
+        // each frame: the rings' size (in pixels, as the aircraft) and fading
+        function placeWind(t) {
+            let n = 0;
+            windBtn.hidden = !sky || (!o.metar && typeof o.metarText !== 'string');
+            if (windOn && sky && frame0) {
+                const north = { center: sky.ctx.arp, true_track: 0 }, v = new THREE.Vector3();
+                for (const w of windTargets) {
+                    const [x, z] = reframe(w.a, w.c, north, frame0);
+                    v.set(x, Y(w.h), z);
+                    const px = (w.main ? 15 : 8) * kmPerPx(camera.position.distanceTo(v));
+                    if (reduceMotion) {
+                        const m = windMesh(n++);
+                        m.geometry = windStill[w.level];
+                        m.material.opacity = 0.75;
+                        m.position.copy(v);
+                        m.scale.setScalar(px * WIND_RMAX[1]);
+                        m.visible = true;
+                        continue;
+                    }
+                    for (const r of windRings(t, w.level, w.phase)) {
+                        const m = windMesh(n++), e = 1 - Math.pow(1 - r.age, 3);
+                        m.geometry = windGeo[r.second ? 1 : 0];
+                        m.material.opacity = (1 - r.age) * (r.second ? 0.7 : 0.95);
+                        m.position.copy(v);
+                        m.scale.setScalar(px * (1.05 + (WIND_RMAX[w.level] - 1.05) * e) * (r.second ? 0.85 : 1));
+                        m.visible = true;
+                    }
+                }
+            }
+            for (let i = n; i < windMeshes.length; i++) windMeshes[i].visible = false;
+        }
         function pollLive(doc) {
             const L = live;
             const ac = doc.aircraft.find(x => x && typeof x.hex === 'string' && x.hex.toLowerCase() === L.hex);
@@ -3053,6 +3239,7 @@
                 controls.update();
                 scaleLabels();
                 scaleAircraft();
+                placeWind(now / 1000);
                 if (frame0) turnCompass(frame0);
                 renderer.render(scene, camera);
             }

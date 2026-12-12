@@ -677,6 +677,50 @@ t('HIDE MLAT: a record without its MLAT points, an MLAT movement not at all', ()
     assert.strictEqual(T.noMlatRecord(null), null);
 });
 
+// ---------- WIND ----------
+t('metarWind: the first wind group, in knots', () => {
+    assert.deepStrictEqual(T.metarWind('RJFF 120000Z 25028G38KT 9999 FEW020 08/M02 Q1012'), { dir: 250, spd: 28, gust: 38 });
+    assert.deepStrictEqual(T.metarWind('RJFF 120000Z VRB03KT CAVOK'), { dir: null, spd: 3, gust: null });
+    assert.deepStrictEqual(T.metarWind('UUEE 120000Z 36005MPS 9999'), { dir: 0, spd: 10, gust: null });
+    assert.strictEqual(T.metarWind('RJFF 120000Z 9999 RMK 25028KT'), null);
+    assert.strictEqual(T.metarWind(null), null);
+});
+t('windLevel: as wind_log.py (gust crosswind 10/15/20/25, tailwind 5/10)', () => {
+    const L = (dir, spd, gust, track) => T.windLevel({ dir, spd, gust }, track);
+    assert.strictEqual(L(150, 8, null, 155), 0);           // the log's usual line: headwind
+    assert.strictEqual(L(250, 10, null, 160), 1);          // straight across, 10 kt
+    assert.strictEqual(L(250, 12, 18, 160), 2);            // the gust counts
+    assert.strictEqual(L(250, 20, null, 160), 3);
+    assert.strictEqual(L(250, 18, 28, 160), 4);
+    assert.strictEqual(L(340, 6, null, 160), 1);           // tailwind 6
+    assert.strictEqual(L(340, 10, null, 160), 2);          // tailwind 10: no higher than 2
+    assert.strictEqual(L(null, 3, null, 160), null);       // VRB
+    assert.strictEqual(T.windLevel(null, 160), null);
+    assert.strictEqual(L(250, 20, null, null), null);
+});
+t('windRunway: low, near, along a runway', () => {
+    const ctx = { arp: ARP, elev: 30, qnh: 1013.25 };
+    const rws = [{ ends: ['16', '34'], true_track: 157 }];
+    const ac = o => Object.assign({ lat: ARP[0] + 0.05, lon: ARP[1], alt_baro: 1500, track: 340 }, o);
+    assert.strictEqual(T.windRunway(ac(), ctx, rws), 337);
+    assert.strictEqual(T.windRunway(ac({ track: 150 }), ctx, rws), 157);
+    assert.strictEqual(T.windRunway(ac({ track: 250 }), ctx, rws), null);        // across
+    assert.strictEqual(T.windRunway(ac({ alt_baro: 3500 }), ctx, rws), null);    // too high
+    assert.strictEqual(T.windRunway(ac({ alt_baro: 'ground' }), ctx, rws), null);
+    assert.strictEqual(T.windRunway(ac({ lat: ARP[0] + 0.2 }), ctx, rws), null);  // 22 km out
+    assert.strictEqual(T.windRunway(ac({ track: undefined }), ctx, rws), null);
+    assert.strictEqual(T.windRunway(ac(), ctx, []), null);
+});
+t('windRings: two to a beat, none at level 0', () => {
+    assert.deepStrictEqual(T.windRings(1, 0, 0), []);
+    const r = T.windRings(0.3, 1, 0);         // 0.3 s into a 2 s beat: both rings
+    assert.strictEqual(r.length, 2);
+    assert.ok(r.some(x => x.second) && r.some(x => !x.second));
+    assert.ok(r.every(x => x.age >= 0 && x.age < 1));
+    assert.deepStrictEqual(T.windRings(1.9, 1, 0), []);   // resting before the next beat
+    for (let t = 0; t < 3; t += 0.05) assert.ok(T.windRings(t, 4, 0.3).length <= 4);
+});
+
 if (failed) {
     console.log(`${failed} failed`);
     process.exit(1);
