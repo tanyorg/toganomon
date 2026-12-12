@@ -44,8 +44,8 @@ Docker: [docs/RASPBERRY-PI.md](docs/RASPBERRY-PI.md) ([all the ways](#ways-to-ru
 - **"Probable", and it says so.** A go-around is inferred from ADS-B
   alone, without ATC audio or any official source. The rules are written
   down (a gate pass then a real climb; an approach given up on the final)
-  and kept as known cases: 31 at RJFF, 28 go-arounds (21 through the
-  gate, 7 given up on the final), one gusty final that must not count and
+  and kept as known cases: 33 at RJFF, 30 go-arounds (22 through the
+  gate, 8 given up on the final), one gusty final that must not count and
   two days with none. A change to the detection is replayed against them
   ([tools/tune/regress.py](tools/tune/README.md#checking-the-detection-against-known-cases));
   13 of them come from public adsb.lol data, so anyone can rerun those.

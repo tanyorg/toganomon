@@ -175,7 +175,7 @@ shows roughly where it is.
 
 Each rule below came from a case. The go-around cases are kept in
 [tools/tune/cases.jsonl](../tools/tune/cases.jsonl) and replayed by
-`regress.py` before a change: 31 at RJFF so far, 28 go-arounds (7 of them
+`regress.py` before a change: 33 at RJFF so far, 30 go-arounds (8 of them
 missed approaches), 1 false go-around that must stay gone, and 2 days that
 must stay without any. These are not the live history's 31 go-arounds
 (section 2): the cases also hold go-arounds found only by replaying days
