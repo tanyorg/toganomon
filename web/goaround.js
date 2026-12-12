@@ -518,9 +518,11 @@
     // The movement to open in a 3D track view (Track3D openMovement): the
     // go-around's climb, or null for a missed approach above the gate (no
     // arrival or departure, so no saved track) or an entry without hex.
+    // what TRACK 3D opens for an entry: its climb (kind "ga"), or for a
+    // missed approach the arrival that holds it (kind "missed")
     function movementOf(g) {
-        if (!g || g.missed || typeof g.hex !== 'string' || !/^[0-9a-f]{6}$/i.test(g.hex) || typeof g.t !== 'number') return null;
-        return { hex: g.hex.toLowerCase(), kind: 'ga', t: g.t, flight: g.flight || null, rwy: g.rwy || null };
+        if (!g || typeof g.hex !== 'string' || !/^[0-9a-f]{6}$/i.test(g.hex) || typeof g.t !== 'number') return null;
+        return { hex: g.hex.toLowerCase(), kind: g.missed ? 'missed' : 'ga', t: g.t, flight: g.flight || null, rwy: g.rwy || null };
     }
 
     function fitPlot(fig) {

@@ -1612,6 +1612,11 @@ def runways_in_use(moves, now):
 # same as the console's TRACE in MOVEMENTS.
 TRK_ARR_BEFORE_S, TRK_ARR_AFTER_S = 15 * 60, 3 * 60
 TRK_DEP_BEFORE_S, TRK_DEP_AFTER_S = 3 * 60, 15 * 60
+# an arrival after a missed approach of the same aircraft (go-arounds with
+# "missed") at most TRK_MISSED_REACH_S before it: its track starts
+# TRK_MISSED_BEFORE_S before the missed approach (it is the only record
+# that holds it; a missed approach passes no gate)
+TRK_MISSED_REACH_S, TRK_MISSED_BEFORE_S = 45 * 60, 5 * 60
 # readsb rewrites trace_full only every few minutes: wait for it to reach
 # the end of the window, but save what there is this long after the end.
 TRK_GIVE_UP_S = 60 * 60
@@ -1631,10 +1636,24 @@ def track_key(m):
     return f"{m[3]}|{m[1]}|{int(m[0])}"
 
 
-def track_window(m):
+def track_window(m, missed_t=None):
+    """(from, to) of movement m's saved track. missed_t: the time of a
+    missed approach of the aircraft before the arrival (missed_before)."""
     if m[1] == "dep":
         return m[0] - TRK_DEP_BEFORE_S, m[0] + TRK_DEP_AFTER_S
-    return m[0] - TRK_ARR_BEFORE_S, m[0] + TRK_ARR_AFTER_S
+    t_from = m[0] - TRK_ARR_BEFORE_S
+    if _isnum(missed_t) and m[0] - TRK_MISSED_REACH_S <= missed_t < m[0]:
+        t_from = min(t_from, missed_t - TRK_MISSED_BEFORE_S)
+    return t_from, m[0] + TRK_ARR_AFTER_S
+
+
+def missed_before(go_arounds, hx, t):
+    """The time of the first missed approach of aircraft hx in the
+    TRK_MISSED_REACH_S before arrival time t, or None."""
+    ts = [g["t"] for g in go_arounds or []
+          if isinstance(g, dict) and g.get("missed") and g.get("hex") == hx and _isnum(g.get("t"))
+          and t - TRK_MISSED_REACH_S <= g["t"] < t]
+    return min(ts) if ts else None
 
 
 def _isnum(v):
@@ -1674,13 +1693,13 @@ def lost_trace(full, recent):
     return {"timestamp": fb, "trace": fp + tail}
 
 
-def cut_track(doc, m, alt_offset):
+def cut_track(doc, m, alt_offset, missed_t=None):
     """(t0, points) of movement m from a trace_full doc, in the frame of its
     runway with along positive in the direction of travel:
     [s from t0, along km, cross km (+ right), height ft above the airport
     (0 on the ground), gs kt, vertical rate fpm, 1 if MLAT else 0, selected
     altitude ft (nav_altitude_mcp as sent, carried over; None until then)]."""
-    t_from, t_to = track_window(m)
+    t_from, t_to = track_window(m, missed_t)
     rw = runway_of(m[2])
     sign = 1.0 if rw["ends"][0] == m[2] else -1.0
     base = doc.get("timestamp") if isinstance(doc, dict) else None
@@ -2088,7 +2107,8 @@ def save_tracks(state, now, out_dir, qnh=None, loader=None, recent_loader=None):
             if j_end is None or j_end < last - TRK_END_SLACK_S:
                 continue
             doc = joined
-        t0, pts = cut_track(doc, m, alt_offset) if doc else (None, [])
+        missed_t = missed_before(state.get("go_arounds"), m[3], m[0]) if m[1] == "arr" else None
+        t0, pts = cut_track(doc, m, alt_offset, missed_t) if doc else (None, [])
         if pts:
             ga = ga_climbs.get((m[3], int(m[0]))) if m[1] == "dep" else None
             append_line(track_day_file(out_dir, m[0]), track_record(m, t0, pts, airframes, qnh, ga))

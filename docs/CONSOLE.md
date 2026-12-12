@@ -119,7 +119,9 @@ seen only by MLAT are not counted: they show as MLAT ONLY under the tiles.
 
 Every go-around; each opens to a north-up track figure (kept for all of
 them), with **3D ▸** while its day of saved tracks is there: the whole
-go-around in TRACK 3D, and buttons to flight sites (FlightAware by
+go-around in TRACK 3D (for one given up on the final, the arrival that
+holds it: an arrival saves its track from 5 minutes before a missed
+approach of the same aircraft in the 45 minutes before it), and buttons to flight sites (FlightAware by
 default; `[web] flight_links`, see [INSTALL.md](INSTALL.md)). Older ones
 are grouped by age (TODAY, YESTERDAY, 2-7 and 8-30 DAYS AGO, then by
 month), each group headed by its count, runways and outcomes.

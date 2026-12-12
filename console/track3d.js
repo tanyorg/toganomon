@@ -658,6 +658,19 @@
         return keys;
     }
 
+    // The arrival of a missed approach m ({ hex, t }): the first one of the
+    // aircraft whose track holds m.t (saved from before it: toganomon.py
+    // TRK_MISSED_*), else null
+    function missedArrival(records, m) {
+        const hex = String(m.hex).toLowerCase();
+        let best = null;
+        for (const r of records) {
+            if (r.kind !== 'arr' || r.hex !== hex || !isNum(r.t0) || !Array.isArray(r.p) || !r.p.length) continue;
+            if (r.t0 + r.p[0][0] <= m.t && m.t <= r.t && (!best || r.t < best.t)) best = r;
+        }
+        return best;
+    }
+
     // The arrivals whose track holds a missed approach of go-arounds.json
     // (same aircraft, the missed approach between the track's first point
     // and the arrival; the first such arrival): Map key -> [its times].
@@ -1040,7 +1053,7 @@
     const Track3D = {
         airportLines, AIRPORT_EXT_NM, NM_KM,
         tourCandidates, tourWeight, tourChoose, TOUR_LIVELY,
-        liveArp, validateRecord, mlatPos, noMlatDoc, noMlatRecord, parseLines, parseFile, saveDoc, saveName, offlineHtml, dayName, dayOptions, localDay, zoneOffset, partnerOf, gaKeys, missedMarks, panelsStep, chainOf, reframe,
+        liveArp, validateRecord, mlatPos, noMlatDoc, noMlatRecord, parseLines, parseFile, saveDoc, saveName, offlineHtml, dayName, dayOptions, localDay, zoneOffset, partnerOf, gaKeys, missedMarks, missedArrival, panelsStep, chainOf, reframe,
         phaseAt, buildSamples, segments, sampleAt, oppositeEnd, groundFrame, spanSide, movementItems, clock, day, copyText, esc, addLayer,
         parseCoverage, coverageBoxes, hasDay, GAP_S, MAX_POINTS, COV_LEVELS, COV_MIN_BAD,
         enOf, heightOf, fromTrace, livePoint, liveState, liveList, altHsl, skyUpdate, trailBuf, trailSync, pendRange, OTHERS_KEEP_S, OTHERS_GAP_S, OTHERS_EVERY_S, LIVE_FREEZE_S, FLY_MAX_POINTS, FLY_LEG_GAP_S,
@@ -2336,9 +2349,10 @@
             const date = dayOf(m.t, o.timeZone);
             const d = await openDay(date, key);
             if (!d) return;
-            // a go-around row (kind "ga") opens its climb (with its approach)
+            // a go-around row (kind "ga") opens its climb (with its approach);
+            // a missed approach (kind "missed") the arrival that holds it
             const near = m.kind === 'ga' ? GA_PAIR_S : 120;
-            let r = d.records.find(x => x.key === key)
+            let r = m.kind === 'missed' ? missedArrival(d.records, m) : d.records.find(x => x.key === key)
                 || d.records.filter(x => x.hex === m.hex.toLowerCase() && (m.kind === 'ga' || x.kind === m.kind) && Math.abs(x.t - m.t) < near)
                     .sort((x, y) => (y.kind === 'dep') - (x.kind === 'dep') || Math.abs(x.t - m.t) - Math.abs(y.t - m.t))[0];
             let pool = d.pool;
@@ -2351,7 +2365,7 @@
             pick.value = '';
             const rwy = typeof m.rwy === 'string' && /^[0-9]{2}[LCR]?$/.test(m.rwy) ? m.rwy : null;
             showGround(rwy ? groundFrame(rwy, d.records, frame0) : frame0,
-                [m.flight || m.hex.toUpperCase(), m.kind === 'ga' ? 'G/A' : String(m.kind || '').toUpperCase(), rwy && `RWY ${rwy}`]
+                [m.flight || m.hex.toUpperCase(), m.kind === 'ga' || m.kind === 'missed' ? 'G/A' : String(m.kind || '').toUpperCase(), rwy && `RWY ${rwy}`]
                     .filter(Boolean).join(' · '));
             message('This movement\'s track is not saved (yet). It is saved a few minutes after the movement, once readsb has written it.');
         }

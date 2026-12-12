@@ -113,6 +113,16 @@ t('missedMarks: the arrival whose track holds a missed approach', () => {
     assert.strictEqual(T.missedMarks([arr], null).size, 0);
 });
 
+t('missedArrival: the first arrival of the aircraft whose track holds the missed approach', () => {
+    const arr = T.validateRecord(rec());                                              // track 1796099100..1796100000
+    const later = T.validateRecord(rec({ t: 1796103000, t0: 1796098000 }));           // holds it too, lands later
+    const dep = T.validateRecord(rec({ kind: 'dep', t: 1796099500, t0: 1796099300 }));
+    assert.strictEqual(T.missedArrival([later, dep, arr], { hex: 'ABC123', t: 1796099400 }), arr);
+    assert.strictEqual(T.missedArrival([later, dep], { hex: 'abc123', t: 1796099400 }), later);
+    assert.strictEqual(T.missedArrival([arr], { hex: 'abc123', t: 1796098000 }), null);   // before its track
+    assert.strictEqual(T.missedArrival([arr], { hex: 'def456', t: 1796099400 }), null);
+});
+
 t('panelsStep: the panels for a saved movement, MAP ONLY again back live', () => {
     let r = T.panelsStep({ max: true }, 'record');
     assert.deepStrictEqual([r.max, r.st.auto], [false, true]);                 // MAP ONLY left for it
