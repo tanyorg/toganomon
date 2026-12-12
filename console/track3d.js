@@ -194,7 +194,8 @@
     const AIRPORT_VIEWS = 3;          // ... views at the airport: 1 behind the runway, 2 round it, 3 its flights
     const AIRPORT_ARR_KM = [5, 60];   // view 3: an arrival this far (km) from the reference point,
     const AIRPORT_DEP_KM = [2, 40];   //     a departure this far,
-    const AIRPORT_FLIGHT_S = 180;     //     followed at most this long
+    const AIRPORT_FLIGHT_S = 180;     //     followed at most this long,
+    const AIRPORT3_TURN = 0.6;        //     the camera turning this fast (autoRotateSpeed)
     const AIRPORT_BACK_KM = 7, AIRPORT_UP_KM = 2.5, AIRPORT_LOOK_KM = 6;   // view 1: the camera behind, up; looking up the final
     const AIRPORT_TURN = 0.25;        // view 2: turning this fast (autoRotateSpeed),
     const AIRPORT_TILT_DEG = 25;      //     looking down this steeply
@@ -3479,7 +3480,7 @@
                     if (Math.abs(off.length() - ORTHO_D) > 1e-3) camera.position.copy(controls.target).add(off.setLength(ORTHO_D));
                 }
                 controls.autoRotate = !!tour && (tour.mode === 'sky' || tour.view >= 2) && follow && !anim && !camera.isOrthographicCamera;
-                controls.autoRotateSpeed = tour && tour.mode === 'airport' ? AIRPORT_TURN : TOUR_TURN;
+                controls.autoRotateSpeed = !tour || tour.mode !== 'airport' ? TOUR_TURN : tour.view === 3 ? AIRPORT3_TURN : AIRPORT_TURN;
                 controls.update();
                 scaleLabels();
                 scaleAircraft();
