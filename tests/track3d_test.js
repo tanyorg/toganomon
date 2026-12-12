@@ -721,6 +721,28 @@ t('windRings: two to a beat, none at level 0', () => {
     for (let t = 0; t < 3; t += 0.05) assert.ok(T.windRings(t, 4, 0.3).length <= 4);
 });
 
+t('airportWatch: landing, take-off and their rolls, not taxiing', () => {
+    const ctx = { arp: ARP, elev: 30, qnh: 1013.25 };
+    const rws = [{ ends: ['16', '34'], true_track: 157 }];
+    const ac = o => Object.assign({ hex: 'abc123', lat: ARP[0] + 0.05, lon: ARP[1], alt_baro: 1500, track: 340, gs: 140, seen_pos: 0.5 }, o);
+    assert.strictEqual(T.airportWatch(ac(), ctx, rws), true);                                   // on final
+    assert.strictEqual(T.airportWatch(ac({ alt_baro: 5000 }), ctx, rws), false);
+    assert.strictEqual(T.airportWatch(ac({ lat: ARP[0], alt_baro: 'ground', gs: 120 }), ctx, rws), true);    // the roll
+    assert.strictEqual(T.airportWatch(ac({ lat: ARP[0], alt_baro: 'ground', gs: 20 }), ctx, rws), false);    // taxiing
+    assert.strictEqual(T.airportWatch(ac({ lat: ARP[0], alt_baro: 'ground', gs: 120, track: 250 }), ctx, rws), false);
+    assert.strictEqual(T.airportWatch(ac({ alt_baro: 'ground', gs: 120 }), ctx, rws), false);    // 5.6 km out
+});
+t('airportCandidates: ADS-B only, the nearest first', () => {
+    const ctx = { arp: ARP, elev: 30, qnh: 1013.25 };
+    const rws = [{ ends: ['16', '34'], true_track: 157 }];
+    const ac = o => Object.assign({ lat: ARP[0] + 0.05, lon: ARP[1], alt_baro: 1500, track: 340, gs: 140, seen_pos: 0.5 }, o);
+    const doc = { aircraft: [ac({ hex: 'aaa001', lat: ARP[0] + 0.08 }), ac({ hex: 'aaa002' }),
+        ac({ hex: 'aaa003', lat: ARP[0] + 0.02, mlat: ['lat', 'lon'] }), ac({ hex: 'aaa004', alt_baro: 9000 }),
+        ac({ hex: 'aaa005', seen_pos: 30 })] };
+    assert.deepStrictEqual(T.airportCandidates(doc, ctx, rws).map(a => a.hex), ['aaa002', 'aaa001']);
+    assert.deepStrictEqual(T.airportCandidates(null, ctx, rws), []);
+});
+
 if (failed) {
     console.log(`${failed} failed`);
     process.exit(1);

@@ -223,12 +223,20 @@ readsb's traces.
 - **LABELS** puts callsign, route and height on every aircraft.
 - **SKY: ALL AIRCRAFT** in the movement list (or Esc) lets go of the
   aircraft shown, back to every aircraft with the camera where it is.
-- **TOUR** follows an aircraft picked at random (ADS-B positions only,
-  not MLAT), the camera gliding over and slowly turning round it, another
-  every 40 seconds (a drag, a click or Esc stops it). One with something
-  going on is four times as likely as one cruising level and straight:
-  climbing or descending at 500 ft/min or more, below 10,000 ft, or
-  turning at 0.5°/s or more.
+- **TOUR** moves the camera for you, in one of two modes (a drag, a
+  click or Esc stops it):
+  - **SKY** follows an aircraft picked at random (ADS-B positions only,
+    not MLAT), the camera gliding over and slowly turning round it,
+    another every 40 seconds. One with something going on is four times
+    as likely as one cruising level and straight: climbing or descending
+    at 500 ft/min or more, below 10,000 ft, or turning at 0.5°/s or more.
+  - **The airport's code** (RJFF, or FUK with IATA codes) turns slowly
+    round the airport from about 22 km. When an aircraft lands or takes
+    off (as WIND has it: in the air within 10 NM, at most 3,000 ft and
+    along a runway; or rolling at 50 kt or more on a runway), the camera
+    glides over to it, the nearest first, and follows it; 8 seconds after
+    it has slowed on the runway or climbed away, it goes back to the
+    airport. ADS-B positions only.
 - **WIND** (off at first; the browser remembers it like COVERAGE) puts a
   white ring, lying flat, round each aircraft landing or taking off: in
   the air, within 10 NM of the airport, at most 3,000 ft above it and
