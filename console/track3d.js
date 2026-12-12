@@ -177,7 +177,7 @@
     const TOUR_LOW_FT = 10000;        //     or below this (arriving, departing),
     const TOUR_TURN_DPS = 0.5;        //     or turning at least this fast (track_rate, deg/s)
     // TOUR's AIRPORT mode (airportWatch): round the airport, over to each landing or take-off
-    const AIRPORT_VIEW_KM = 22;       // ... the camera this far from the reference point
+    const AIRPORT_VIEW_KM = 50;       // ... the camera this far from the reference point
     const AIRPORT_ROLL_KT = 50;       // ... on the ground: a take-off or landing roll at least this fast,
     const AIRPORT_ROLL_KM = 5;        //     within this of the reference point
     const AIRPORT_LINGER_S = 8;       // ... this long after it (climbed away or lost): back to the airport
