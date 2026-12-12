@@ -8,7 +8,7 @@ what toganomon is and how to start it.
 - [The page](#the-page): windows, the ground, the header, routes, the chime
 - [The windows](#the-windows): RWY/WIND, LAST 24H, GO-AROUNDS, MOVEMENTS,
   TRACKED AIRCRAFT, FLIGHT
-- [TRACK 3D](#track-3d): views, the live sky, playback, SAVE, MLAT, COVERAGE
+- [TRACK 3D](#track-3d): views, the live sky, WIND, playback, SAVE, MLAT, COVERAGE
 - [pocket (a phone)](#pocket-a-phone): one screen, its 3D, its cards on a
   page of your own
 - [The map is tar1090](#the-map-is-tar1090)
@@ -229,6 +229,24 @@ readsb's traces.
   going on is four times as likely as one cruising level and straight:
   climbing or descending at 500 ft/min or more, below 10,000 ft, or
   turning at 0.5°/s or more.
+- **WIND** (off at first; the browser remembers it like COVERAGE) puts a
+  white ring, lying flat, round each aircraft landing or taking off: in
+  the air, within 10 NM of the airport, at most 3,000 ft above it and
+  flying along a runway within 30°. The ring beats twice ("lub-dub"),
+  faster and wider the harder the METAR wind is on that runway, at the
+  gust speed when there is one:
+
+  | Level | Crosswind | or tailwind | A beat every |
+  |---|---|---|---|
+  | 0 | under 10 kt | under 5 kt | no ring |
+  | 1 | 10 kt | 5 kt | 2.0 s |
+  | 2 | 15 kt | 10 kt | 1.2 s |
+  | 3 | 20 kt | | 0.8 s |
+  | 4 | 25 kt | | 0.7 s |
+
+  Level 4 is rare on purpose. The ring has no colour of its own (colour is
+  the height). With the system's reduce-motion setting the ring stands
+  still, thicker by level. A variable wind (VRB) gives no ring.
 
 ### The height strip and playback
 

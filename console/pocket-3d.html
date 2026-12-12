@@ -43,7 +43,7 @@
 <script src="lib/three-0.147.0/LineMaterial.js?v=d8c893e2"></script>
 <script src="lib/three-0.147.0/LineSegments2.js?v=281c6bc3"></script>
 <script src="lib/three-0.147.0/Line2.js?v=69ea3ded"></script>
-<script src="track3d.js?v=cc1b5ebb"></script>
+<script src="track3d.js?v=690487ca"></script>
 <script>
 // toganomon pocket's TRACK 3D: the console's sources, opening on the live sky.
 (() => {
@@ -52,6 +52,7 @@
     const view = Track3D.mount(document.getElementById('t3'), {
         base: DATA + 'tracks/', timeZone: q.get('tz') || Clock.browserZone(), goArounds: DATA + 'go-arounds.json',
         aircraft: '/tar1090/data/aircraft.json', traces: '/tar1090/data/traces/', routes: { base: DATA + 'routes/' },
+        metar: DATA + 'metar.txt',
     });
     // the airport (its ground map, runways and reference point) from go-arounds.json
     async function loadAirport() {

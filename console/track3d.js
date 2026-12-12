@@ -40,7 +40,9 @@
 //                                      // ({ hex, flight, kind, ... }) or null (SKY, nothing)
 //   (readsb's), arp: [lat, lon] (else the map's or coverage's)
 //   metar: 'metar.txt' (the airport's latest METAR, raw) for WIND; metarText:
-//   a METAR used as it is instead (to try the levels), read only from here
+//   a METAR used as it is instead, for tests and benches only (to try the
+//   levels): a page never takes it from its URL, where a made-up wind
+//   would pass for the real one in a shared link
 //   routes: { base: '/routes/', codes: 'icao' } (console/routes.js loaded):
 //   the route in the live labels and when pointed at, " ?" when the
 //   aircraft is far off it (Routes.check); an ICAO / IATA button
