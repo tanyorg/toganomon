@@ -92,7 +92,7 @@
 // straight. AIRPORT (shown as the airport's code, ICAO or IATA as the
 // routes, with the number of its view; to try them out) waits at the
 // airport: 1 from behind the runway in use looking up its final, 2 turning
-// slowly round the reference point at AIRPORT_VIEW_KM, 3 from above. When
+// slowly round the reference point at AIRPORT_VIEW_KM. When
 // an aircraft lands or takes off (airportWatch: in the air as WIND has it,
 // or a take-off roll) the camera glides over to it, the nearest first, and
 // goes back to the airport AIRPORT_TOUCH_S after a landing touches down or
@@ -184,9 +184,8 @@
     const AIRPORT_TOUCH_S = 3;        // ... this long after a landing touches down: back to the airport
     const AIRPORT_AGAIN_S = 300;      // ... one followed is not picked again for this long
     const AIRPORT_AIR_S = 180;        // ... one on the ground is a take-off only if not in the air this long before
-    const AIRPORT_VIEWS = 3;          // ... views at the airport: 1 behind the runway, 2 round it, 3 above
+    const AIRPORT_VIEWS = 2;          // ... views at the airport: 1 behind the runway, 2 round it
     const AIRPORT_BACK_KM = 7, AIRPORT_UP_KM = 2.5, AIRPORT_LOOK_KM = 6;   // view 1: the camera behind, up; looking up the final
-    const AIRPORT_ABOVE_KM = 26;      // view 3: the camera this high over the reference point
     const AIRPORT_TURN = 0.25;        // view 2: turning this fast (autoRotateSpeed),
     const AIRPORT_TILT_DEG = 25;      //     looking down this steeply
     // tar1090's colours by height (its default ColorByAlt hues): [ft, hue]
@@ -1220,7 +1219,7 @@
   <div class="t3-tools">
     <span class="t3-grp"><button type="button" data-view="3d">3D</button><button type="button" data-view="2d" title="A plan view: one scale over the whole screen">2D</button></span>
     <span class="t3-grp"><button type="button" class="t3-codes" hidden title="Airport codes of the routes: ICAO or IATA (the whole page)"></button></span>
-    <span class="t3-grp"><button type="button" class="t3-follow" aria-pressed="true">FOLLOW</button><label class="t3-box t3-tourbox" hidden title="SKY: an aircraft picked at random, another every 40 s. The airport's code: waits at the airport (1 behind the runway, 2 turning round it, 3 from above), over to each landing or take-off and back. A drag, a click or Esc stops it">TOUR<select class="t3-toursel"><option value="off">OFF</option><option value="sky">SKY</option><option value="airport1" hidden>AIRPORT 1</option><option value="airport2" hidden>AIRPORT 2</option><option value="airport3" hidden>AIRPORT 3</option></select></label></span>
+    <span class="t3-grp"><button type="button" class="t3-follow" aria-pressed="true">FOLLOW</button><label class="t3-box t3-tourbox" hidden title="SKY: an aircraft picked at random, another every 40 s. The airport's code: waits at the airport (1 behind the runway, 2 turning round it), over to each landing or take-off and back. A drag, a click or Esc stops it">TOUR<select class="t3-toursel"><option value="off">OFF</option><option value="sky">SKY</option><option value="airport1" hidden>AIRPORT 1</option><option value="airport2" hidden>AIRPORT 2</option></select></label></span>
     <span class="t3-grp"><button type="button" class="t3-labels" aria-pressed="false" hidden title="The other aircraft's callsign and height: always (on) or when pointed at (off)">LABELS</button><button type="button" class="t3-wind" aria-pressed="false" hidden title="A ring beating round each aircraft landing or taking off, faster and wider the harder the METAR wind is on its runway (gust crosswind, tailwind): levels 1-4, none at 0">WIND</button><button type="button" class="t3-mlat" aria-pressed="true" title="The positions from MLAT: on, shown; off, left out (for screenshots to share: MLAT results are the MLAT network's, not to be passed on). Only the view: nothing else changes">MLAT</button></span>
     <span class="t3-grp"><label class="t3-box" title="Heights drawn this many times taller">HEIGHT ×<select class="t3-exag">${EXAGS.map(x => `<option${x === 3 ? ' selected' : ''}>${x}</option>`).join('')}</select></label><label class="t3-box t3-covbox" hidden title="Where the receiver lost aircraft (saved tracks)">COVERAGE<select class="t3-covsel"><option value="off">OFF</option>${COV_HEIGHTS.map((x, i) => `<option value="${x}">${i === COV_HEIGHTS.length - 1 ? 'ALL' : `≤${x.toLocaleString('en-US')} FT`}</option>`).join('')}</select></label></span>
   </div>
@@ -2267,7 +2266,7 @@
             const ap = /^airport([1-9])$/.exec(mode);
             tour = { mode: ap ? 'airport' : 'sky', view: ap ? Math.min(+ap[1], AIRPORT_VIEWS) : 0, timer: null, recent: [], watch: null, lost: 0,
                 air: false, down: 0, done: new Map(), seen: apSeen, flow: apFlow.v };
-            tourSel.value = ap ? mode : 'sky';
+            tourSel.value = ap ? 'airport' + tour.view : 'sky';
             tourBox.classList.add('t3-on');
             if (tour.mode === 'sky') tourNext();
             else tourHome();
@@ -2290,7 +2289,7 @@
         // AIRPORT: back to the airport (letting go of the aircraft shown), in
         // the tour's view: 1 behind the runway in use (t.flow) looking up its
         // final, 2 at AIRPORT_VIEW_KM and the camera's angle turning round
-        // it, 3 from above
+        // it
         async function tourHome() {
             const t = tour;
             if (!t) return;
@@ -2306,8 +2305,6 @@
                 pos = at(AIRPORT_BACK_KM, flow).setY(AIRPORT_UP_KM);
                 tgt = at(AIRPORT_LOOK_KM, flow + 180);
                 t.home = flow;
-            } else if (t.view === 3) {
-                pos = p.clone().add(new THREE.Vector3(0, AIRPORT_ABOVE_KM, 0.5));
             } else {
                 // from the camera's side, at AIRPORT_TILT_DEG down
                 const off = camera.position.clone().sub(controls.target), az = Math.atan2(off.x, off.z), e = AIRPORT_TILT_DEG * Math.PI / 180;
