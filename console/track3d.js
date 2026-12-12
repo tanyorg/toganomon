@@ -27,6 +27,7 @@
 //   v.openDay('2026-12-01')            // list a day's movements (a day in timeZone; none: today)
 //   v.setMap(url)                      // the ground map, when it is known only later
 //   v.setArp([lat, lon])               // the reference point for live, when it is known only later
+//                                      // (an openSky that found none opens then, unless something else was opened since)
 //   v.setAirport({ icao, runways })    // the airport drawn on the ground, when it is known only later
 //   v.mapOnly(on) / v.mapOnly()        // MAP ONLY on or off / is it
 //   v.openSky()                        // live, every aircraft and none in front (SKY):
@@ -2505,6 +2506,11 @@
         }
         // SKY: every aircraft live (the sky's lines), none in front, over the
         // ground of today's last movement (else north up around the ARP)
+        let skyWaits = null;      // openSky found no reference point: { live, load } (liveSeq, loadSeq) then
+        function skyAgain() {
+            const w = skyWaits;
+            if (w && w.live === liveSeq && w.load === loadSeq) { skyWaits = null; openSky(); }
+        }
         async function openSky() {
             if (!o.aircraft) { message('Live needs the aircraft option.'); return; }
             const fromLive = !!(sky && live);       // letting go of an aircraft: the camera stays
@@ -2516,7 +2522,13 @@
             if (mapLoad) await mapLoad;
             const c = await liveContext();
             if (seq !== liveSeq) return;
-            if (!c.arp) { message('Live needs the airport\'s reference point (the map, coverage.json or the arp option).'); return; }
+            if (!c.arp) {
+                // tried again when setArp or setMap brings one, unless something else was opened since
+                skyWaits = { live: liveSeq, load: loadSeq };
+                message('Live needs the airport\'s reference point (the map, coverage.json or the arp option).');
+                return;
+            }
+            skyWaits = null;
             if (c.day) day = c.day;
             const ctx = { arp: c.arp, elev: c.elev, qnh: c.qnh };
             showGround(c.ground || { center: c.arp, true_track: 0, rwy: null }, 'SKY · ● LIVE', fromLive);
@@ -3064,10 +3076,11 @@
             if (!url || url === mapUrl) return;
             mapUrl = url;
             mapLoad = loadMap(url);
+            if (skyWaits) mapLoad.then(skyAgain, () => {});
         }
         setMap(o.map);
         function setArp(arp) {
-            if (Array.isArray(arp) && isNum(arp[0]) && isNum(arp[1])) o.arp = [arp[0], arp[1]];
+            if (Array.isArray(arp) && isNum(arp[0]) && isNum(arp[1])) { o.arp = [arp[0], arp[1]]; skyAgain(); }
         }
         function setAirport(a) {
             o.airport = a && typeof a === 'object' ? { icao: a.icao, runways: a.runways } : null;
