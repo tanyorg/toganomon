@@ -732,6 +732,20 @@ t('airportWatch: landing, take-off and their rolls, not taxiing', () => {
     assert.strictEqual(T.airportWatch(ac({ lat: ARP[0], alt_baro: 'ground', gs: 120, track: 250 }), ctx, rws), false);
     assert.strictEqual(T.airportWatch(ac({ alt_baro: 'ground', gs: 120 }), ctx, rws), false);    // 5.6 km out
 });
+t('flightKind: arrivals 5-60 km, departures 2-40 km, by the route', () => {
+    const at = km => ({ hex: 'abc123', lat: ARP[0] + km / 111.2, lon: ARP[1] });   // km north
+    const arr = ['RJTT', 'RJFF'], dep = ['RJFF', 'RJTT'];
+    assert.strictEqual(T.flightKind(at(30), ARP, 'RJFF', arr, true), 'arr');
+    assert.strictEqual(T.flightKind(at(4), ARP, 'RJFF', arr, true), null);       // too near
+    assert.strictEqual(T.flightKind(at(65), ARP, 'RJFF', arr, true), null);      // too far
+    assert.strictEqual(T.flightKind(at(3), ARP, 'RJFF', dep, null), 'dep');      // not checked yet: counts
+    assert.strictEqual(T.flightKind(at(1), ARP, 'RJFF', dep, true), null);
+    assert.strictEqual(T.flightKind(at(45), ARP, 'RJFF', dep, true), null);
+    assert.strictEqual(T.flightKind(at(30), ARP, 'RJFF', arr, false), null);     // contradicted
+    assert.strictEqual(T.flightKind(at(30), ARP, 'RJFF', ['RJTT', 'RJBB'], true), null);
+    assert.strictEqual(T.flightKind(at(30), ARP, 'RJFF', null, null), null);
+    assert.strictEqual(T.flightKind(at(30), ARP, 'RJFF', ['RJFF', 'RKSI', 'RJFF'], true), 'arr');   // a round trip
+});
 t('airportCandidates: ADS-B only, the nearest first', () => {
     const ctx = { arp: ARP, elev: 30, qnh: 1013.25 };
     const rws = [{ ends: ['16', '34'], true_track: 157 }];
