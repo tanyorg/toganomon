@@ -164,10 +164,13 @@
     const OTHERS_FADE = 0.3;
     // The airport on the ground, as on an ATC radar video map: every runway,
     // its extended centreline AIRPORT_EXT_NM out from each end with a tick
-    // every nautical mile, and the ICAO code at the reference point.
+    // every nautical mile, and the ICAO code at the reference point; lines
+    // of AIRPORT_RWY_PX (runways) and AIRPORT_EXT_PX (the rest) screen pixels.
     const NM_KM = 1.852;
     const AIRPORT_EXT_NM = 10;
     const AIRPORT_TICK_KM = 0.4;      // a tick's length across the centreline
+    const AIRPORT_RWY_PX = 5;         // a runway's line this wide on the screen
+    const AIRPORT_EXT_PX = 2;         // ... its extended centreline and ticks
     const AIRPORT_LABEL_PX = 22;      // the code's size (a movement's RWY label: 17)
     const TOUR_S = 40;                // TOUR: this long on each aircraft
     const TOUR_RECENT = 6;            // ... not one of the last this many again
@@ -1396,11 +1399,12 @@
         // The track: lines of TRACK_PX screen pixels whatever the zoom
         // (three's Line2 / LineSegments2; their materials need the view size).
         const TRACK_PX = 4;
-        let lineMats = [];
-        function fatMat(color) {
-            const m = new THREE.LineMaterial({ color: new THREE.Color(color), linewidth: TRACK_PX });
+        // lineMats: the track's (made anew with it), groundMats: the ground's
+        let lineMats = [], groundMats = [];
+        function fatMat(color, px, list) {
+            const m = new THREE.LineMaterial({ color: new THREE.Color(color), linewidth: px || TRACK_PX });
             m.resolution.set(Math.max(1, gl.clientWidth), Math.max(1, gl.clientHeight));
-            lineMats.push(m);
+            (list || lineMats).push(m);
             return m;
         }
         function flat(pts) {
@@ -1438,6 +1442,7 @@
         function buildGround() {
             buildCoverage();
             dispose(groundG);
+            groundMats = [];
             const b = bounds(), half = (frame0.length_m || 2500) / 2000;
             groundBox = { a0: b.a0 - 5, a1: b.a1 + 5, c0: b.c0 - 5, c1: b.c1 + 5 };
             const size = Math.ceil(Math.max(b.a1 - b.a0, b.c1 - b.c0) / 2 + 6) * 2;
@@ -1483,15 +1488,22 @@
             if (!ap) return;
             const L = airportLines(ap.runways, frame0, skip);
             const v3 = (a, c, h) => new THREE.Vector3(a, h, c);
-            const lines = (segs, color, h) => {
+            // fat lines of px screen pixels; dash: dashes and gaps this long (km)
+            const lines = (segs, color, h, px, dash) => {
                 if (!segs.length) return;
                 const pts = [];
                 for (const q of segs) pts.push(v3(q[0], q[1], h), v3(q[2], q[3], h));
-                groundG.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color })));
+                const g = new THREE.LineSegmentsGeometry();
+                g.setPositions(flat(pts));
+                const m = fatMat(color, px, groundMats);
+                if (dash) Object.assign(m, { dashed: true, dashSize: dash, gapSize: dash });
+                const l = new THREE.LineSegments2(g, m);
+                if (dash) l.computeLineDistances();
+                groundG.add(l);
             };
-            lines(L.rwy, COL.runway, 0.005);
-            for (const q of L.ext) groundG.add(dashed([v3(q[0], q[1], 0.004), v3(q[2], q[3], 0.004)], COL.faint, 0.4));
-            lines(L.ticks, COL.faint, 0.004);
+            lines(L.rwy, COL.runway, 0.005, AIRPORT_RWY_PX);
+            lines(L.ext, COL.faint, 0.004, AIRPORT_EXT_PX, 0.4);
+            lines(L.ticks, COL.faint, 0.004, AIRPORT_EXT_PX);
             airportLabel();
         }
         // the airport's code at its reference point, ICAO or IATA as the
@@ -3351,7 +3363,7 @@
                 ortho.left = -aspect;
                 ortho.right = aspect;
                 ortho.updateProjectionMatrix();
-                for (const m of lineMats) m.resolution.set(w, h);
+                for (const m of lineMats.concat(groundMats)) m.resolution.set(w, h);
             }
             const dpr = root.devicePixelRatio || 1;
             if (S) cv.style.height = layout().height + 'px';
