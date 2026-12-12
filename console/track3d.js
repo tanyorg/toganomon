@@ -1625,6 +1625,7 @@
         function setCoverage(on) {
             covOn = on && !!cov;
             covSel.value = covOn ? String(covMax) : 'off';
+            covBox.classList.toggle('t3-on', covOn);        // lit while on, as TOUR
             buildCoverage();
             renderLegend();
         }
@@ -1632,6 +1633,7 @@
         covSel.onchange = () => {
             if (covSel.value !== 'off') covMax = +covSel.value;
             setCoverage(covSel.value !== 'off');
+            covSel.blur();
             if (!off) {
                 try {
                     root.localStorage.setItem(COV_KEY, covOn ? 'on' : 'off');
@@ -2300,7 +2302,7 @@
             openLive({ hex: t.watch, flight: str(a.flight), reg: str(a.r), type: str(a.t) });
         }
         controls.addEventListener('start', stopTour);       // the viewer's drag, wheel or touch
-        $('.t3-exag').onchange = ev => { exag = +ev.target.value; if (S) buildTrack(); buildCoverage(); buildOthers(); };
+        $('.t3-exag').onchange = ev => { exag = +ev.target.value; ev.target.blur(); if (S) buildTrack(); buildCoverage(); buildOthers(); };
         // MAP ONLY: the view alone in the window
         const maxBtn = $('.t3-maxbtn');
         function setMax(on) {

@@ -54,6 +54,9 @@
 .t3-tools button[aria-pressed]:not(.t3-maxbtn) { color: var(--t3-dim); }
 .t3-tools button[aria-pressed="true"]:not(.t3-maxbtn) { color: var(--t3-app); border-color: var(--t3-app); background: rgba(88, 166, 255, 0.14); }
 .t3-top { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+/* every control of the top row the same height: buttons, lists, the day and
+   the label-and-list frames (TOUR, HEIGHT, COVERAGE) */
+.t3-top > input, .t3-top > select, .t3-top button, .t3-tools label.t3-box { box-sizing: border-box; height: 22px; }
 /* fixed widths: a longer entry (MLAT, [MISSED hh:mm]) must not move the
    buttons after them; a long one is cut in the closed list */
 .t3-days { width: 150px; }
@@ -86,14 +89,15 @@
     background: var(--t3-panel2); color: var(--t3-dim); font-size: 11px; }
 .t3-tools label.t3-box:hover { border-color: var(--t3-dim); }
 .t3-tools label.t3-box[hidden] { display: none; }
-.t3 .t3-box select { border: 0; background: transparent; padding-left: 3px; }
-.t3 .t3-box select:focus-visible { outline-offset: -1px; }
-/* TOUR while on: the whole frame lit like a switch that is on (FOLLOW), not
-   the list alone; its focus ring goes round the frame, not inside it */
+.t3 .t3-box select { border: 0; background: transparent; padding-left: 3px; padding-block: 0; height: 100%; }
+/* TOUR and COVERAGE while on (not OFF): the whole frame lit like a switch
+   that is on (FOLLOW), not the list alone. A frame's focus ring goes round
+   the frame, not inside it (and only from the keyboard: the list lets go
+   of the focus once picked) */
 .t3-tools label.t3-box.t3-on { color: var(--t3-app); border-color: var(--t3-app); background: rgba(88, 166, 255, 0.14); }
 .t3 .t3-box.t3-on select { color: var(--t3-app); }
-.t3 .t3-tourbox select:focus-visible { outline: none; }
-.t3-tools label.t3-tourbox:has(select:focus-visible) { outline: 2px solid var(--t3-app); outline-offset: 1px; }
+.t3 .t3-box select:focus-visible { outline: none; }
+.t3-tools label.t3-box:has(select:focus-visible) { outline: 2px solid var(--t3-app); outline-offset: 1px; }
 .t3-legend { position: absolute; left: 6px; bottom: 6px; right: 6px; display: flex; flex-wrap: wrap; gap: 3px 10px; align-items: center;
     font-family: var(--t3-mono); font-size: 10px; color: var(--t3-dim); pointer-events: none; }
 .t3-legend > * { pointer-events: auto; }
