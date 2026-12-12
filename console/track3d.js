@@ -2246,6 +2246,7 @@
             if (tour || !sky) return;
             tour = { mode: mode === 'airport' ? 'airport' : 'sky', timer: null, recent: [], watch: null, lost: 0 };
             tourSel.value = tour.mode;
+            tourBox.classList.add('t3-on');
             if (tour.mode === 'sky') tourNext();
             else tourHome();
         }
@@ -2255,12 +2256,14 @@
             clearTimeout(tour.timer);
             tour = null;
             tourSel.value = 'off';
+            tourBox.classList.remove('t3-on');
             controls.autoRotate = false;
         }
         tourSel.onchange = () => {
             const mode = tourSel.value;
             stopTour();
             if (mode !== 'off') startTour(mode);
+            tourSel.blur();         // picked with the mouse or a finger: no focus ring left on it
         };
         // AIRPORT: back over the reference point (letting go of the aircraft
         // shown), at AIRPORT_VIEW_KM and the camera's angle, turning round it

@@ -49,7 +49,7 @@
 }
 .t3 button:hover, .t3 select:hover { border-color: var(--t3-dim); }
 .t3 button:focus-visible, .t3 select:focus-visible, .t3 li:focus-visible { outline: 2px solid var(--t3-app); outline-offset: 1px; }
-/* a switch in the top row (FOLLOW, TOUR, LABELS, MLAT): lit in blue when on,
+/* a switch in the top row (FOLLOW, LABELS, WIND, MLAT): lit in blue when on,
    dimmer when off. MAP ONLY / ALL PANELS says its state in its words. */
 .t3-tools button[aria-pressed]:not(.t3-maxbtn) { color: var(--t3-dim); }
 .t3-tools button[aria-pressed="true"]:not(.t3-maxbtn) { color: var(--t3-app); border-color: var(--t3-app); background: rgba(88, 166, 255, 0.14); }
@@ -88,6 +88,12 @@
 .t3-tools label.t3-box[hidden] { display: none; }
 .t3 .t3-box select { border: 0; background: transparent; padding-left: 3px; }
 .t3 .t3-box select:focus-visible { outline-offset: -1px; }
+/* TOUR while on: the whole frame lit like a switch that is on (FOLLOW), not
+   the list alone; its focus ring goes round the frame, not inside it */
+.t3-tools label.t3-box.t3-on { color: var(--t3-app); border-color: var(--t3-app); background: rgba(88, 166, 255, 0.14); }
+.t3 .t3-box.t3-on select { color: var(--t3-app); }
+.t3 .t3-tourbox select:focus-visible { outline: none; }
+.t3-tools label.t3-tourbox:has(select:focus-visible) { outline: 2px solid var(--t3-app); outline-offset: 1px; }
 .t3-legend { position: absolute; left: 6px; bottom: 6px; right: 6px; display: flex; flex-wrap: wrap; gap: 3px 10px; align-items: center;
     font-family: var(--t3-mono); font-size: 10px; color: var(--t3-dim); pointer-events: none; }
 .t3-legend > * { pointer-events: auto; }
