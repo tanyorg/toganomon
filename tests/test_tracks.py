@@ -239,6 +239,32 @@ class TestLostAndGoAround(Base):
         self.assertEqual(rows["dep"]["ga"], {"arr_t": T})
         self.assertIsNone(rows["arr"]["ga"])
 
+    def test_arrival_after_a_missed_approach_reaches_back_to_it(self):
+        # missed approach 20 min before landing: beyond the usual 15 min
+        miss = T - 20 * 60
+        arr = [T, "arr", "15", "abc123", "ABC123", 140, "A3", True, "adsb"]
+        doc = trace([(miss - cs.TRK_MISSED_BEFORE_S - 30, -30, 0, 4000),     # before the reach: left out
+                     (miss - 60, -8, 0, 1500), (miss, -6, 0, 900), (miss + 60, -2, 0, 2500),
+                     (T - 60, -3, 0, 800), (T + cs.TRK_ARR_AFTER_S, 2, 0, "ground")])
+        gas = [{"t": miss, "arr_t": miss - 5, "hex": "abc123", "missed": {"low_ft": 900, "km": 6.0}},
+               {"t": T - 50 * 60, "hex": "abc123", "missed": {"low_ft": 900, "km": 6.0}},   # too long before
+               {"t": miss, "hex": "def456", "missed": {"low_ft": 900, "km": 6.0}}]          # another aircraft
+        st = {"movements": [arr], "go_arounds": gas}
+        run(st, T + cs.TRK_ARR_AFTER_S + 1, self.out, {}, loader=lambda h: doc)
+        r = self.lines()[0]
+        self.assertEqual(r["t0"], int(miss - 60))
+        self.assertEqual(len(r["p"]), 5)
+
+    def test_missed_before(self):
+        g = lambda t, hx="abc123", missed=True: {"t": t, "hex": hx, "missed": {"km": 6} if missed else None}
+        gas = [g(T - 50 * 60), g(T - 30 * 60), g(T - 10 * 60), g(T - 20 * 60, missed=False), g(T - 40 * 60, "def456"), g(T + 60)]
+        self.assertEqual(cs.missed_before(gas, "abc123", T), T - 30 * 60)
+        self.assertIsNone(cs.missed_before(gas, "def456", T + 60 * 60))
+        self.assertIsNone(cs.missed_before(None, "abc123", T))
+        self.assertEqual(cs.track_window([T, "arr", "15", "x"], T - 20 * 60)[0], T - 25 * 60)
+        self.assertEqual(cs.track_window([T, "arr", "15", "x"], T - 5 * 60)[0], T - cs.TRK_ARR_BEFORE_S)
+        self.assertEqual(cs.track_window([T, "dep", "15", "x"], T - 20 * 60)[0], T - cs.TRK_DEP_BEFORE_S)
+
 
 def rec(points, center=(LAT0, LON0), true_track=0.0):
     """A tracks day file record; points (t, along, cross, h, mlat)."""
