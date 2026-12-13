@@ -237,6 +237,12 @@ readsb's traces.
     glides over to it, the nearest first, and follows it; 8 seconds after
     it has slowed on the runway or climbed away, it goes back to the
     airport. ADS-B positions only.
+  - (Being tried, numbered after the code.) View 1 stands on the ground
+    and looks up at the airport's arrivals and departures, heights not
+    stretched. It stands at the reference point, 30 m up, or where the
+    page's `groundEye: { lat, lon, up_m }` option puts it (an observation
+    deck, say); from there, while it waits, it looks along the nearest
+    runway from one end to the other.
 - **WIND** (off at first; the browser remembers it like COVERAGE) puts a
   white ring, lying flat, round each aircraft landing or taking off: in
   the air, within 10 NM of the airport, at most 3,000 ft above it and

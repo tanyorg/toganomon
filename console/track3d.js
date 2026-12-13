@@ -47,6 +47,8 @@
 //   routes: { base: '/routes/', codes: 'icao' } (console/routes.js loaded):
 //   the route in the live labels and when pointed at, " ?" when the
 //   aircraft is far off it (Routes.check); an ICAO / IATA button
+//   groundEye: { lat, lon, up_m } where TOUR's AIRPORT view 1 stands (an
+//   observation deck, say); else AIRPORT_EYE_KM over the reference point
 //
 // Layers add rows of timed items (shown in the strip, as markers on the
 // track and in the list):
@@ -92,7 +94,9 @@
 // straight. AIRPORT (shown as the airport's code, ICAO or IATA as the
 // routes, with the number of its view; to try them out) waits at the
 // airport: 1 standing on the ground at the reference point (AIRPORT_EYE_KM
-// up), looking round AIRPORT_LOOK_DEG up and turning to look up at the one
+// up) or at the groundEye option, looking round AIRPORT_LOOK_DEG up (from
+// groundEye: along the nearest runway, AIRPORT_SWEEP_DEG each way of square
+// to it) and turning to look up at the one
 // followed, nearer with a narrower view (groundFov), heights not stretched;
 // it follows the flights as 3 does. 2 turning
 // slowly round the reference point at AIRPORT_VIEW_KM. When (2)
@@ -205,7 +209,8 @@
     const AIRPORT3_TURN = 0.6;        //     the camera turning this fast (autoRotateSpeed)
     const AIRPORT_EYE_KM = 0.03;      // view 1: the eye this high over the reference point,
     const AIRPORT_LOOK_DEG = 8;       //     looking round this far up,
-    const AIRPORT_PAN_S = 120;        //     once round in this long,
+    const AIRPORT_PAN_S = 120;        //     once round (or there and back) in this long,
+    const AIRPORT_SWEEP_DEG = 90;     //     from groundEye: this far each way of square to the runway,
     const AIRPORT_FOV = [42, 10];     //     the view's angle (deg) near and far (groundFov),
     const AIRPORT_FOV_KM = [10, 40];  //     from and to this far
     const AIRPORT_TURN = 0.25;        // view 2: turning this fast (autoRotateSpeed),
@@ -2360,10 +2365,12 @@
             if (t.view === 1) {
                 // down to the eye, looking the camera's way AIRPORT_LOOK_DEG up
                 if (camera.isOrthographicCamera) setView('3d', true);
-                const off = controls.target.clone().sub(camera.position), az = Math.atan2(off.x, off.z);
-                t.az = az;
+                const off = controls.target.clone().sub(camera.position);
                 pos = groundEye();
-                tgt = pos.clone().add(groundDir(az, AIRPORT_LOOK_DEG * Math.PI / 180).multiplyScalar(5));
+                const sq = groundSquare(pos);
+                t.az = sq !== null ? sq : Math.atan2(off.x, off.z);
+                t.ph = 0;
+                tgt = pos.clone().add(groundDir(t.az, AIRPORT_LOOK_DEG * Math.PI / 180).multiplyScalar(5));
             } else {
                 // from the camera's side, at AIRPORT_TILT_DEG down
                 const off = camera.position.clone().sub(controls.target), az = Math.atan2(off.x, off.z), e = AIRPORT_TILT_DEG * Math.PI / 180;
@@ -2375,11 +2382,30 @@
         }
         // TOUR AIRPORT view 1: the camera standing at the reference point
         const onGround = () => !!tour && tour.mode === 'airport' && tour.view === 1;
+        // (or at the groundEye option)
+        const eyeOpt = () => { const g = o.groundEye; return g && isNum(g.lat) && isNum(g.lon) ? g : null; };
         function groundEye() {
-            const arp = liveArp(o.arp, mapInfo, cov);
+            const g = eyeOpt(), arp = g ? [g.lat, g.lon] : liveArp(o.arp, mapInfo, cov);
             if (!arp || !frame0) return camera.position.clone();
             const [a, c] = reframe(0, 0, { center: arp, true_track: 0 }, frame0);
-            return new THREE.Vector3(a, AIRPORT_EYE_KM + 0.02, c);      // 0.02: Y's ground
+            const up = g && isNum(g.up_m) ? g.up_m / 1000 : AIRPORT_EYE_KM;
+            return new THREE.Vector3(a, up + 0.02, c);      // 0.02: Y's ground
+        }
+        // from groundEye: the way (scene radians) square to the nearest
+        // runway's centreline, towards it; null at the reference point or
+        // on a centreline
+        function groundSquare(eye) {
+            if (!eyeOpt() || !frame0) return null;
+            let best = null;
+            for (const r of (o.airport && o.airport.runways) || []) {
+                if (!r || !isNum(r.true_track) || !Array.isArray(r.center) || !isNum(r.center[0]) || !isNum(r.center[1])) continue;
+                const rf = { center: r.center, true_track: r.true_track };
+                const [a0, c0] = reframe(0, 0, rf, frame0), [a1, c1] = reframe(1, 0, rf, frame0);
+                const ux = a1 - a0, uz = c1 - c0, vx = a0 - eye.x, vz = c0 - eye.z;
+                const along = vx * ux + vz * uz, px = vx - along * ux, pz = vz - along * uz, d = Math.hypot(px, pz);
+                if (d > 0.02 && (!best || d < best.d)) best = { d, az: Math.atan2(px, pz) };
+            }
+            return best ? best.az : null;
         }
         // a unit vector az (scene radians, as atan2(x, z)) round and el up
         const groundDir = (az, el) => new THREE.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el));
@@ -2406,12 +2432,16 @@
                 want = d.clone().normalize();
                 fov = groundFov(d.length());
             } else {
-                t.az = (isNum(t.az) ? t.az : 0) + dt * 2 * Math.PI / AIRPORT_PAN_S;
+                const sq = groundSquare(eye);
+                if (sq !== null) {              // along the runway, there and back
+                    t.ph = (isNum(t.ph) ? t.ph : 0) + dt * 2 * Math.PI / AIRPORT_PAN_S;
+                    t.az = sq + AIRPORT_SWEEP_DEG * Math.PI / 180 * Math.sin(t.ph);
+                } else t.az = (isNum(t.az) ? t.az : 0) + dt * 2 * Math.PI / AIRPORT_PAN_S;
                 want = groundDir(t.az, AIRPORT_LOOK_DEG * Math.PI / 180);
             }
             const now = controls.target.clone().sub(camera.position).normalize();
             const dir = now.lerp(want, Math.min(1, dt * 2.5)).normalize();
-            if (!t.watch) t.az = Math.atan2(dir.x, dir.z);
+            if (!t.watch && groundSquare(eye) === null) t.az = Math.atan2(dir.x, dir.z);
             camera.position.copy(eye);
             controls.target.copy(eye).add(dir.multiplyScalar(5));
             persp.fov += (fov - persp.fov) * Math.min(1, dt * 2);
