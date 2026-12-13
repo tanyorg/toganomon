@@ -99,8 +99,10 @@
 // AIRPORT_LINGER_S after it is otherwise done; one is not picked again for
 // AIRPORT_AGAIN_S. View 3 waits as 2 but goes over to the flights of the
 // airport by the routes (flightKind): an arrival within AIRPORT_ARR_KM, the
-// nearest first, else a departure within AIRPORT_DEP_KM, each followed
-// while it stays so (at most AIRPORT_FLIGHT_S); with neither, one picked as
+// nearest first, followed while it is heard (to where the receiver last
+// hears it on short final; at most AIRPORT_ARR_S), else a departure within
+// AIRPORT_DEP_KM, followed while it stays so (at most AIRPORT_FLIGHT_S),
+// each AIRPORT_LINGER_S longer; with neither, one picked as
 // SKY picks, for TOUR_S. A route its position contradicts counts as none.
 // A drag, a wheel, a click, Esc or any other choice stops either.
 // LABELS on: each of them, and the one shown, carries its callsign and
@@ -194,7 +196,9 @@
     const AIRPORT_VIEWS = 3;          // ... views at the airport: 1 behind the runway, 2 round it, 3 its flights
     const AIRPORT_ARR_KM = [5, 60];   // view 3: an arrival this far (km) from the reference point,
     const AIRPORT_DEP_KM = [2, 40];   //     a departure this far,
-    const AIRPORT_FLIGHT_S = 180;     //     followed at most this long,
+    const AIRPORT_FLIGHT_S = 180;     //     a departure followed at most this long,
+    const AIRPORT_ARR_S = 900;        //     an arrival at most this long: to where it is last heard,
+    const AIRPORT_STALE_S = 5;        //     its position older than this: no longer heard,
     const AIRPORT3_TURN = 0.6;        //     the camera turning this fast (autoRotateSpeed)
     const AIRPORT_BACK_KM = 7, AIRPORT_UP_KM = 2.5, AIRPORT_LOOK_KM = 6;   // view 1: the camera behind, up; looking up the final
     const AIRPORT_TURN = 0.25;        // view 2: turning this fast (autoRotateSpeed),
@@ -2398,8 +2402,9 @@
             openLive({ hex: t.watch, flight: str(a.flight), reg: str(a.r), type: str(a.t) });
         }
         // AIRPORT view 3, each aircraft.json: the one watched kept while it is
-        // still an arrival or departure (AIRPORT_LINGER_S after it is not, at
-        // most AIRPORT_FLIGHT_S) or for TOUR_S (picked as SKY picks); then
+        // still heard (an arrival, at most AIRPORT_ARR_S) or still a departure
+        // (at most AIRPORT_FLIGHT_S), AIRPORT_LINGER_S longer, or for TOUR_S
+        // (picked as SKY picks); then
         // the next: arrivals, departures (flightKind, the nearest first),
         // else one as SKY picks; none at all: back to the airport
         function tourFlights(t, doc, all, now) {
@@ -2424,10 +2429,15 @@
                     // (as when the routes were still loading at the pick)
                     if (ac && !near.length && now - t.since < TOUR_S * 1000) return;
                 } else {
-                    // t.lost: when it stopped being one (ms; 0: it still is)
-                    if (ac && kindOf(ac) === t.kind) t.lost = 0;
+                    // t.lost: when it stopped being one (ms; 0: it still is); an
+                    // arrival stays one while it is heard, inside AIRPORT_ARR_KM too
+                    const ok = t.kind === 'arr'
+                        ? !!ac && isNum(ac.seen_pos) && ac.seen_pos <= AIRPORT_STALE_S
+                        : !!ac && kindOf(ac) === t.kind;
+                    if (ok) t.lost = 0;
                     else if (!t.lost) t.lost = now;
-                    if ((!t.lost || now - t.lost < AIRPORT_LINGER_S * 1000) && now - t.since < AIRPORT_FLIGHT_S * 1000) return;
+                    const most = (t.kind === 'arr' ? AIRPORT_ARR_S : AIRPORT_FLIGHT_S) * 1000;
+                    if ((!t.lost || now - t.lost < AIRPORT_LINGER_S * 1000) && now - t.since < most) return;
                 }
                 t.watch = null;
             }
