@@ -746,6 +746,15 @@ t('flightKind: arrivals 5-60 km, departures 2-40 km, by the route', () => {
     assert.strictEqual(T.flightKind(at(30), ARP, 'RJFF', null, null), null);
     assert.strictEqual(T.flightKind(at(30), ARP, 'RJFF', ['RJFF', 'RKSI', 'RJFF'], true), 'arr');   // a round trip
 });
+t('groundFov: wide near, narrow far, in between', () => {
+    const [w, n] = T.AIRPORT_FOV, [k0, k1] = T.AIRPORT_FOV_KM;
+    assert.strictEqual(T.groundFov(0), w);
+    assert.strictEqual(T.groundFov(k0), w);
+    assert.strictEqual(T.groundFov(k1), n);
+    assert.strictEqual(T.groundFov(500), n);
+    assert.strictEqual(T.groundFov((k0 + k1) / 2), (w + n) / 2);
+    assert.strictEqual(T.groundFov(null), w);
+});
 t('airportCandidates: ADS-B only, the nearest first', () => {
     const ctx = { arp: ARP, elev: 30, qnh: 1013.25 };
     const rws = [{ ends: ['16', '34'], true_track: 157 }];
