@@ -49,11 +49,14 @@
 }
 .t3 button:hover, .t3 select:hover { border-color: var(--t3-dim); }
 .t3 button:focus-visible, .t3 select:focus-visible, .t3 li:focus-visible { outline: 2px solid var(--t3-app); outline-offset: 1px; }
-/* a switch in the top row (FOLLOW, TOUR, LABELS, MLAT): lit in blue when on,
+/* a switch in the top row (FOLLOW, LABELS, WIND, MLAT): lit in blue when on,
    dimmer when off. MAP ONLY / ALL PANELS says its state in its words. */
 .t3-tools button[aria-pressed]:not(.t3-maxbtn) { color: var(--t3-dim); }
 .t3-tools button[aria-pressed="true"]:not(.t3-maxbtn) { color: var(--t3-app); border-color: var(--t3-app); background: rgba(88, 166, 255, 0.14); }
 .t3-top { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+/* every control of the top row the same height: buttons, lists, the day and
+   the label-and-list frames (TOUR, HEIGHT, COVERAGE) */
+.t3-top > input, .t3-top > select, .t3-top button, .t3-tools label.t3-box { box-sizing: border-box; height: 22px; }
 /* fixed widths: a longer entry (MLAT, [MISSED hh:mm]) must not move the
    buttons after them; a long one is cut in the closed list */
 .t3-days { width: 150px; }
@@ -86,8 +89,15 @@
     background: var(--t3-panel2); color: var(--t3-dim); font-size: 11px; }
 .t3-tools label.t3-box:hover { border-color: var(--t3-dim); }
 .t3-tools label.t3-box[hidden] { display: none; }
-.t3 .t3-box select { border: 0; background: transparent; padding-left: 3px; }
-.t3 .t3-box select:focus-visible { outline-offset: -1px; }
+.t3 .t3-box select { border: 0; background: transparent; padding-left: 3px; padding-block: 0; height: 100%; }
+/* TOUR and COVERAGE while on (not OFF): the whole frame lit like a switch
+   that is on (FOLLOW), not the list alone. A frame's focus ring goes round
+   the frame, not inside it (and only from the keyboard: the list lets go
+   of the focus once picked) */
+.t3-tools label.t3-box.t3-on { color: var(--t3-app); border-color: var(--t3-app); background: rgba(88, 166, 255, 0.14); }
+.t3 .t3-box.t3-on select { color: var(--t3-app); }
+.t3 .t3-box select:focus-visible { outline: none; }
+.t3-tools label.t3-box:has(select:focus-visible) { outline: 2px solid var(--t3-app); outline-offset: 1px; }
 .t3-legend { position: absolute; left: 6px; bottom: 6px; right: 6px; display: flex; flex-wrap: wrap; gap: 3px 10px; align-items: center;
     font-family: var(--t3-mono); font-size: 10px; color: var(--t3-dim); pointer-events: none; }
 .t3-legend > * { pointer-events: auto; }
@@ -109,6 +119,17 @@
 .t3-compass .t3-n, .t3-compass .t3-nt { fill: var(--t3-north); }
 .t3-compass .t3-s { fill: var(--t3-dim); }
 .t3-compass text { font: 700 7px var(--t3-mono); }
+/* TOUR FIXED: the camera's place, to read and to set */
+.t3-eye { position: absolute; top: 8px; right: 8px; display: grid; grid-template-columns: auto auto; gap: 3px 6px; align-items: center;
+    padding: 6px 8px; border: 1px solid var(--t3-line); border-radius: 4px; font: 11px var(--t3-mono); color: var(--t3-dim);
+    background: color-mix(in srgb, var(--t3-bg) 85%, transparent); }
+.t3-eye[hidden] { display: none; }
+.t3-eye-h { grid-column: 1 / -1; font-weight: 600; letter-spacing: 0.06em; color: var(--t3-fg); }
+.t3-eye label { display: contents; }
+.t3-eye input { width: 9.5ch; font: inherit; color: inherit; background: var(--t3-panel2); border: 1px solid var(--t3-line); border-radius: 3px; padding: 1px 4px; }
+.t3-eye input[aria-invalid] { border-color: #e5484d; }
+.t3-eye-ft { text-align: right; }
+.t3-eye button { justify-self: end; }
 .t3-attr { position: absolute; right: 6px; bottom: 22px; font-size: 9px; color: var(--t3-faint); pointer-events: none; }
 .t3-msg { position: absolute; left: 50%; top: 45%; transform: translate(-50%, -50%); max-width: 80%; text-align: center;
     background: var(--t3-panel2); border: 1px solid var(--t3-line); border-radius: 4px; padding: 6px 10px; color: var(--t3-dim); }

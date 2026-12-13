@@ -687,6 +687,106 @@ t('HIDE MLAT: a record without its MLAT points, an MLAT movement not at all', ()
     assert.strictEqual(T.noMlatRecord(null), null);
 });
 
+// ---------- WIND ----------
+t('metarWind: the first wind group, in knots', () => {
+    assert.deepStrictEqual(T.metarWind('RJFF 120000Z 25028G38KT 9999 FEW020 08/M02 Q1012'), { dir: 250, spd: 28, gust: 38 });
+    assert.deepStrictEqual(T.metarWind('RJFF 120000Z VRB03KT CAVOK'), { dir: null, spd: 3, gust: null });
+    assert.deepStrictEqual(T.metarWind('UUEE 120000Z 36005MPS 9999'), { dir: 0, spd: 10, gust: null });
+    assert.strictEqual(T.metarWind('RJFF 120000Z 9999 RMK 25028KT'), null);
+    assert.strictEqual(T.metarWind(null), null);
+});
+t('windLevel: as wind_log.py (gust crosswind 10/15/20/25, tailwind 5/10)', () => {
+    const L = (dir, spd, gust, track) => T.windLevel({ dir, spd, gust }, track);
+    assert.strictEqual(L(150, 8, null, 155), 0);           // the log's usual line: headwind
+    assert.strictEqual(L(250, 10, null, 160), 1);          // straight across, 10 kt
+    assert.strictEqual(L(250, 12, 18, 160), 2);            // the gust counts
+    assert.strictEqual(L(250, 20, null, 160), 3);
+    assert.strictEqual(L(250, 18, 28, 160), 4);
+    assert.strictEqual(L(340, 6, null, 160), 1);           // tailwind 6
+    assert.strictEqual(L(340, 10, null, 160), 2);          // tailwind 10: no higher than 2
+    assert.strictEqual(L(null, 3, null, 160), null);       // VRB
+    assert.strictEqual(T.windLevel(null, 160), null);
+    assert.strictEqual(L(250, 20, null, null), null);
+});
+t('windRunway: low, near, along a runway', () => {
+    const ctx = { arp: ARP, elev: 30, qnh: 1013.25 };
+    const rws = [{ ends: ['16', '34'], true_track: 157 }];
+    const ac = o => Object.assign({ lat: ARP[0] + 0.05, lon: ARP[1], alt_baro: 1500, track: 340 }, o);
+    assert.strictEqual(T.windRunway(ac(), ctx, rws), 337);
+    assert.strictEqual(T.windRunway(ac({ track: 150 }), ctx, rws), 157);
+    assert.strictEqual(T.windRunway(ac({ track: 250 }), ctx, rws), null);        // across
+    assert.strictEqual(T.windRunway(ac({ alt_baro: 3500 }), ctx, rws), null);    // too high
+    assert.strictEqual(T.windRunway(ac({ alt_baro: 'ground' }), ctx, rws), null);
+    assert.strictEqual(T.windRunway(ac({ lat: ARP[0] + 0.2 }), ctx, rws), null);  // 22 km out
+    assert.strictEqual(T.windRunway(ac({ track: undefined }), ctx, rws), null);
+    assert.strictEqual(T.windRunway(ac(), ctx, []), null);
+});
+t('windRings: two to a beat, none at level 0', () => {
+    assert.deepStrictEqual(T.windRings(1, 0, 0), []);
+    const r = T.windRings(0.3, 1, 0);         // 0.3 s into a 2 s beat: both rings
+    assert.strictEqual(r.length, 2);
+    assert.ok(r.some(x => x.second) && r.some(x => !x.second));
+    assert.ok(r.every(x => x.age >= 0 && x.age < 1));
+    assert.deepStrictEqual(T.windRings(1.9, 1, 0), []);   // resting before the next beat
+    for (let t = 0; t < 3; t += 0.05) assert.ok(T.windRings(t, 4, 0.3).length <= 4);
+});
+
+t('airportWatch: landing, take-off and their rolls, not taxiing', () => {
+    const ctx = { arp: ARP, elev: 30, qnh: 1013.25 };
+    const rws = [{ ends: ['16', '34'], true_track: 157 }];
+    const ac = o => Object.assign({ hex: 'abc123', lat: ARP[0] + 0.05, lon: ARP[1], alt_baro: 1500, track: 340, gs: 140, seen_pos: 0.5 }, o);
+    assert.strictEqual(T.airportWatch(ac(), ctx, rws), true);                                   // on final
+    assert.strictEqual(T.airportWatch(ac({ alt_baro: 5000 }), ctx, rws), false);
+    assert.strictEqual(T.airportWatch(ac({ lat: ARP[0], alt_baro: 'ground', gs: 120 }), ctx, rws), true);    // the roll
+    assert.strictEqual(T.airportWatch(ac({ lat: ARP[0], alt_baro: 'ground', gs: 20 }), ctx, rws), false);    // taxiing
+    assert.strictEqual(T.airportWatch(ac({ lat: ARP[0], alt_baro: 'ground', gs: 120, track: 250 }), ctx, rws), false);
+    assert.strictEqual(T.airportWatch(ac({ alt_baro: 'ground', gs: 120 }), ctx, rws), false);    // 5.6 km out
+});
+t('flightKind: arrivals 5-60 km, departures 2-40 km, by the route', () => {
+    const at = km => ({ hex: 'abc123', lat: ARP[0] + km / 111.2, lon: ARP[1] });   // km north
+    const arr = ['RJTT', 'RJFF'], dep = ['RJFF', 'RJTT'];
+    assert.strictEqual(T.flightKind(at(30), ARP, 'RJFF', arr, true), 'arr');
+    assert.strictEqual(T.flightKind(at(4), ARP, 'RJFF', arr, true), null);       // too near
+    assert.strictEqual(T.flightKind(at(65), ARP, 'RJFF', arr, true), null);      // too far
+    assert.strictEqual(T.flightKind(at(3), ARP, 'RJFF', dep, null), 'dep');      // not checked yet: counts
+    assert.strictEqual(T.flightKind(at(1), ARP, 'RJFF', dep, true), null);
+    assert.strictEqual(T.flightKind(at(45), ARP, 'RJFF', dep, true), null);
+    assert.strictEqual(T.flightKind(at(30), ARP, 'RJFF', arr, false), null);     // contradicted
+    assert.strictEqual(T.flightKind(at(30), ARP, 'RJFF', ['RJTT', 'RJBB'], true), null);
+    assert.strictEqual(T.flightKind(at(30), ARP, 'RJFF', null, null), null);
+    assert.strictEqual(T.flightKind(at(30), ARP, 'RJFF', ['RJFF', 'RKSI', 'RJFF'], true), 'arr');   // a round trip
+});
+t('fixedFov: wide near, narrow far, in between', () => {
+    const [w, n] = T.AIRPORT_FOV, [k0, k1] = T.AIRPORT_FOV_KM;
+    assert.strictEqual(T.fixedFov(0), w);
+    assert.strictEqual(T.fixedFov(k0), w);
+    assert.strictEqual(T.fixedFov(k1), n);
+    assert.strictEqual(T.fixedFov(500), n);
+    assert.strictEqual(T.fixedFov((k0 + k1) / 2), (w + n) / 2);
+    assert.strictEqual(T.fixedFov(null), w);
+});
+t('sceneToGeo / geoToScene: there and back', () => {
+    const frame = { center: [33.586069, 130.4492], true_track: 150.3 };
+    for (const [lat, lon] of [[33.6, 130.3], [33.2, 131.0], [33.586069, 130.4492]]) {
+        const [x, z] = T.geoToScene(lat, lon, frame);
+        const [la, lo] = T.sceneToGeo(x, z, frame);
+        assert.ok(Math.abs(la - lat) < 1e-9 && Math.abs(lo - lon) < 1e-9, `${lat},${lon} -> ${la},${lo}`);
+    }
+    // 10 km north of the centre is about 0.09 deg of latitude
+    const [x, z] = T.geoToScene(33.586069 + 10 / 111.2, 130.4492, frame);
+    assert.ok(Math.abs(Math.hypot(x, z) - 10) < 1e-6);
+});
+t('airportCandidates: ADS-B only, the nearest first', () => {
+    const ctx = { arp: ARP, elev: 30, qnh: 1013.25 };
+    const rws = [{ ends: ['16', '34'], true_track: 157 }];
+    const ac = o => Object.assign({ lat: ARP[0] + 0.05, lon: ARP[1], alt_baro: 1500, track: 340, gs: 140, seen_pos: 0.5 }, o);
+    const doc = { aircraft: [ac({ hex: 'aaa001', lat: ARP[0] + 0.08 }), ac({ hex: 'aaa002' }),
+        ac({ hex: 'aaa003', lat: ARP[0] + 0.02, mlat: ['lat', 'lon'] }), ac({ hex: 'aaa004', alt_baro: 9000 }),
+        ac({ hex: 'aaa005', seen_pos: 30 })] };
+    assert.deepStrictEqual(T.airportCandidates(doc, ctx, rws).map(a => a.hex), ['aaa002', 'aaa001']);
+    assert.deepStrictEqual(T.airportCandidates(null, ctx, rws), []);
+});
+
 if (failed) {
     console.log(`${failed} failed`);
     process.exit(1);

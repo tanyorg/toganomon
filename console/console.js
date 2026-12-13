@@ -192,7 +192,7 @@
         const ensure = () => v || (v = Track3D.mount($('t3Body'), { base: DATA + 'tracks/', timeZone, map: mapOf(airport), goArounds: DATA + 'go-arounds.json',
             arp: airport ? airport.arp : null,
             airport: airport ? { icao: airport.icao, runways: airport.runways } : null,
-            aircraft: TAR1090_DATA + 'aircraft.json', traces: TAR1090_DATA + 'traces/', routes: ROUTES,
+            aircraft: TAR1090_DATA + 'aircraft.json', traces: TAR1090_DATA + 'traces/', routes: ROUTES, metar: DATA + 'metar.txt',
             onShow: rec => { shown = !!rec; fdShow(); } }));
         const win = Float.make(el, {
             key: 't3', button: $('t3Btn'), resizable: true,

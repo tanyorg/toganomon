@@ -8,7 +8,7 @@ what toganomon is and how to start it.
 - [The page](#the-page): windows, the ground, the header, routes, the chime
 - [The windows](#the-windows): RWY/WIND, LAST 24H, GO-AROUNDS, MOVEMENTS,
   TRACKED AIRCRAFT, FLIGHT
-- [TRACK 3D](#track-3d): views, the live sky, playback, SAVE, MLAT, COVERAGE
+- [TRACK 3D](#track-3d): views, the live sky, WIND, playback, SAVE, MLAT, COVERAGE
 - [pocket (a phone)](#pocket-a-phone): one screen, its 3D, its cards on a
   page of your own
 - [The map is tar1090](#the-map-is-tar1090)
@@ -225,12 +225,48 @@ readsb's traces.
 - **LABELS** puts callsign, route and height on every aircraft.
 - **SKY: ALL AIRCRAFT** in the movement list (or Esc) lets go of the
   aircraft shown, back to every aircraft with the camera where it is.
-- **TOUR** follows an aircraft picked at random (ADS-B positions only,
-  not MLAT), the camera gliding over and slowly turning round it, another
-  every 40 seconds (a drag, a click or Esc stops it). One with something
-  going on is four times as likely as one cruising level and straight:
-  climbing or descending at 500 ft/min or more, below 10,000 ft, or
-  turning at 0.5°/s or more.
+- **TOUR** moves the camera for you, in one of three modes (a drag, a
+  click or Esc stops it). Each mode keeps its own HEIGHT (at first ×3 for
+  SKY, ×1 for the others; a change made during it is remembered by the
+  browser); OFF brings back the one before.
+  - **SKY** follows an aircraft picked at random (ADS-B positions only,
+    not MLAT), the camera gliding over and slowly turning round it,
+    another every 40 seconds. One with something going on is four times
+    as likely as one cruising level and straight: climbing or descending
+    at 500 ft/min or more, below 10,000 ft, or turning at 0.5°/s or more.
+  - **The airport's code** with a number (RJFF 1, or FUK 1 with IATA
+    codes; being tried) turns slowly round the airport from about 50 km.
+    In 1, when an aircraft lands or takes off (as WIND has it: in the air
+    within 10 NM, at most 3,000 ft and along a runway; or rolling at 50 kt
+    or more on a runway), the camera glides over to it, the nearest
+    first, and follows it; 8 seconds after it has slowed on the runway or
+    climbed away, it goes back to the airport. In 2 it goes over to the
+    airport's flights by their routes: an arrival 5–60 km out, the
+    nearest first, followed for as long as it is heard; else a departure
+    2–40 km out; else one picked as SKY picks. ADS-B positions only.
+  - **FIXED** keeps the camera where it is when picked and only turns it,
+    to the flights 2 would pick, with a narrower view for one far off. A
+    box shows the camera's latitude, longitude and height above the sea;
+    type others and GO to look from there (a hilltop, say; the ground is
+    flat, so the hill itself is not drawn).
+- **WIND** (off at first; the browser remembers it like COVERAGE) puts a
+  white ring, lying flat, round each aircraft landing or taking off: in
+  the air, within 10 NM of the airport, at most 3,000 ft above it and
+  flying along a runway within 30°. The ring beats twice ("lub-dub"),
+  faster and wider the harder the METAR wind is on that runway, at the
+  gust speed when there is one:
+
+  | Level | Crosswind | or tailwind | A beat every |
+  |---|---|---|---|
+  | 0 | under 10 kt | under 5 kt | no ring |
+  | 1 | 10 kt | 5 kt | 2.0 s |
+  | 2 | 15 kt | 10 kt | 1.2 s |
+  | 3 | 20 kt | | 0.8 s |
+  | 4 | 25 kt | | 0.7 s |
+
+  Level 4 is rare on purpose. The ring has no colour of its own (colour is
+  the height). With the system's reduce-motion setting the ring stands
+  still, thicker by level. A variable wind (VRB) gives no ring.
 
 ### The height strip and playback
 
