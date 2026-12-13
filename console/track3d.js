@@ -47,8 +47,6 @@
 //   routes: { base: '/routes/', codes: 'icao' } (console/routes.js loaded):
 //   the route in the live labels and when pointed at, " ?" when the
 //   aircraft is far off it (Routes.check); an ICAO / IATA button
-//   groundEye: { lat, lon, up_m } where TOUR's AIRPORT view 1 stands (an
-//   observation deck, say); else AIRPORT_EYE_KM over the reference point
 //
 // Layers add rows of timed items (shown in the strip, as markers on the
 // track and in the list):
@@ -85,7 +83,10 @@
 // callsign; a click makes it the one shown live. They are never saved.
 // SKY: ALL AIRCRAFT in the list (or Esc) lets go of the one shown: every
 // aircraft again, the camera (and 3D's and 2D's kept scales) left where it is.
-// TOUR (live only; a select: OFF, SKY or the airport's code) has two modes.
+// TOUR (live only; a select: OFF, SKY, the airport's code with a view's
+// number, or FIXED) has three modes, each with its own HEIGHT x (TOUR_EXAG
+// at first; a change made on one is remembered in the browser; OFF: back to
+// the one before the tour).
 // SKY follows an aircraft picked at random among those heard
 // in the air by ADS-B (not MLAT: its positions jitter), the camera gliding over to it and slowly turning round it
 // (3D), another every TOUR_S; one not picked again for the next
@@ -93,25 +94,23 @@
 // or turning) is TOUR_LIVELY times as likely as one cruising level and
 // straight. AIRPORT (shown as the airport's code, ICAO or IATA as the
 // routes, with the number of its view; to try them out) waits at the
-// airport: 1 standing on the ground at the reference point (AIRPORT_EYE_KM
-// up) or at the groundEye option, looking round AIRPORT_LOOK_DEG up (from
-// groundEye: along the nearest runway, AIRPORT_SWEEP_DEG each way of square
-// to it) and turning to look up at the one
-// followed, nearer with a narrower view (groundFov), heights not stretched;
-// it follows the flights as 3 does. 2 turning
-// slowly round the reference point at AIRPORT_VIEW_KM. When (2)
-// an aircraft lands or takes off (airportWatch: in the air as WIND has it,
-// or a take-off roll) the camera glides over to it, the nearest first, and
-// goes back to the airport AIRPORT_TOUCH_S after a landing touches down or
-// AIRPORT_LINGER_S after it is otherwise done; one is not picked again for
-// AIRPORT_AGAIN_S. View 3 waits as 2 but goes over to the flights of the
-// airport by the routes (flightKind): an arrival within AIRPORT_ARR_KM, the
-// nearest first, followed while it is heard (to where the receiver last
-// hears it on short final; at most AIRPORT_ARR_S), else a departure within
-// AIRPORT_DEP_KM, followed while it stays so (at most AIRPORT_FLIGHT_S),
-// each AIRPORT_LINGER_S longer; with neither, one picked as
-// SKY picks, for TOUR_S. A route its position contradicts counts as none.
-// A drag, a wheel, a click, Esc or any other choice stops either.
+// airport, turning slowly round the reference point at AIRPORT_VIEW_KM. In
+// view 1, when an aircraft lands or takes off (airportWatch: in the air as
+// WIND has it, or a take-off roll) the camera glides over to it, the
+// nearest first, and goes back to the airport AIRPORT_TOUCH_S after a
+// landing touches down or AIRPORT_LINGER_S after it is otherwise done; one
+// is not picked again for AIRPORT_AGAIN_S. View 2 goes over to the flights
+// of the airport by the routes (tourFlights, flightKind): an arrival within
+// AIRPORT_ARR_KM, the nearest first, followed while it is heard (to where
+// the receiver last hears it on short final; at most AIRPORT_ARR_S), else a
+// departure within AIRPORT_DEP_KM, followed while it stays so (at most
+// AIRPORT_FLIGHT_S), each AIRPORT_LINGER_S longer; with neither, one picked
+// as SKY picks, for TOUR_S. A route its position contradicts counts as none.
+// FIXED keeps the camera where it was when picked (or where its box puts
+// it: latitude, longitude and height above the sea) and turns it only, to
+// the flights view 2 picks, nearer with a narrower view (fixedFov); with
+// none it keeps looking the way it was.
+// A drag, a wheel, a click, Esc or any other choice stops any of them.
 // LABELS on: each of them, and the one shown, carries its callsign and
 // height all the time (off: only when pointed at); remembered in the browser like COVERAGE.
 // COVERAGE on or off is remembered in the browser (localStorage).
@@ -200,26 +199,26 @@
     const AIRPORT_TOUCH_S = 3;        // ... this long after a landing touches down: back to the airport
     const AIRPORT_AGAIN_S = 300;      // ... one followed is not picked again for this long
     const AIRPORT_AIR_S = 180;        // ... one on the ground is a take-off only if not in the air this long before
-    const AIRPORT_VIEWS = 3;          // ... views at the airport: 1 from the ground, 2 round it, 3 its flights
-    const AIRPORT_ARR_KM = [5, 60];   // view 3: an arrival this far (km) from the reference point,
+    const AIRPORT_VIEWS = 2;          // ... views at the airport: 1 its landings and take-offs, 2 its flights
+    const AIRPORT_ARR_KM = [5, 60];   // view 2: an arrival this far (km) from the reference point,
     const AIRPORT_DEP_KM = [2, 40];   //     a departure this far,
     const AIRPORT_FLIGHT_S = 180;     //     a departure followed at most this long,
     const AIRPORT_ARR_S = 900;        //     an arrival at most this long: to where it is last heard,
     const AIRPORT_STALE_S = 5;        //     its position older than this: no longer heard,
-    const AIRPORT3_TURN = 0.6;        //     the camera turning this fast (autoRotateSpeed)
-    const AIRPORT_EYE_KM = 0.03;      // view 1: the eye this high over the reference point,
-    const AIRPORT_LOOK_DEG = 8;       //     looking round this far up,
-    const AIRPORT_PAN_S = 120;        //     once round (or there and back) in this long,
-    const AIRPORT_SWEEP_DEG = 90;     //     from groundEye: this far each way of square to the runway,
-    const AIRPORT_FOV = [42, 10];     //     the view's angle (deg) near and far (groundFov),
+    const AIRPORT2_TURN = 0.6;        //     the camera turning this fast (autoRotateSpeed)
+    const AIRPORT_FOV = [42, 10];     // FIXED: the view's angle (deg) near and far (fixedFov),
     const AIRPORT_FOV_KM = [10, 40];  //     from and to this far
-    const AIRPORT_TURN = 0.25;        // view 2: turning this fast (autoRotateSpeed),
+    const EYE_MAX_KM = 300;           //     its box: a place at most this far from the ground's centre,
+    const EYE_MAX_M = 15000;          //     at most this high above the sea
+    const AIRPORT_TURN = 0.25;        // view 1: turning this fast (autoRotateSpeed),
     const AIRPORT_TILT_DEG = 25;      //     looking down this steeply
     // tar1090's colours by height (its default ColorByAlt hues): [ft, hue]
     const ALT_HUES = [[0, 20], [2000, 32.5], [4000, 43], [6000, 54], [8000, 72], [9000, 85], [11000, 140], [40000, 300]];
     const COV_KEY = 'toganomon.track3d.coverage';            // 'on' / 'off'
     const COV_MAX_KEY = 'toganomon.track3d.coverage.max';    // the height picked (COV_HEIGHTS)
     const LABELS_KEY = 'toganomon.track3d.labels';
+    const TOUR_EXAG_KEY = 'toganomon.track3d.tour.height.';  // + the TOUR choice: its HEIGHT x
+    const TOUR_EXAG = { sky: 3, airport1: 1, airport2: 1, fixed: 1 };  // ... at first
     const MLAT_KEY = 'toganomon.track3d.mlat';      // 'hide' while MLAT is off
     const LABEL_PX = 16;              // LABELS, this high on screen
     const FT_PER_HPA = 27.0;          // as toganomon.py qnh_offset_ft
@@ -1218,17 +1217,29 @@
         return null;
     }
 
-    // TOUR AIRPORT view 1: the view's angle (deg) for an aircraft km away,
-    // narrower for one far off (as through binoculars)
-    function groundFov(km) {
+    // TOUR FIXED: the view's angle (deg) for an aircraft km away, narrower
+    // for one far off (as through binoculars)
+    function fixedFov(km) {
         if (!isNum(km)) return AIRPORT_FOV[0];
         const f = (km - AIRPORT_FOV_KM[0]) / (AIRPORT_FOV_KM[1] - AIRPORT_FOV_KM[0]);
         const k = Math.max(0, Math.min(1, f));
         return AIRPORT_FOV[0] + (AIRPORT_FOV[1] - AIRPORT_FOV[0]) * k;
     }
 
+    // a point of the scene (x, z in km, in the frame of the ground) to
+    // [lat, lon], and back (geoToScene: [x, z]); exact both ways
+    function sceneToGeo(x, z, frame) {
+        const [n, e] = reframe(x, z, frame, { center: frame.center, true_track: 0 });
+        const lat = frame.center[0] + n / KM_PER_DEG;
+        const mid = (lat + frame.center[0]) / 2 * Math.PI / 180;
+        return [lat, frame.center[1] + e / (KM_PER_DEG * Math.cos(mid))];
+    }
+    function geoToScene(lat, lon, frame) {
+        return reframe(0, 0, { center: [lat, lon], true_track: 0 }, frame);
+    }
+
     const Track3D = {
-        flightKind, groundFov, AIRPORT_ARR_KM, AIRPORT_DEP_KM, AIRPORT_FOV, AIRPORT_FOV_KM,
+        flightKind, fixedFov, sceneToGeo, geoToScene, AIRPORT_ARR_KM, AIRPORT_DEP_KM, AIRPORT_FOV, AIRPORT_FOV_KM,
         airportLines, AIRPORT_EXT_NM, NM_KM,
         tourCandidates, tourWeight, tourChoose, TOUR_LIVELY,
         liveArp, validateRecord, mlatPos, noMlatDoc, noMlatRecord, parseLines, parseFile, saveDoc, saveName, offlineHtml, dayName, dayOptions, localDay, zoneOffset, partnerOf, gaKeys, missedMarks, panelsStep, chainOf, reframe,
@@ -1270,7 +1281,7 @@
   <div class="t3-tools">
     <span class="t3-grp"><button type="button" data-view="3d">3D</button><button type="button" data-view="2d" title="A plan view: one scale over the whole screen">2D</button></span>
     <span class="t3-grp"><button type="button" class="t3-codes" hidden title="Airport codes of the routes: ICAO or IATA (the whole page)"></button></span>
-    <span class="t3-grp"><button type="button" class="t3-follow" aria-pressed="true">FOLLOW</button><label class="t3-box t3-tourbox" hidden title="SKY: an aircraft picked at random, another every 40 s. The airport's code: waits at the airport (1 from the ground there, looking up at its arrivals and departures; 2 turning round it; 3 turning round it and over to its arrivals and departures by the routes), over to each landing or take-off and back. A drag, a click or Esc stops it">TOUR<select class="t3-toursel"><option value="off">OFF</option><option value="sky">SKY</option><option value="airport1" hidden>AIRPORT 1</option><option value="airport2" hidden>AIRPORT 2</option><option value="airport3" hidden>AIRPORT 3</option></select></label></span>
+    <span class="t3-grp"><button type="button" class="t3-follow" aria-pressed="true">FOLLOW</button><label class="t3-box t3-tourbox" hidden title="SKY: an aircraft picked at random, another every 40 s. The airport's code: turns round the airport (1 over to each landing or take-off and back; 2 over to its arrivals and departures by the routes). FIXED: the camera stays where it is and turns to those arrivals and departures. Each keeps its own HEIGHT. A drag, a click or Esc stops it">TOUR<select class="t3-toursel"><option value="off">OFF</option><option value="sky">SKY</option><option value="airport1" hidden>AIRPORT 1</option><option value="airport2" hidden>AIRPORT 2</option><option value="fixed" hidden>FIXED</option></select></label></span>
     <span class="t3-grp"><button type="button" class="t3-labels" aria-pressed="false" hidden title="The other aircraft's callsign and height: always (on) or when pointed at (off)">LABELS</button><button type="button" class="t3-wind" aria-pressed="false" hidden title="A ring beating round each aircraft landing or taking off, faster and wider the harder the METAR wind is on its runway (gust crosswind, tailwind): levels 1-4, none at 0">WIND</button><button type="button" class="t3-mlat" aria-pressed="true" title="The positions from MLAT: on, shown; off, left out (for screenshots to share: MLAT results are the MLAT network's, not to be passed on). Only the view: nothing else changes">MLAT</button></span>
     <span class="t3-grp"><label class="t3-box" title="Heights drawn this many times taller">HEIGHT ×<select class="t3-exag">${EXAGS.map(x => `<option${x === 3 ? ' selected' : ''}>${x}</option>`).join('')}</select></label><label class="t3-box t3-covbox" hidden title="Where the receiver lost aircraft (saved tracks)">COVERAGE<select class="t3-covsel"><option value="off">OFF</option>${COV_HEIGHTS.map((x, i) => `<option value="${x}">${i === COV_HEIGHTS.length - 1 ? 'ALL' : `≤${x.toLocaleString('en-US')} FT`}</option>`).join('')}</select></label></span>
   </div>
@@ -1286,6 +1297,11 @@
     <div class="t3-legend"></div>
     <svg class="t3-compass" viewBox="-24 -24 48 48" aria-label="North" role="img"><circle r="22"></circle><g class="t3-needle"><path class="t3-n" d="M0 -17 L5 0 L-5 0 Z"></path><path class="t3-s" d="M0 17 L5 0 L-5 0 Z"></path><text class="t3-nt" y="-19" text-anchor="middle">N</text></g></svg>
     <div class="t3-attr" hidden></div>
+    <form class="t3-eye" hidden autocomplete="off"><div class="t3-eye-h">FIXED CAMERA</div>
+      <label>LAT<input class="t3-eye-lat" inputmode="decimal" spellcheck="false"></label>
+      <label>LON<input class="t3-eye-lon" inputmode="decimal" spellcheck="false"></label>
+      <label>ALT m<input class="t3-eye-m" inputmode="decimal" spellcheck="false"></label>
+      <div class="t3-eye-ft"></div><button type="submit">GO</button></form>
     <div class="t3-msg" hidden></div>
     <div class="t3-tip" hidden></div>
   </div>
@@ -1570,6 +1586,8 @@
                 opt.textContent = `${text || 'AIRPORT'} ${opt.value.slice(7)}`;
                 opt.hidden = !text || !arp || !(o.airport && Array.isArray(o.airport.runways));
             });
+            // FIXED picks the airport's flights too
+            $('.t3-toursel option[value="fixed"]').hidden = !text || !arp || !(o.airport && Array.isArray(o.airport.runways));
             if (apLabel && apLabel.text === text) return;
             if (apLabel) { groundG.remove(apLabel.sp); apLabel.sp.material.map.dispose(); apLabel.sp.material.dispose(); apLabel = null; }
             if (!text || !arp || !frame0) return;
@@ -2300,11 +2318,12 @@
         followBtn.onclick = () => { stopTour(); setFollow(!follow); };
         // TOUR: an aircraft at random, the camera gliding to it (glide: show1
         // keeps the camera's angle and flies over), another every TOUR_S
-        const tourBox = $('.t3-tourbox'), tourSel = $('.t3-toursel');
-        // tour: { mode: 'sky' | 'airport', view (airport: 1..AIRPORT_VIEWS), timer, recent: [hex],
+        const tourBox = $('.t3-tourbox'), tourSel = $('.t3-toursel'), exagSel = $('.t3-exag');
+        // tour: { mode: 'sky' | 'airport' | 'fixed', view (airport: 1..AIRPORT_VIEWS), timer, recent: [hex],
         //   watch: hex, lost: s, air: watched one seen in the air, down: s since it touched down,
-        //   done: Map hex -> ms followed, seen: Map hex -> ms last in the air, flow: true track of the runway in use,
-        //   view 3: kind of the one watched 'arr' | 'dep' | 'sky', since: ms it was picked }
+        //   done: Map hex -> ms followed, seen: Map hex -> ms last in the air,
+        //   view 2 and FIXED: kind of the one watched 'arr' | 'dep' | 'sky', since: ms it was picked,
+        //   exag0: HEIGHT x before the tour, key: the choice, eye: FIXED's { lat, lon, ft } (ft above the sea) }
         let tour = null, glide = false;
         // kept from one AIRPORT tour to the next (switching views): who was in the air
         const apSeen = new Map();
@@ -2324,24 +2343,34 @@
         }
         function startTour(mode) {
             if (tour || !sky) return;
-            const ap = /^airport([1-9])$/.exec(mode);
-            tour = { mode: ap ? 'airport' : 'sky', view: ap ? Math.min(+ap[1], AIRPORT_VIEWS) : 0, timer: null, recent: [], watch: null, lost: 0,
-                air: false, down: 0, done: new Map(), seen: apSeen };
-            tourSel.value = ap ? 'airport' + tour.view : 'sky';
+            const ap = /^airport([1-9])$/.exec(mode), fixed = mode === 'fixed';
+            tour = { mode: ap ? 'airport' : fixed ? 'fixed' : 'sky', view: ap ? Math.min(+ap[1], AIRPORT_VIEWS) : 0, timer: null, recent: [],
+                watch: null, lost: 0, air: false, down: 0, done: new Map(), seen: apSeen, exag0: exag };
+            tour.key = ap ? 'airport' + tour.view : tour.mode;
+            tourSel.value = tour.key;
             tourBox.classList.add('t3-on');
-            if (onGround()) groundOn(true);
-            if (tour.mode === 'sky') tourNext();
+            if (fixed) {
+                // where the camera is, its height above the sea kept whatever HEIGHT x
+                if (camera.isOrthographicCamera) setView('3d', true);
+                tour.eye = eyeOfCamera();
+                persp.near = 0.005;
+            }
+            setExag(tourExag(tour.key));
+            if (fixed) { fillEye(); eyeBox.hidden = !tour.eye; }
+            else if (tour.mode === 'sky') tourNext();
             else tourHome();
         }
         function stopTour() {
             glide = false;
             if (!tour) return;
-            clearTimeout(tour.timer);
-            if (onGround()) groundOn(false);
+            const t = tour;
+            clearTimeout(t.timer);
             tour = null;
             tourSel.value = 'off';
             tourBox.classList.remove('t3-on');
             controls.autoRotate = false;
+            if (t.mode === 'fixed') { eyeBox.hidden = true; persp.near = 0.05; persp.fov = 42; persp.updateProjectionMatrix(); }
+            if (exag !== t.exag0) setExag(t.exag0);
         }
         tourSel.onchange = () => {
             const mode = tourSel.value;
@@ -2349,99 +2378,86 @@
             if (mode !== 'off') startTour(mode);
             tourSel.blur();         // picked with the mouse or a finger: no focus ring left on it
         };
-        // AIRPORT: back to the airport (letting go of the aircraft shown), in
-        // the tour's view: 1 on the ground (groundStep turns the camera), 2
-        // and 3 at AIRPORT_VIEW_KM and the camera's angle turning round it
+        // TOUR's HEIGHT x for a choice: the one last set on it, else TOUR_EXAG
+        function tourExag(key) {
+            let x = null;
+            try { x = +root.localStorage.getItem(TOUR_EXAG_KEY + key); } catch (e) { x = null; }
+            return [...exagSel.options].some(op => +op.value === x) ? x : TOUR_EXAG[key] || exag;
+        }
+        // AIRPORT: back to the airport (letting go of the aircraft shown), at
+        // AIRPORT_VIEW_KM and the camera's angle turning round it. FIXED: the
+        // aircraft let go of, the camera staying
         async function tourHome() {
             const t = tour;
             if (!t) return;
             t.watch = null;
             if (live || recs) await openSky();
+            if (t.mode === 'fixed') return;
             const arp = liveArp(o.arp, mapInfo, cov);
             if (tour !== t || !arp || !frame0) return;
-            const at = (km, deg) => { const [a, c] = reframe(km, 0, { center: arp, true_track: deg }, frame0); return new THREE.Vector3(a, 0, c); };
-            const p = at(0, 0);
-            let pos, tgt = p;
-            if (t.view === 1) {
-                // down to the eye, looking the camera's way AIRPORT_LOOK_DEG up
-                if (camera.isOrthographicCamera) setView('3d', true);
-                const off = controls.target.clone().sub(camera.position);
-                pos = groundEye();
-                const sq = groundSquare(pos);
-                t.az = sq !== null ? sq : Math.atan2(off.x, off.z);
-                t.ph = 0;
-                tgt = pos.clone().add(groundDir(t.az, AIRPORT_LOOK_DEG * Math.PI / 180).multiplyScalar(5));
-            } else {
-                // from the camera's side, at AIRPORT_TILT_DEG down
-                const off = camera.position.clone().sub(controls.target), az = Math.atan2(off.x, off.z), e = AIRPORT_TILT_DEG * Math.PI / 180;
-                const d = camera.isOrthographicCamera ? off.length() : AIRPORT_VIEW_KM;
-                pos = p.clone().add(new THREE.Vector3(Math.sin(az) * Math.cos(e), Math.sin(e), Math.cos(az) * Math.cos(e)).multiplyScalar(d));
-            }
+            const [pa, pc] = reframe(0, 0, { center: arp, true_track: 0 }, frame0);
+            const p = new THREE.Vector3(pa, 0, pc);
+            // from the camera's side, at AIRPORT_TILT_DEG down
+            const off = camera.position.clone().sub(controls.target), az = Math.atan2(off.x, off.z), e = AIRPORT_TILT_DEG * Math.PI / 180;
+            const d = camera.isOrthographicCamera ? off.length() : AIRPORT_VIEW_KM;
+            const pos = p.clone().add(new THREE.Vector3(Math.sin(az) * Math.cos(e), Math.sin(e), Math.cos(az) * Math.cos(e)).multiplyScalar(d));
             setFollow(false);
-            flyCam(pos, tgt, 2500, null, () => { if (tour === t && t.view >= 2) setFollow(true); });
+            flyCam(pos, p, 2500, null, () => { if (tour === t) setFollow(true); });
         }
-        // TOUR AIRPORT view 1: the camera standing at the reference point
-        const onGround = () => !!tour && tour.mode === 'airport' && tour.view === 1;
-        // (or at the groundEye option)
-        const eyeOpt = () => { const g = o.groundEye; return g && isNum(g.lat) && isNum(g.lon) ? g : null; };
-        function groundEye() {
-            const g = eyeOpt(), arp = g ? [g.lat, g.lon] : liveArp(o.arp, mapInfo, cov);
-            if (!arp || !frame0) return camera.position.clone();
-            const [a, c] = reframe(0, 0, { center: arp, true_track: 0 }, frame0);
-            const up = g && isNum(g.up_m) ? g.up_m / 1000 : AIRPORT_EYE_KM;
-            return new THREE.Vector3(a, up + 0.02, c);      // 0.02: Y's ground
+        // TOUR FIXED: the camera stays at tour.eye and turns (fixedStep)
+        const onFixed = () => !!tour && tour.mode === 'fixed' && !!tour.eye;
+        const elevFt = () => (sky && sky.ctx && isNum(sky.ctx.elev) ? sky.ctx.elev : 0);
+        // the camera's place as { lat, lon, ft above the sea }, or null
+        function eyeOfCamera() {
+            if (!frame0) return null;
+            const [lat, lon] = sceneToGeo(camera.position.x, camera.position.z, frame0);
+            return { lat, lon, ft: Math.max(0, camera.position.y - 0.02) / (FT_KM * exag) + elevFt() };
         }
-        // from groundEye: the way (scene radians) square to the nearest
-        // runway's centreline, towards it; null at the reference point or
-        // on a centreline
-        function groundSquare(eye) {
-            if (!eyeOpt() || !frame0) return null;
-            let best = null;
-            for (const r of (o.airport && o.airport.runways) || []) {
-                if (!r || !isNum(r.true_track) || !Array.isArray(r.center) || !isNum(r.center[0]) || !isNum(r.center[1])) continue;
-                const rf = { center: r.center, true_track: r.true_track };
-                const [a0, c0] = reframe(0, 0, rf, frame0), [a1, c1] = reframe(1, 0, rf, frame0);
-                const ux = a1 - a0, uz = c1 - c0, vx = a0 - eye.x, vz = c0 - eye.z;
-                const along = vx * ux + vz * uz, px = vx - along * ux, pz = vz - along * uz, d = Math.hypot(px, pz);
-                if (d > 0.02 && (!best || d < best.d)) best = { d, az: Math.atan2(px, pz) };
-            }
-            return best ? best.az : null;
+        // tour.eye in the scene at the present HEIGHT x (above the ground at least)
+        function eyeInScene(eye) {
+            const [x, z] = geoToScene(eye.lat, eye.lon, frame0);
+            return new THREE.Vector3(x, Math.max(0.002, (eye.ft - elevFt()) * FT_KM * exag) + 0.02, z);
         }
-        // a unit vector az (scene radians, as atan2(x, z)) round and el up
-        const groundDir = (az, el) => new THREE.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el));
-        // on: heights not stretched (HEIGHT ×1, the choice kept), a near
-        // plane for the ground at the eye; off: as they were
-        const exagSel = $('.t3-exag');
-        function groundOn(on) {
-            const t = tour;
-            if (on) { t.exag0 = exag; setExag(1); exagSel.disabled = true; persp.near = 0.005; }
-            else {
-                exagSel.disabled = false;
-                if (isNum(t.exag0)) setExag(t.exag0);
-                persp.near = 0.05; persp.fov = 42;
-            }
-            persp.updateProjectionMatrix();
+        // its box: latitude, longitude, height above the sea (m; ft shown), GO
+        const eyeBox = $('.t3-eye'), eyeLat = $('.t3-eye-lat'), eyeLon = $('.t3-eye-lon'), eyeM = $('.t3-eye-m');
+        function fillEye() {
+            const e = tour && tour.eye;
+            if (!e) return;
+            eyeLat.value = e.lat.toFixed(5); eyeLon.value = e.lon.toFixed(5);
+            eyeM.value = String(Math.round(e.ft * 0.3048));
+            $('.t3-eye-ft').textContent = `${fmtN(Math.round(e.ft))} ft`;
+            [eyeLat, eyeLon, eyeM].forEach(i => i.removeAttribute('aria-invalid'));
         }
-        // each frame on the ground: the eye stays, the camera turns round
-        // slowly, or up to the one followed with the view's angle for its distance
-        function groundStep(dt) {
-            const t = tour, eye = groundEye();
-            let want, fov = AIRPORT_FOV[0];
+        eyeBox.onsubmit = ev => {
+            ev.preventDefault();
+            if (!onFixed() || !frame0) return;
+            const lat = parseFloat(eyeLat.value), lon = parseFloat(eyeLon.value), m = parseFloat(eyeM.value);
+            const arp = frame0.center;
+            const okLat = isNum(lat) && Math.abs(lat) <= 90, okLon = isNum(lon) && Math.abs(lon) <= 180;
+            // within the ground's reach (EYE_MAX_KM) and up to EYE_MAX_M
+            const near = okLat && okLon && Math.hypot(...enOf(lat, lon, arp)) <= EYE_MAX_KM;
+            const okM = isNum(m) && m >= 0 && m <= EYE_MAX_M;
+            eyeLat.toggleAttribute('aria-invalid', !okLat || (okLon && !near));
+            eyeLon.toggleAttribute('aria-invalid', !okLon || (okLat && !near));
+            eyeM.toggleAttribute('aria-invalid', !okM);
+            if (!okLat || !okLon || !near || !okM) return;
+            tour.eye = { lat, lon, ft: m / 0.3048 };
+            fillEye();
+            [eyeLat, eyeLon, eyeM].forEach(i => i.blur());
+        };
+        // each frame in FIXED: the camera at the eye, turning to the one
+        // followed with the view's angle for its distance; with none, the
+        // way it was looking (the view's angle back to the usual)
+        function fixedStep(dt) {
+            const t = tour, eye = eyeInScene(t.eye);
+            const now = controls.target.clone().sub(camera.position).normalize();
+            let want = now, fov = AIRPORT_FOV[0];
             if (t.watch && live && S && acG.visible) {
                 const d = ac.position.clone().sub(eye);
                 want = d.clone().normalize();
-                fov = groundFov(d.length());
-            } else {
-                const sq = groundSquare(eye);
-                if (sq !== null) {              // along the runway, there and back
-                    t.ph = (isNum(t.ph) ? t.ph : 0) + dt * 2 * Math.PI / AIRPORT_PAN_S;
-                    t.az = sq + AIRPORT_SWEEP_DEG * Math.PI / 180 * Math.sin(t.ph);
-                } else t.az = (isNum(t.az) ? t.az : 0) + dt * 2 * Math.PI / AIRPORT_PAN_S;
-                want = groundDir(t.az, AIRPORT_LOOK_DEG * Math.PI / 180);
+                fov = fixedFov(d.length());
             }
-            const now = controls.target.clone().sub(camera.position).normalize();
             const dir = now.lerp(want, Math.min(1, dt * 2.5)).normalize();
-            if (!t.watch && groundSquare(eye) === null) t.az = Math.atan2(dir.x, dir.z);
             camera.position.copy(eye);
             controls.target.copy(eye).add(dir.multiplyScalar(5));
             persp.fov += (fov - persp.fov) * Math.min(1, dt * 2);
@@ -2460,7 +2476,7 @@
             }
             for (const [k, v] of t.seen) if (now - v > AIRPORT_AIR_S * 1000) t.seen.delete(k);
             for (const [k, v] of t.done) if (now - v > AIRPORT_AGAIN_S * 1000) t.done.delete(k);
-            if (t.view === 1 || t.view === 3) { tourFlights(t, doc, all, now); return; }
+            if (t.mode === 'fixed' || t.view === 2) { tourFlights(t, doc, all, now); return; }
             if (t.watch) {
                 const ac = all.find(x => x && typeof x.hex === 'string' && x.hex.toLowerCase() === t.watch);
                 if (ac && isNum(ac.alt_baro)) t.air = true;
@@ -2539,8 +2555,13 @@
             openLive({ hex: t.watch, flight: str(a.flight), reg: str(a.r), type: str(a.t) });
         }
         controls.addEventListener('start', stopTour);       // the viewer's drag, wheel or touch
-        function setExag(x) { exag = x; $('.t3-exag').value = String(x); if (S) buildTrack(); buildCoverage(); buildOthers(); }
-        $('.t3-exag').onchange = ev => { ev.target.blur(); setExag(+ev.target.value); };
+        function setExag(x) { exag = x; exagSel.value = String(x); if (S) buildTrack(); buildCoverage(); buildOthers(); }
+        // during a TOUR: kept for that choice (tourExag)
+        exagSel.onchange = ev => {
+            ev.target.blur();
+            setExag(+ev.target.value);
+            if (tour) { try { root.localStorage.setItem(TOUR_EXAG_KEY + tour.key, String(exag)); } catch (e) { /* not kept */ } }
+        };
         // MAP ONLY: the view alone in the window
         const maxBtn = $('.t3-maxbtn');
         function setMax(on) {
@@ -2807,7 +2828,7 @@
             renderLegend(); renderList(); renderDetail(); resize();
             const ga = items.find(x => x.tag === 'G/A');
             setT(a.kind === 'fly' ? T1() : ga ? ga.t - 40 : a.kind === 'arr' ? a.t - 60 : T0());
-            if (glideTo && !onGround()) {
+            if (glideTo && !onFixed()) {
                 const p = ac.position.clone(), off = camera.position.clone().sub(controls.target);
                 if (!camera.isOrthographicCamera) off.setLength(Math.max(4, Math.min(off.length(), 25)));
                 flyCam(p.clone().add(off), p, 1800, null, () => setFollow(true));
@@ -3046,7 +3067,7 @@
             if (had !== pickOthers.length > 0) renderLegend();
             if (live && live.state === 'live') pollLive(doc);
             if (tour && tour.mode === 'sky' && live && live.state === 'frozen') tourNext();       // lost it: the next one
-            if (tour && tour.mode === 'airport') tourAirport(skyDoc);
+            if (tour && tour.mode !== 'sky') tourAirport(skyDoc);
         }
         // LABELS: the other aircraft's callsign and height at their heads.
         // A sprite each, kept while its text stays the same (a canvas
@@ -3564,8 +3585,8 @@
                         camera.updateProjectionMatrix();
                     }
                     if (f >= 1) { const done = anim.done; anim = null; if (done) done(); }
-                } else if (onGround()) {
-                    groundStep(dt);
+                } else if (onFixed()) {
+                    fixedStep(dt);
                 } else if (follow && S) {
                     const d = ac.position.clone().sub(controls.target).multiplyScalar(0.12);
                     controls.target.add(d);
@@ -3575,8 +3596,8 @@
                     const off = camera.position.clone().sub(controls.target);
                     if (Math.abs(off.length() - ORTHO_D) > 1e-3) camera.position.copy(controls.target).add(off.setLength(ORTHO_D));
                 }
-                controls.autoRotate = !!tour && (tour.mode === 'sky' || tour.view >= 2) && follow && !anim && !camera.isOrthographicCamera;
-                controls.autoRotateSpeed = !tour || tour.mode !== 'airport' ? TOUR_TURN : tour.view === 3 ? AIRPORT3_TURN : AIRPORT_TURN;
+                controls.autoRotate = !!tour && tour.mode !== 'fixed' && follow && !anim && !camera.isOrthographicCamera;
+                controls.autoRotateSpeed = !tour || tour.mode !== 'airport' ? TOUR_TURN : tour.view === 2 ? AIRPORT2_TURN : AIRPORT_TURN;
                 controls.update();
                 scaleLabels();
                 scaleAircraft();

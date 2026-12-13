@@ -119,6 +119,17 @@
 .t3-compass .t3-n, .t3-compass .t3-nt { fill: var(--t3-north); }
 .t3-compass .t3-s { fill: var(--t3-dim); }
 .t3-compass text { font: 700 7px var(--t3-mono); }
+/* TOUR FIXED: the camera's place, to read and to set */
+.t3-eye { position: absolute; top: 8px; right: 8px; display: grid; grid-template-columns: auto auto; gap: 3px 6px; align-items: center;
+    padding: 6px 8px; border: 1px solid var(--t3-line); border-radius: 4px; font: 11px var(--t3-mono); color: var(--t3-dim);
+    background: color-mix(in srgb, var(--t3-bg) 85%, transparent); }
+.t3-eye[hidden] { display: none; }
+.t3-eye-h { grid-column: 1 / -1; font-weight: 600; letter-spacing: 0.06em; color: var(--t3-fg); }
+.t3-eye label { display: contents; }
+.t3-eye input { width: 9.5ch; font: inherit; color: inherit; background: var(--t3-panel2); border: 1px solid var(--t3-line); border-radius: 3px; padding: 1px 4px; }
+.t3-eye input[aria-invalid] { border-color: #e5484d; }
+.t3-eye-ft { text-align: right; }
+.t3-eye button { justify-self: end; }
 .t3-attr { position: absolute; right: 6px; bottom: 22px; font-size: 9px; color: var(--t3-faint); pointer-events: none; }
 .t3-msg { position: absolute; left: 50%; top: 45%; transform: translate(-50%, -50%); max-width: 80%; text-align: center;
     background: var(--t3-panel2); border: 1px solid var(--t3-line); border-radius: 4px; padding: 6px 10px; color: var(--t3-dim); }

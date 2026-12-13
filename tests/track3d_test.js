@@ -746,14 +746,25 @@ t('flightKind: arrivals 5-60 km, departures 2-40 km, by the route', () => {
     assert.strictEqual(T.flightKind(at(30), ARP, 'RJFF', null, null), null);
     assert.strictEqual(T.flightKind(at(30), ARP, 'RJFF', ['RJFF', 'RKSI', 'RJFF'], true), 'arr');   // a round trip
 });
-t('groundFov: wide near, narrow far, in between', () => {
+t('fixedFov: wide near, narrow far, in between', () => {
     const [w, n] = T.AIRPORT_FOV, [k0, k1] = T.AIRPORT_FOV_KM;
-    assert.strictEqual(T.groundFov(0), w);
-    assert.strictEqual(T.groundFov(k0), w);
-    assert.strictEqual(T.groundFov(k1), n);
-    assert.strictEqual(T.groundFov(500), n);
-    assert.strictEqual(T.groundFov((k0 + k1) / 2), (w + n) / 2);
-    assert.strictEqual(T.groundFov(null), w);
+    assert.strictEqual(T.fixedFov(0), w);
+    assert.strictEqual(T.fixedFov(k0), w);
+    assert.strictEqual(T.fixedFov(k1), n);
+    assert.strictEqual(T.fixedFov(500), n);
+    assert.strictEqual(T.fixedFov((k0 + k1) / 2), (w + n) / 2);
+    assert.strictEqual(T.fixedFov(null), w);
+});
+t('sceneToGeo / geoToScene: there and back', () => {
+    const frame = { center: [33.586069, 130.4492], true_track: 150.3 };
+    for (const [lat, lon] of [[33.6, 130.3], [33.2, 131.0], [33.586069, 130.4492]]) {
+        const [x, z] = T.geoToScene(lat, lon, frame);
+        const [la, lo] = T.sceneToGeo(x, z, frame);
+        assert.ok(Math.abs(la - lat) < 1e-9 && Math.abs(lo - lon) < 1e-9, `${lat},${lon} -> ${la},${lo}`);
+    }
+    // 10 km north of the centre is about 0.09 deg of latitude
+    const [x, z] = T.geoToScene(33.586069 + 10 / 111.2, 130.4492, frame);
+    assert.ok(Math.abs(Math.hypot(x, z) - 10) < 1e-6);
 });
 t('airportCandidates: ADS-B only, the nearest first', () => {
     const ctx = { arp: ARP, elev: 30, qnh: 1013.25 };

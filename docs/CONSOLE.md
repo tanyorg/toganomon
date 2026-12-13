@@ -223,26 +223,30 @@ readsb's traces.
 - **LABELS** puts callsign, route and height on every aircraft.
 - **SKY: ALL AIRCRAFT** in the movement list (or Esc) lets go of the
   aircraft shown, back to every aircraft with the camera where it is.
-- **TOUR** moves the camera for you, in one of two modes (a drag, a
-  click or Esc stops it):
+- **TOUR** moves the camera for you, in one of three modes (a drag, a
+  click or Esc stops it). Each mode keeps its own HEIGHT (at first ×3 for
+  SKY, ×1 for the others; a change made during it is remembered by the
+  browser); OFF brings back the one before.
   - **SKY** follows an aircraft picked at random (ADS-B positions only,
     not MLAT), the camera gliding over and slowly turning round it,
     another every 40 seconds. One with something going on is four times
     as likely as one cruising level and straight: climbing or descending
     at 500 ft/min or more, below 10,000 ft, or turning at 0.5°/s or more.
-  - **The airport's code** (RJFF, or FUK with IATA codes) turns slowly
-    round the airport from about 22 km. When an aircraft lands or takes
-    off (as WIND has it: in the air within 10 NM, at most 3,000 ft and
-    along a runway; or rolling at 50 kt or more on a runway), the camera
-    glides over to it, the nearest first, and follows it; 8 seconds after
-    it has slowed on the runway or climbed away, it goes back to the
-    airport. ADS-B positions only.
-  - (Being tried, numbered after the code.) View 1 stands on the ground
-    and looks up at the airport's arrivals and departures, heights not
-    stretched. It stands at the reference point, 30 m up, or where the
-    page's `groundEye: { lat, lon, up_m }` option puts it (an observation
-    deck, say); from there, while it waits, it looks along the nearest
-    runway from one end to the other.
+  - **The airport's code** with a number (RJFF 1, or FUK 1 with IATA
+    codes; being tried) turns slowly round the airport from about 50 km.
+    In 1, when an aircraft lands or takes off (as WIND has it: in the air
+    within 10 NM, at most 3,000 ft and along a runway; or rolling at 50 kt
+    or more on a runway), the camera glides over to it, the nearest
+    first, and follows it; 8 seconds after it has slowed on the runway or
+    climbed away, it goes back to the airport. In 2 it goes over to the
+    airport's flights by their routes: an arrival 5–60 km out, the
+    nearest first, followed for as long as it is heard; else a departure
+    2–40 km out; else one picked as SKY picks. ADS-B positions only.
+  - **FIXED** keeps the camera where it is when picked and only turns it,
+    to the flights 2 would pick, with a narrower view for one far off. A
+    box shows the camera's latitude, longitude and height above the sea;
+    type others and GO to look from there (a hilltop, say; the ground is
+    flat, so the hill itself is not drawn).
 - **WIND** (off at first; the browser remembers it like COVERAGE) puts a
   white ring, lying flat, round each aircraft landing or taking off: in
   the air, within 10 NM of the airport, at most 3,000 ft above it and
