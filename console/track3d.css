@@ -195,3 +195,6 @@
     .t3-main { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(240px, 1fr) auto; }
     .t3-list { max-height: 140px; }
 }
+/* COCKPIT: a drag looks round */
+.t3.t3-cockpit .t3-gl canvas { cursor: grab; touch-action: none; }
+.t3.t3-cockpit .t3-gl canvas:active { cursor: grabbing; }

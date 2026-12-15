@@ -756,6 +756,32 @@ t('flightKind: arrivals 5-60 km, departures 2-40 km, by the route', () => {
     assert.strictEqual(T.flightKind(at(30), ARP, 'RJFF', null, null), null);
     assert.strictEqual(T.flightKind(at(30), ARP, 'RJFF', ['RJFF', 'RKSI', 'RJFF'], true), 'arr');   // a round trip
 });
+t('cockpitAim: reported track and flight path angle, kept when slow or missing', () => {
+    const m = T.COCKPIT_MIN_GS_KT, x = T.COCKPIT_FPA_MAX;
+    // 3000 ft/min at 300 kt is about 5.6 deg
+    let r = T.cockpitAim({ gs: 300, track: 340, baro_rate: 3000 }, null);
+    assert.strictEqual(r.trk, 340);
+    assert.ok(Math.abs(r.fpa - 5.65) < 0.05, String(r.fpa));
+    r = T.cockpitAim({ gs: 300, track: 340, geom_rate: -800, baro_rate: 3000 }, null);   // geometric first
+    assert.ok(r.fpa < 0);
+    r = T.cockpitAim({ gs: 300, track: -20 }, { trk: 10, fpa: 2 });                       // no rate: kept
+    assert.deepStrictEqual(r, { trk: 340, fpa: 2 });
+    r = T.cockpitAim({ gs: m - 1, track: 90, baro_rate: 0 }, { trk: 160, fpa: 3 });       // slow: both kept
+    assert.deepStrictEqual(r, { trk: 160, fpa: 3 });
+    r = T.cockpitAim({ gs: 20, track: 90, alt_baro: 'ground' }, { trk: 160, fpa: 3 });    // on the ground: level
+    assert.deepStrictEqual(r, { trk: 160, fpa: 0 });
+    r = T.cockpitAim({ gs: 60, track: 10, baro_rate: 9000 }, null);                       // steep: capped
+    assert.strictEqual(r.fpa, x);
+    assert.deepStrictEqual(T.cockpitAim(null, { trk: 5, fpa: 1 }), { trk: 5, fpa: 1 });
+    assert.deepStrictEqual(T.cockpitAim({}, null), { trk: null, fpa: 0 });
+});
+t('turnTo: the shorter way round', () => {
+    assert.strictEqual(T.turnTo(350, 10), 20);
+    assert.strictEqual(T.turnTo(10, 350), -20);
+    assert.strictEqual(T.turnTo(0, 180), -180);
+    assert.strictEqual(T.turnTo(90, 90), 0);
+    assert.strictEqual(T.turnTo(0, -30), -30);
+});
 t('fixedFov: wide near, narrow far, in between', () => {
     const [w, n] = T.AIRPORT_FOV, [k0, k1] = T.AIRPORT_FOV_KM;
     assert.strictEqual(T.fixedFov(0), w);

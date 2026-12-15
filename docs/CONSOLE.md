@@ -57,14 +57,30 @@ by the grip in the bottom-right corner (a finger works too, on an iPad).
 Which windows are open, where and how big, is remembered in the browser
 (localStorage).
 
-### The ground: tar1090 or 3D
+### The ground: tar1090, 3D MAP or Cockpit
 
-**tar1090 | 3D** in the header picks what lies under the windows,
-remembered in the browser: the tar1090 map, or TRACK 3D full size
-(MAP ONLY) showing SKY, every aircraft live (press 3D again, or
-MOVEMENTS' × LIVE MAP, to come back to it). With 3D a TRACKED AIRCRAFT
-row shows that aircraft live, and the windows stay below TRACK 3D's top
-row.
+**tar1090 | 3D MAP | Cockpit** in the header picks what lies under the
+windows: the tar1090 map, or TRACK 3D full size (MAP ONLY) showing SKY,
+every aircraft live (press 3D MAP again, or MOVEMENTS' × LIVE MAP, to
+come back to it). tar1090 or 3D MAP is remembered in the browser. With
+3D MAP a TRACKED AIRCRAFT row shows that aircraft live, and the windows
+stay below TRACK 3D's top row.
+
+**Cockpit** (a trial) puts the eye in the aircraft shown live; it can be
+pressed only while there is one.
+
+- The view faces the aircraft's reported track and tilts with its climb
+  or descent (the flight path angle). The horizon stays level: ADS-B
+  carries no attitude, so the aircraft's bank and pitch are not shown.
+- A drag looks round (all the way round, up and down 60°); a double click
+  looks ahead again.
+- The aircraft itself, its line and its label are not drawn; HEIGHT is ×1
+  while in the cockpit and as before afterwards.
+- Another aircraft picked (TRACKED AIRCRAFT, the list) takes the cockpit
+  with it.
+- Out again: Cockpit or 3D MAP pressed, Esc, another view (a saved
+  movement, SKY), or the aircraft not heard for a few seconds. It is then
+  3D MAP, behind the aircraft, and a TOUR that was on goes on.
 
 ### The header
 

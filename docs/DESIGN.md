@@ -282,6 +282,13 @@ program, and needs a reason stronger than convenience.
   are used to tune and test airports, not to run on them.
 - **No login.** The console is for a LAN or a VPN; it does not try to be
   safe on the internet, and the documents say so.
+- **No attitude in Cockpit.** Cockpit (in the console) faces the
+  aircraft's reported track and tilts with its flight path angle (climb
+  rate over ground speed), not with its heading and pitch, and keeps the
+  horizon level: ADS-B carries no attitude, and a bank worked out from the
+  turn rate would be made up. The eye glides between positions; the
+  positions are never interpolated. Only the view changes: what is
+  detected and saved does not.
 - **No go-around forecast.** A forecast from the TAF and the go-around
   rate per 100 arrivals would need months of arrivals with the weather at
   the time. A single bad-weather day with no go-around (RJFF 2026-12-06,
