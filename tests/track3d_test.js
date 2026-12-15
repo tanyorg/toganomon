@@ -776,6 +776,18 @@ t('sceneToGeo / geoToScene: there and back', () => {
     const [x, z] = T.geoToScene(33.586069 + 10 / 111.2, 130.4492, frame);
     assert.ok(Math.abs(Math.hypot(x, z) - 10) < 1e-6);
 });
+t('eyeAltOk: from the airport\'s elevation to EYE_MAX_M', () => {
+    assert.strictEqual(T.eyeAltMin(0), 0);
+    assert.strictEqual(T.eyeAltMin(32), 10);          // RJFF: 9.75 m, rounded up
+    assert.strictEqual(T.eyeAltMin(328), 100);        // 99.97 m, rounded up
+    assert.strictEqual(T.eyeAltMin(null), 0);
+    assert.strictEqual(T.eyeAltMin(-50), 0);          // below the sea: still from 0
+    assert.ok(T.eyeAltOk(0, 0) && T.eyeAltOk(T.EYE_MAX_M, 0));
+    assert.ok(!T.eyeAltOk(-1, 0) && !T.eyeAltOk(T.EYE_MAX_M + 1, 0));
+    assert.ok(!T.eyeAltOk(0, 328) && !T.eyeAltOk(99, 328));
+    assert.ok(T.eyeAltOk(100, 328) && T.eyeAltOk(2000, 328));
+    assert.ok(!T.eyeAltOk(NaN, 0) && !T.eyeAltOk(null, 0) && !T.eyeAltOk('100', 0));
+});
 t('airportCandidates: ADS-B only, the nearest first', () => {
     const ctx = { arp: ARP, elev: 30, qnh: 1013.25 };
     const rws = [{ ends: ['16', '34'], true_track: 157 }];
