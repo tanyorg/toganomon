@@ -320,7 +320,7 @@ An airport is listed in the README by what was checked:
 - **Tuned on recorded traces, not run live yet:** RJBB, RJTT, KLAX, KJFK.
 
 Nothing else is called supported. The ground maps for 121 airports in
-Japan (release `maps-jp-20261209`) are drawn from public data (OurAirports,
+Japan (release `maps-jp-20261215`) are drawn from public data (OurAirports,
 OpenStreetMap) for owners to use as a reference when they set up their
 own airport; a map is not support. An airport added by its owner from a
 `make_airports.py` draft is the owner's to check, with `--check-runways`
