@@ -1296,7 +1296,7 @@
     <span class="t3-grp"><button type="button" class="t3-codes" hidden title="Airport codes of the routes: ICAO or IATA (the whole page)"></button></span>
     <span class="t3-grp"><button type="button" class="t3-follow" aria-pressed="true">FOLLOW</button><label class="t3-box t3-tourbox" hidden title="SKY: an aircraft picked at random, another every 40 s. The airport's code: turns round the airport (1 over to each landing or take-off and back; 2 over to its arrivals and departures by the routes). FIXED: the camera stays where it is and turns to those arrivals and departures. Each keeps its own HEIGHT. A drag, a click or Esc stops it">TOUR<select class="t3-toursel"><option value="off">OFF</option><option value="sky">SKY</option><option value="airport1" hidden>AIRPORT 1</option><option value="airport2" hidden>AIRPORT 2</option><option value="fixed" hidden>FIXED</option></select></label></span>
     <span class="t3-grp"><button type="button" class="t3-labels" aria-pressed="false" hidden title="The other aircraft's callsign and height: always (on) or when pointed at (off)">LABELS</button><button type="button" class="t3-wind" aria-pressed="false" hidden title="A ring beating round each aircraft landing or taking off, faster and wider the harder the METAR wind is on its runway (gust crosswind, tailwind): levels 1-4, none at 0">WIND</button><button type="button" class="t3-mlat" aria-pressed="true" title="The positions from MLAT: on, shown; off, left out (for screenshots to share: MLAT results are the MLAT network's, not to be passed on). Only the view: nothing else changes">MLAT</button></span>
-    <span class="t3-grp"><label class="t3-box" title="Heights drawn this many times taller">HEIGHT ×<select class="t3-exag">${EXAGS.map(x => `<option${x === 3 ? ' selected' : ''}>${x}</option>`).join('')}</select></label><label class="t3-box t3-covbox" hidden title="Where the receiver lost aircraft (saved tracks)">COVERAGE<select class="t3-covsel"><option value="off">OFF</option>${COV_HEIGHTS.map((x, i) => `<option value="${x}">${i === COV_HEIGHTS.length - 1 ? 'ALL' : `≤${x.toLocaleString('en-US')} FT`}</option>`).join('')}</select></label></span>
+    <span class="t3-grp"><label class="t3-box" title="Heights drawn this many times taller">HEIGHT ×<select class="t3-exag">${EXAGS.map(x => `<option${x === 3 ? ' selected' : ''}>${x}</option>`).join('')}</select></label><label class="t3-box t3-covbox" hidden title="Gaps in the saved ADS-B tracks (where the receiver probably lost aircraft)">COVERAGE<select class="t3-covsel"><option value="off">OFF</option>${COV_HEIGHTS.map((x, i) => `<option value="${x}">${i === COV_HEIGHTS.length - 1 ? 'ALL' : `≤${x.toLocaleString('en-US')} FT`}</option>`).join('')}</select></label></span>
   </div>
   <span class="t3-title"></span>
   <span class="t3-sp"></span>
@@ -1713,8 +1713,8 @@
             } catch (e) { cov = null; }
             if (!cov) covDoc = null;
             covBox.hidden = !cov;
-            if (cov) covBox.title = cov.note ? `Where the receiver lost aircraft: ${cov.note}`
-                : `Where the receiver lost aircraft: ${cov.nDays} day(s) of saved tracks`
+            if (cov) covBox.title = cov.note ? `Gaps in the saved ADS-B tracks: ${cov.note}`
+                : `Gaps in the saved ADS-B tracks: ${cov.nDays} day(s) of saved tracks`
                 + (cov.days ? ` (${cov.days[0]} – ${cov.days[1]} UTC)` : '');
             if (!cov) setCoverage(false);
             else if (off && off.coverageOn === true && !covOn) setCoverage(true);

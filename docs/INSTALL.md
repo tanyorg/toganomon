@@ -208,7 +208,7 @@ Before 2026-12 MLAT was used like ADS-B, also for go-arounds.
 ```toml
 [tracks]
 keep_days = 7               # days of saved movement tracks (TRACK 3D); 0 = save none
-coverage = false            # TRACK 3D COVERAGE: where the receiver lost aircraft
+coverage = false            # TRACK 3D COVERAGE: gaps in the saved ADS-B tracks
 ```
 
 Each arrival and departure is appended to `tracks/tracks-YYYY-MM-DD.jsonl`
@@ -223,26 +223,26 @@ older than `keep_days` are deleted, and `tracks/days.json` lists the days
 there are (TRACK 3D's day list). About 2 MB a day at an airport of some
 300 movements.
 
-`coverage = true` also sums, from the saved tracks, where the receiver lost
-aircraft: cells of 2 km × 2 km (north-up, from the airport's reference
-point) × 1000 ft (above the airport), with the seconds of ADS-B positions
-and of gaps of 60 s or more between them (on the straight line between the
-two positions), and the number of tracks through each cell (cells fewer
-than 3 tracks went through are left out). Only ADS-B positions are used:
-MLAT positions are skipped (they come from the MLAT network, whose terms
-do not allow passing them on), and tracks without any ADS-B position are
-left out. The saved tracks are this airport's arrivals
-and departures only, 15 minutes of each: overflights and other airports'
-traffic are not counted, so the picture is good along the airport's
-routes and thin away from them.
-Each UTC day gets `tracks/coverage-YYYY-MM-DD.json` (made again when its
-day file changes, a few days per run when catching up); their sum,
-`tracks/coverage.json`, is written at most once an hour and read by the
-console, with `tracks/coverage.kml` (every height) and
-`tracks/coverage-low.kml` (below 5000 ft): each column of cells flattened
-to a square, from 15 % lost, for a map. Turning it off deletes these
-files. No receiver position is read or written, but the picture shows
-where the receiver is. Step by step, tar1090 included: [Turning on
+`coverage = true` also sums the gaps in the saved ADS-B tracks (an
+estimate of where the receiver lost aircraft): cells of 2 km × 2 km
+(north-up, from the airport's reference point) × 1000 ft (above the
+airport), with the seconds of ADS-B positions and of gaps of 60 s or
+more between them (on the straight line between the two positions), and
+the number of tracks through each cell (cells fewer than 3 tracks went
+through are left out). Only ADS-B positions are used: MLAT positions are
+skipped (they come from the MLAT network, whose terms do not allow
+passing them on), and tracks without any ADS-B position are left out.
+The saved tracks are this airport's arrivals and departures only, 15
+minutes of each: overflights and other airports' traffic are not
+counted, so the picture is good along the airport's routes and thin away
+from them. Each UTC day gets `tracks/coverage-YYYY-MM-DD.json` (made
+again when its day file changes, a few days per run when catching up);
+their sum, `tracks/coverage.json`, is written at most once an hour and
+read by the console, with `tracks/coverage.kml` (every height) and
+`tracks/coverage-low.kml` (below 5000 ft): each column of cells
+flattened to a square, from 15 % lost, for a map. Turning it off deletes
+these files. No receiver position is read or written, but the picture
+shows where the receiver is. Step by step, tar1090 included: [Turning on
 COVERAGE](#turning-on-coverage).
 
 ### `[web]` (defaults)
@@ -514,12 +514,13 @@ all this by itself (`TOGANOMON_ROUTES`, on by default).
 
 ### Turning on COVERAGE
 
-COVERAGE shows where your receiver loses aircraft, from the saved tracks
-(this airport's arrivals and departures, 15 minutes each), in TRACK 3D
-and, if you like, on tar1090's map. It is off by default because **its
-pictures show where the receiver is** (the holes come from the terrain and
-buildings around it): keep them to yourself. If readsb gets MLAT results,
-check the MLAT network's terms before you share anything that shows them.
+COVERAGE shows the gaps in the saved ADS-B tracks (this airport's
+arrivals and departures, 15 minutes each), an estimate of where your
+receiver loses aircraft, in TRACK 3D and, if you like, on tar1090's map.
+It is off by default because **its pictures show where the receiver is**
+(the holes come from the terrain and buildings around it): keep them to
+yourself. If readsb gets MLAT results, check the MLAT network's terms
+before you share anything that shows them.
 
 **1. Turn it on**
 

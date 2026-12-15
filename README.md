@@ -29,8 +29,8 @@ the page **SAVE** writes, opened in your browser:
   landing.
 - Real data: the ADS-B track, and the receiver's COVERAGE cut to within
   12 km of the track.
-- The holes over the sea to the north are where the receiver lost the
-  aircraft on the approach.
+- The holes over the sea to the north are where the ADS-B track had
+  gaps on the approach, most likely where the receiver lost the aircraft.
 
 It runs in Docker on a Linux host, or on a **Raspberry Pi** without
 Docker: [docs/RASPBERRY-PI.md](docs/RASPBERRY-PI.md) ([all the ways](#ways-to-run-it)).
@@ -39,8 +39,9 @@ Docker: [docs/RASPBERRY-PI.md](docs/RASPBERRY-PI.md) ([all the ways](#ways-to-ru
 
 - **You cannot see an anomaly where you cannot see normal traffic.**
   Every judgement rests on what your receiver actually heard, and
-  **COVERAGE** maps where it loses aircraft around the airport, so you
-  know where its silence means nothing.
+  **COVERAGE** maps where the saved ADS-B tracks had gaps around the
+  airport (an estimate of where it loses aircraft), so you know where its
+  silence means nothing.
 - **"Probable", and it says so.** A go-around is inferred from ADS-B
   alone, without ATC audio or any official source. The rules are written
   down (a gate pass then a real climb; an approach given up on the final)
