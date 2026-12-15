@@ -7,9 +7,9 @@ ADS-B の航跡から、空港の離着陸・使用滑走路・ゴーアラウ�
 tar1090 shows aircraft.\
 toganomon shows airport operations.
 
-[![toganomon LIVE at RJFF (Fukuoka): TOUR RJFF 2 following arrivals and departures around the airport](https://i.ytimg.com/vi/1jWjAuVo03U/maxresdefault.jpg)](https://youtu.be/1jWjAuVo03U)
+[![toganomon demo at RJFF (Fukuoka): TOUR RJFF 2 following arrivals and departures around the airport](https://i.ytimg.com/vi/1jWjAuVo03U/maxresdefault.jpg)](https://youtu.be/1jWjAuVo03U)
 
-▶ **Video:** [toganomon LIVE at RJFF (Fukuoka), TOUR RJFF 2](https://youtu.be/1jWjAuVo03U)
+▶ **Video:** [toganomon at RJFF (Fukuoka), TOUR RJFF 2 following live traffic (recorded demo)](https://youtu.be/1jWjAuVo03U)
 
 From [readsb](https://github.com/wiedehopf/readsb)'s ADS-B traces it detects
 arrivals, departures, the runways in use, missed approaches and probable
