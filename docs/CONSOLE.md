@@ -248,7 +248,8 @@ readsb's traces.
     to the flights 2 would pick, with a narrower view for one far off. A
     box shows the camera's latitude, longitude and height above the sea;
     type others and GO to look from there (a hilltop, say; the ground is
-    flat, so the hill itself is not drawn).
+    flat, so the hill itself is not drawn). The height goes from the
+    airport's elevation up to 15,000 m: lower would be under the ground.
 - **WIND** (off at first; the browser remembers it like COVERAGE) puts a
   white ring, lying flat, round each aircraft landing or taking off: in
   the air, within 10 NM of the airport, at most 3,000 ft above it and

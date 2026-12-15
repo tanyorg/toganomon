@@ -209,7 +209,8 @@
     const AIRPORT_FOV = [42, 10];     // FIXED: the view's angle (deg) near and far (fixedFov),
     const AIRPORT_FOV_KM = [10, 40];  //     from and to this far
     const EYE_MAX_KM = 300;           //     its box: a place at most this far from the ground's centre,
-    const EYE_MAX_M = 15000;          //     at most this high above the sea
+    const EYE_MAX_M = 15000;          //     at most this high above the sea, and no lower than the
+                                      //     airport (the ground is flat: eyeAltOk)
     const AIRPORT_TURN = 0.25;        // view 1: turning this fast (autoRotateSpeed),
     const AIRPORT_TILT_DEG = 25;      //     looking down this steeply
     // tar1090's colours by height (its default ColorByAlt hues): [ft, hue]
@@ -1250,9 +1251,19 @@
     function geoToScene(lat, lon, frame) {
         return reframe(0, 0, { center: [lat, lon], true_track: 0 }, frame);
     }
+    // FIXED's box: the lowest height above the sea (m) it takes, the
+    // airport's elevation rounded up (below it the flat ground would lift
+    // the camera, and the box would not say where it is)
+    function eyeAltMin(elevFt) {
+        return Math.max(0, Math.ceil((isNum(elevFt) ? elevFt : 0) * 0.3048));
+    }
+    // ...and whether a height typed there (m) is taken: from eyeAltMin to EYE_MAX_M
+    function eyeAltOk(m, elevFt) {
+        return isNum(m) && m >= eyeAltMin(elevFt) && m <= EYE_MAX_M;
+    }
 
     const Track3D = {
-        flightKind, fixedFov, sceneToGeo, geoToScene, AIRPORT_ARR_KM, AIRPORT_DEP_KM, AIRPORT_FOV, AIRPORT_FOV_KM,
+        flightKind, fixedFov, sceneToGeo, geoToScene, eyeAltMin, eyeAltOk, EYE_MAX_M, AIRPORT_ARR_KM, AIRPORT_DEP_KM, AIRPORT_FOV, AIRPORT_FOV_KM,
         airportLines, AIRPORT_EXT_NM, NM_KM,
         tourCandidates, tourWeight, tourChoose, TOUR_LIVELY,
         liveArp, validateRecord, mlatPos, noMlatDoc, noMlatRecord, parseLines, parseFile, saveDoc, saveName, offlineHtml, dayName, dayOptions, localDay, zoneOffset, partnerOf, gaKeys, missedMarks, missedArrival, panelsStep, chainOf, reframe,
@@ -2438,6 +2449,7 @@
             if (!e) return;
             eyeLat.value = e.lat.toFixed(5); eyeLon.value = e.lon.toFixed(5);
             eyeM.value = String(Math.round(e.ft * 0.3048));
+            eyeM.title = `Height above the sea, m: from the airport's elevation (${fmtN(eyeAltMin(elevFt()))} m) to ${fmtN(EYE_MAX_M)}`;
             $('.t3-eye-ft').textContent = `${fmtN(Math.round(e.ft))} ft`;
             [eyeLat, eyeLon, eyeM].forEach(i => i.removeAttribute('aria-invalid'));
         }
@@ -2447,9 +2459,10 @@
             const lat = parseFloat(eyeLat.value), lon = parseFloat(eyeLon.value), m = parseFloat(eyeM.value);
             const arp = frame0.center;
             const okLat = isNum(lat) && Math.abs(lat) <= 90, okLon = isNum(lon) && Math.abs(lon) <= 180;
-            // within the ground's reach (EYE_MAX_KM) and up to EYE_MAX_M
+            // within the ground's reach (EYE_MAX_KM); from the airport's
+            // elevation up to EYE_MAX_M (eyeAltOk)
             const near = okLat && okLon && Math.hypot(...enOf(lat, lon, arp)) <= EYE_MAX_KM;
-            const okM = isNum(m) && m >= 0 && m <= EYE_MAX_M;
+            const okM = eyeAltOk(m, elevFt());
             eyeLat.toggleAttribute('aria-invalid', !okLat || (okLon && !near));
             eyeLon.toggleAttribute('aria-invalid', !okLon || (okLat && !near));
             eyeM.toggleAttribute('aria-invalid', !okM);
