@@ -117,12 +117,25 @@ routes() {
 }
 
 # the airport's bundled TRACK 3D ground map (maps/), unless one is there
-# already: a map made with tools/make_track3d_map.py and copied in wins
-if [ -n "$ICAO" ] && [ -f "/app/maps/track3d-map-$ICAO.json" ] && [ ! -e "$OUT/track3d-map-$ICAO.json" ]; then
+# already: a map made with tools/make_track3d_map.py and copied in wins.
+# One there that is an earlier bundled map (its .json listed in
+# maps/bundled-maps.sha256) is replaced by this image's.
+bundled_copy() {
     if cp /app/maps/track3d-map-"$ICAO"-*.png /app/maps/track3d-map-"$ICAO".json "$OUT/"; then
-        log "map: bundled track3d-map-$ICAO"
+        log "map: bundled track3d-map-$ICAO$1"
     else
         log "map: could not copy the bundled track3d-map-$ICAO" >&2
+    fi
+}
+MAP="track3d-map-$ICAO.json"
+if [ -n "$ICAO" ] && [ -f "/app/maps/$MAP" ]; then
+    if [ ! -e "$OUT/$MAP" ]; then
+        bundled_copy ""
+    elif ! cmp -s "$OUT/$MAP" "/app/maps/$MAP" && [ -f /app/maps/bundled-maps.sha256 ]; then
+        old=$(sha256sum < "$OUT/$MAP" | cut -d ' ' -f 1)
+        if grep -q "^$old  $MAP\$" /app/maps/bundled-maps.sha256; then
+            bundled_copy " (an earlier bundled one replaced)"
+        fi
     fi
 fi
 
