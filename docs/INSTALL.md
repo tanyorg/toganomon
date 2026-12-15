@@ -434,7 +434,7 @@ sudo cp -n maps/track3d-map-RJFF.json maps/track3d-map-RJFF-*.png /var/www/html/
 ```
 
 Without a map, TRACK 3D draws a grid. For an airport in Japan, take its
-map from `toganomon-maps-jp-20261209.zip` on the
+map from `toganomon-maps-jp-20261215.zip` on the
 [releases page](https://github.com/tanyorg/toganomon/releases) (121
 airports, about 17 MB; copy its three files as below). For another
 airport, `tools/make_track3d_map.py` draws a
