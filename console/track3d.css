@@ -31,6 +31,7 @@
 .fd-window .float-body { padding: 6px 8px; overflow: hidden; }
 .fd-window.fd-idle { display: none; }
 .t3 {
+    color-scheme: dark;   /* the browser's own parts (an open list, scrollbars) dark too */
     --t3-bg: #0a0e13; --t3-panel: #121821; --t3-panel2: #18202b; --t3-line: #263040;
     --t3-fg: #e6edf3; --t3-dim: #8b949e; --t3-faint: #5c6673;
     --t3-grid: #1f2a37; --t3-grid2: #151d27; --t3-runway: #9aa4b1; --t3-cursor: #ffffff;
@@ -47,6 +48,10 @@
     font: inherit; font-family: var(--t3-mono); font-size: 11px; color: var(--t3-fg);
     background: var(--t3-panel2); border: 1px solid var(--t3-line); border-radius: 4px; padding: 2px 7px; cursor: pointer;
 }
+/* an open list: its own ground and text, never the select's (a list in a
+   frame has a transparent ground; on Windows the open list then came white,
+   with the light text on it) */
+.t3 select option { background: var(--t3-panel2); color: var(--t3-fg); }
 .t3 button:hover, .t3 select:hover { border-color: var(--t3-dim); }
 .t3 button:focus-visible, .t3 select:focus-visible, .t3 li:focus-visible { outline: 2px solid var(--t3-app); outline-offset: 1px; }
 /* a switch in the top row (FOLLOW, LABELS, WIND, MLAT): lit in blue when on,
