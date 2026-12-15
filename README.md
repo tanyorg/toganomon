@@ -32,6 +32,9 @@ the page **SAVE** writes, opened in your browser:
 - The holes over the sea to the north are where the ADS-B track had
   gaps on the approach, most likely where the receiver lost the aircraft.
 
+**Video:** [toganomon LIVE at RJFF (Fukuoka), TOUR RJFF 2](https://youtu.be/1jWjAuVo03U):
+the console in TOUR, following arrivals and departures around the airport.
+
 It runs in Docker on a Linux host, or on a **Raspberry Pi** without
 Docker: [docs/RASPBERRY-PI.md](docs/RASPBERRY-PI.md) ([all the ways](#ways-to-run-it)).
 
