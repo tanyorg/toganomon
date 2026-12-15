@@ -483,6 +483,23 @@ Docker, write them to a directory and copy them into the output volume:
 `docker cp track3d-map-RJFF.json toganomon:/srv/toganomon/` and the same
 for the two PNG files. A map copied in this way wins over a bundled one.
 
+TRACK 3D's **AIRPORTS** needs the airports on the map in its `.json`.
+`tools/map_airports.py` adds them from [OurAirports](https://ourairports.com/data/)
+(public domain; download `airports.csv` and `runways.csv` into a
+directory) without drawing the images again; `make_track3d_map.py
+--ourairports DIR` does it while drawing:
+
+```sh
+tools/map_airports.py /var/www/html/toganomon/track3d-map-RJFF.json --ourairports oa
+```
+
+Every airport inside the map with a four-letter code (ICAO, or the GPS
+code that military fields often carry instead) goes in: large, medium
+and small ones with their runways, no heliports or closed airports.
+Around a busy area, `--min-runway-m 1500` leaves out the airports whose
+longest runway is shorter. Run it again on newer OurAirports files to
+bring the list up to date.
+
 ### Flight routes (optional)
 
 The console shows a flight's route by its callsign (RJTT→RJFF, the stops

@@ -183,6 +183,11 @@
     const AIRPORT_TICK_KM = 0.4;      // a tick's length across the centreline
     const AIRPORT_RWY_PX = 5;         // a runway's line this wide on the screen
     const AIRPORT_EXT_PX = 2;         // ... its extended centreline and ticks
+    const OWN_RWY_KM = 0.06;          // a movement's own runway drawn this wide where its real ones are known
+    const APT_RWY_PX = 2;             // AIRPORTS: another airport's runway this wide on the screen,
+    const APT_DOT_PX = 5;             //     one without runways a dot this big,
+    const APT_LABEL_PX = 15;          //     its code this high, to the right of it
+    const APT_MAX = 500;              //     at most this many airports read from a map
     const AIRPORT_LABEL_PX = 22;      // the code's size (a movement's RWY label: 17)
     const TOUR_S = 40;                // TOUR: this long on each aircraft
     const TOUR_RECENT = 6;            // ... not one of the last this many again
@@ -218,6 +223,7 @@
     const COV_KEY = 'toganomon.track3d.coverage';            // 'on' / 'off'
     const COV_MAX_KEY = 'toganomon.track3d.coverage.max';    // the height picked (COV_HEIGHTS)
     const LABELS_KEY = 'toganomon.track3d.labels';
+    const APT_KEY = 'toganomon.track3d.airports';    // AIRPORTS 'on' / 'off'
     const TOUR_EXAG_KEY = 'toganomon.track3d.tour.height.';  // + the TOUR choice: its HEIGHT x
     const TOUR_EXAG = { sky: 3, airport1: 1, airport2: 1, fixed: 1 };  // ... at first
     const MLAT_KEY = 'toganomon.track3d.mlat';      // 'hide' while MLAT is off
@@ -1217,6 +1223,38 @@
         return out;
     }
 
+    // AIRPORTS: the airports a map's .json lists (tools/map_airports.py)
+    // checked: { source, home, list: [{ icao, iata, pos: [lat, lon],
+    // rwy: [[name, lat1, lon1, lat2, lon2]] }] }, or null
+    function mapAirports(doc) {
+        const a = doc && typeof doc === 'object' ? doc.airports : null;
+        if (!a || !Array.isArray(a.list)) return null;
+        const list = [];
+        for (const e of a.list.slice(0, APT_MAX)) {
+            if (!e || typeof e.icao !== 'string' || !/^[A-Z]{4}$/.test(e.icao)
+                || !Array.isArray(e.pos) || !isNum(e.pos[0]) || !isNum(e.pos[1])) continue;
+            const rwy = (Array.isArray(e.rwy) ? e.rwy : [])
+                .filter(r => Array.isArray(r) && typeof r[0] === 'string' && [1, 2, 3, 4].every(i => isNum(r[i])))
+                .slice(0, 20).map(r => [r[0].slice(0, 16), r[1], r[2], r[3], r[4]]);
+            list.push({ icao: e.icao, iata: typeof e.iata === 'string' && /^[A-Z]{3}$/.test(e.iata) ? e.iata : null,
+                pos: [e.pos[0], e.pos[1]], rwy });
+        }
+        if (!list.length) return null;
+        return { source: typeof a.source === 'string' ? a.source.slice(0, 120) : '',
+            home: typeof a.home === 'string' && /^[A-Z]{4}$/.test(a.home) ? a.home : null, list };
+    }
+    // a map's runway (16L/34R) is one of a go-arounds.json runway group
+    // (ends 16/34, or 16L/34R itself): an end the same, or the same less L/C/R
+    function inGroup(name, ends) {
+        if (!Array.isArray(ends)) return false;
+        return String(name).split('/').some(m => ends.some(e => e === m || e === m.replace(/[LCR]$/, '')));
+    }
+    // a map's runway [name, lat1, lon1, lat2, lon2] -> [a1, c1, a2, c2] in frame
+    function runwaySeg(r, frame) {
+        const at = (lat, lon) => reframe(0, 0, { center: [lat, lon], true_track: 0 }, frame);
+        return at(r[1], r[2]).concat(at(r[3], r[4]));
+    }
+
     // TOUR AIRPORT view 3: 'arr' (legs end at icao, AIRPORT_ARR_KM from arp),
     // 'dep' (legs start there, AIRPORT_DEP_KM) or null; legs: the routes'
     // ['RJFF', 'RJTT'] or null, check: the routes' check (false: the
@@ -1263,7 +1301,7 @@
     }
 
     const Track3D = {
-        flightKind, fixedFov, sceneToGeo, geoToScene, eyeAltMin, eyeAltOk, EYE_MAX_M, AIRPORT_ARR_KM, AIRPORT_DEP_KM, AIRPORT_FOV, AIRPORT_FOV_KM,
+        flightKind, fixedFov, sceneToGeo, geoToScene, mapAirports, inGroup, runwaySeg, eyeAltMin, eyeAltOk, EYE_MAX_M, AIRPORT_ARR_KM, AIRPORT_DEP_KM, AIRPORT_FOV, AIRPORT_FOV_KM,
         airportLines, AIRPORT_EXT_NM, NM_KM,
         tourCandidates, tourWeight, tourChoose, TOUR_LIVELY,
         liveArp, validateRecord, mlatPos, noMlatDoc, noMlatRecord, parseLines, parseFile, saveDoc, saveName, offlineHtml, dayName, dayOptions, localDay, zoneOffset, partnerOf, gaKeys, missedMarks, missedArrival, panelsStep, chainOf, reframe,
@@ -1308,8 +1346,8 @@
     <span class="t3-grp"><button type="button" class="t3-follow" aria-pressed="true">FOLLOW</button><label class="t3-box t3-tourbox" hidden title="SKY: an aircraft picked at random, another every 40 s. The airport's code: turns round the airport (1 over to each landing or take-off and back; 2 over to its arrivals and departures by the routes). FIXED: the camera stays where it is and turns to those arrivals and departures. Each keeps its own HEIGHT. A drag, a click or Esc stops it">TOUR<select class="t3-toursel"><option value="off">OFF</option><option value="sky">SKY</option><option value="airport1" hidden>AIRPORT 1</option><option value="airport2" hidden>AIRPORT 2</option><option value="fixed" hidden>FIXED</option></select></label></span>
     <span class="t3-grp"><button type="button" class="t3-labels" aria-pressed="false" hidden title="The other aircraft's callsign and height: always (on) or when pointed at (off)">LABELS</button><button type="button" class="t3-wind" aria-pressed="false" hidden title="A ring beating round each aircraft landing or taking off, faster and wider the harder the METAR wind is on its runway (gust crosswind, tailwind): levels 1-4, none at 0">WIND</button><button type="button" class="t3-mlat" aria-pressed="true" title="The positions from MLAT: on, shown; off, left out (for screenshots to share: MLAT results are the MLAT network's, not to be passed on). Only the view: nothing else changes">MLAT</button></span>
     <span class="t3-grp"><label class="t3-box" title="Heights drawn this many times taller">HEIGHT ×<select class="t3-exag">${EXAGS.map(x => `<option${x === 3 ? ' selected' : ''}>${x}</option>`).join('')}</select></label><label class="t3-box t3-covbox" hidden title="Gaps in the saved ADS-B tracks (where the receiver probably lost aircraft)">COVERAGE<select class="t3-covsel"><option value="off">OFF</option>${COV_HEIGHTS.map((x, i) => `<option value="${x}">${i === COV_HEIGHTS.length - 1 ? 'ALL' : `≤${x.toLocaleString('en-US')} FT`}</option>`).join('')}</select></label></span>
+    <span class="t3-grp"><button type="button" class="t3-airports" aria-pressed="false" hidden title="The airports on the map (OurAirports): their runways and codes, to see which are in reach">AIRPORTS</button></span>
   </div>
-  <span class="t3-title"></span>
   <span class="t3-sp"></span>
   <button type="button" class="t3-save" hidden title="Save this track as one HTML file that opens offline (ADS-B positions only)">SAVE</button>
   <span class="t3-grp t3-grp-max"><button type="button" class="t3-maxbtn" aria-pressed="false" title="The view alone, without the side panel and the time strip (m; Esc back)">⤢ MAP ONLY</button></span>
@@ -1403,8 +1441,8 @@
         sun.position.set(-20, 30, -10);
         scene.add(sun);
         const groundG = new THREE.Group(), trackG = new THREE.Group(), markG = new THREE.Group(), selG = new THREE.Group();
-        const covG = new THREE.Group(), othersG = new THREE.Group(), labelsG = new THREE.Group();
-        scene.add(groundG, covG, othersG, trackG, markG, selG, labelsG);
+        const covG = new THREE.Group(), othersG = new THREE.Group(), labelsG = new THREE.Group(), aptG = new THREE.Group();
+        scene.add(groundG, aptG, covG, othersG, trackG, markG, selG, labelsG);
         const acG = new THREE.Group();
         scene.add(acG);
         const ac = new THREE.Group();
@@ -1476,7 +1514,7 @@
         }
         function scaleLabels() {
             const k = kmPerPx(1);
-            for (const g of [groundG, selG, labelsG]) {
+            for (const g of [groundG, aptG, selG, labelsG]) {
                 for (const sp of g.children) {
                     if (!sp.isSprite || !sp.userData.px) continue;
                     const h = sp.userData.px * k;
@@ -1545,12 +1583,19 @@
             // a movement's own runway with its labels; on the live sky and
             // the ground alone, the airport's runways of buildAirport only
             const ownRwy = frame0.rwy && recs && recs[0].kind !== 'fly' ? frame0.rwy : null;
-            buildAirport(ownRwy);
+            const ownReal = buildAirport(ownRwy);
             if (!ownRwy) return;
-            const rw = new THREE.Mesh(new THREE.PlaneGeometry(half * 2, 0.16), new THREE.MeshBasicMaterial({ color: COL.runway }));
-            rw.rotation.x = -Math.PI / 2;
-            rw.position.set(0, 0.003, 0);
-            groundG.add(rw);
+            // the runway as it is where the map knows it (one plane each), else one at the group's centre
+            for (const q of ownReal.length ? ownReal : [[-half, 0, half, 0]]) {
+                const len = Math.hypot(q[2] - q[0], q[3] - q[1]);
+                const rw = new THREE.Mesh(new THREE.PlaneGeometry(len, ownReal.length ? OWN_RWY_KM : 0.16), new THREE.MeshBasicMaterial({ color: COL.runway }));
+                rw.rotation.x = -Math.PI / 2;
+                const g = new THREE.Group();
+                g.add(rw);
+                g.position.set((q[0] + q[2]) / 2, 0.003, (q[1] + q[3]) / 2);
+                g.rotation.y = Math.atan2(-(q[3] - q[1]), q[2] - q[0]);
+                groundG.add(g);
+            }
             const far = Math.max(10, Math.ceil(Math.max(-b.a0, b.a1)));
             const ext = recs && recs[0].kind === 'fly' ? Math.min(far, FLY_TICKS_KM) : far;
             groundG.add(dashed([new THREE.Vector3(-ext, 0.004, 0), new THREE.Vector3(-half, 0.004, 0)], COL.faint, 0.4));
@@ -1570,11 +1615,21 @@
         // The airport on the ground (airportLines), the record's own runway
         // left to the lines above; lines keep their pixel width at any scale,
         // so the airport is found on the widest map too
+        // With the map's own runways (AIRPORTS' list) the runways are drawn
+        // as they are (RJFF: 16L/34R and 16R/34L, judged as one, 16/34), the
+        // extended centrelines still the groups'. Returns the real runways of
+        // skip's group, as [a1, c1, a2, c2], for the movement's own drawing.
         function buildAirport(skip) {
             apLabel = null;
+            buildAirports(true);
             const ap = o.airport;
-            if (!ap) return;
+            if (!ap) return [];
             const L = airportLines(ap.runways, frame0, skip);
+            const apl = mapInfo && mapInfo.airports;
+            const home = apl ? apl.list.find(e => e.icao === ap.icao) : null;
+            const own = home && home.rwy.length ? home.rwy : null;
+            const skipGroup = skip && Array.isArray(ap.runways) ? ap.runways.find(r => r && Array.isArray(r.ends) && r.ends.includes(skip)) : null;
+            const ownOf = r => !!skipGroup && inGroup(r[0], skipGroup.ends);
             const v3 = (a, c, h) => new THREE.Vector3(a, h, c);
             // fat lines of px screen pixels; dash: dashes and gaps this long (km)
             const lines = (segs, color, h, px, dash) => {
@@ -1589,10 +1644,57 @@
                 if (dash) l.computeLineDistances();
                 groundG.add(l);
             };
-            lines(L.rwy, COL.runway, 0.005, AIRPORT_RWY_PX);
+            lines(own ? own.filter(r => !ownOf(r)).map(r => runwaySeg(r, frame0)) : L.rwy, COL.runway, 0.005, AIRPORT_RWY_PX);
             lines(L.ext, COL.faint, 0.004, AIRPORT_EXT_PX, 0.4);
             lines(L.ticks, COL.faint, 0.004, AIRPORT_EXT_PX);
             airportLabel();
+            return own ? own.filter(ownOf).map(r => runwaySeg(r, frame0)) : [];
+        }
+        // AIRPORTS: the other airports of the map's list, in aptG: their
+        // runways (fat lines, thin and dim), a dot for one without, and the
+        // code, ICAO or IATA as the page's button says. Only for looking.
+        let aptOn = false, aptKey = '';
+        try { aptOn = off ? off.airportsOn === true : root.localStorage.getItem(APT_KEY) === 'on'; } catch (e) { /* off */ }
+        const aptBtn = $('.t3-airports');
+        aptBtn.setAttribute('aria-pressed', String(aptOn));
+        aptBtn.onclick = () => {
+            aptOn = !aptOn;
+            aptBtn.setAttribute('aria-pressed', String(aptOn));
+            try { root.localStorage.setItem(APT_KEY, aptOn ? 'on' : 'off'); } catch (e) { /* not kept */ }
+            buildAirports();
+        };
+        function buildAirports(force) {
+            const apl = mapInfo && mapInfo.airports;
+            const iata = !!(apRoutes && apRoutes.codes() === 'iata');
+            const key = aptOn && apl && frame0 ? `${iata}` : '';
+            if (!force && key === aptKey) return;
+            aptKey = key;
+            dispose(aptG);
+            if (!key) return;
+            const homeCode = (o.airport && o.airport.icao) || apl.home;
+            const segs = [], dots = [];
+            for (const e of apl.list) {
+                if (e.icao === homeCode) continue;
+                const [a, c] = reframe(0, 0, { center: e.pos, true_track: 0 }, frame0);
+                if (e.rwy.length) for (const r of e.rwy) segs.push(runwaySeg(r, frame0));
+                else dots.push(a, 0.006, c);
+                const sp = label(iata && e.iata ? e.iata : e.icao, COL.runway, APT_LABEL_PX);
+                sp.center.set(-0.08, 0.5);          // beside the dot or the runways, not on them
+                sp.position.set(a, 0.4, c);
+                aptG.add(sp);
+            }
+            if (segs.length) {
+                const pts = [];
+                for (const q of segs) pts.push(q[0], 0.005, q[1], q[2], 0.005, q[3]);
+                const g = new THREE.LineSegmentsGeometry();
+                g.setPositions(pts);
+                aptG.add(new THREE.LineSegments2(g, fatMat(COL.dim, APT_RWY_PX, groundMats)));
+            }
+            if (dots.length) {
+                const g = new THREE.BufferGeometry();
+                g.setAttribute('position', new THREE.Float32BufferAttribute(dots, 3));
+                aptG.add(new THREE.Points(g, new THREE.PointsMaterial({ size: APT_DOT_PX, sizeAttenuation: false, color: new THREE.Color(COL.dim) })));
+            }
         }
         // the airport's code at its reference point, ICAO or IATA as the
         // page's ICAO / IATA button says (the IATA code from the routes'
@@ -1669,8 +1771,10 @@
                 }
                 if (!layers.length) return;
                 layers.sort((x, y) => y.half_km - x.half_km);
-                mapInfo = { arp: meta.arp, layers };
-                mapSrc = { arp: meta.arp, attribution: typeof meta.attribution === 'string' ? meta.attribution.slice(0, 80) : '', layers: src };
+                const apts = mapAirports(meta);
+                mapInfo = { arp: meta.arp, layers, airports: apts };
+                mapSrc = { arp: meta.arp, attribution: typeof meta.attribution === 'string' ? meta.attribution.slice(0, 80) : '', layers: src, airports: apts };
+                aptBtn.hidden = !apts;
                 const attr = $('.t3-attr');
                 attr.textContent = typeof meta.attribution === 'string' ? meta.attribution.slice(0, 80) : '';
                 attr.hidden = !attr.textContent;
@@ -2626,7 +2730,10 @@
         function message(text) { msg.textContent = text || ''; msg.hidden = !text; }
 
         // picking a movement
-        const dayIn = $('.t3-day'), daySel = $('.t3-days'), pick = $('.t3-pick'), title = $('.t3-title');
+        const dayIn = $('.t3-day'), daySel = $('.t3-days'), pick = $('.t3-pick');
+        // what is shown, in words: not on the page (the pickers say it), only
+        // the title of a page SAVE writes
+        const title = { textContent: '' };
         let pickLive = false;     // the pick lists live aircraft (fillLivePick), not the day's movements
         function fillPick(selectKey) {
             pickLive = false;
@@ -2886,7 +2993,7 @@
             title.textContent = text || '';
             clockEl.textContent = '';
             note.textContent = '';
-            if (frame0) { buildGround(); setFollow(false); if (!keep) setView('3d', true); } else { dispose(groundG); dispose(covG); }
+            if (frame0) { buildGround(); setFollow(false); if (!keep) setView('3d', true); } else { dispose(groundG); dispose(aptG); dispose(covG); }
             renderLegend(); renderList(); renderDetail(); updateReadout(); resize();
         }
 
@@ -3114,7 +3221,7 @@
         const rt = o.routes && root.Routes && !off ? root.Routes.create(Object.assign({}, o.routes, {
             // codes switched or more routes read: everything with codes again (a saved
             // movement's FLIGHT window too: the live one is redrawn with each aircraft.json)
-            onLoad: () => { codesBtn.textContent = rt.codes().toUpperCase(); buildOthers(); placeAircraft(); airportLabel(); renderIdent(); },
+            onLoad: () => { codesBtn.textContent = rt.codes().toUpperCase(); buildOthers(); placeAircraft(); airportLabel(); buildAirports(); renderIdent(); },
         })) : null;
         apRoutes = rt;
         const codesBtn = $('.t3-codes');
@@ -3528,12 +3635,12 @@
                 if (mapSrc) {
                     const layers = [];
                     for (const l of mapSrc.layers) layers.push({ half_km: l.half_km, image: await dataUrl(l.image) });
-                    map = { arp: mapSrc.arp, attribution: mapSrc.attribution, layers };
+                    map = { arp: mapSrc.arp, attribution: mapSrc.attribution, layers, airports: mapSrc.airports };
                 }
                 // coverage as on the screen: only when COVERAGE is on
                 const data = Object.assign(doc, { show: keep && keep.key, timeZone: o.timeZone, map,
                     ground: recs[0].kind === 'fly' ? frame0 : null,
-                    coverage: covOn ? covDoc : null, coverageOn: covOn, coverageMax: covMax });
+                    coverage: covOn ? covDoc : null, coverageOn: covOn, coverageMax: covMax, airportsOn: aptOn });
                 const name = saveName(recs);
                 const html = offlineHtml({ title: `TRACK 3D · ${title.textContent}`, css, license, scripts, data });
                 const a = document.createElement('a');

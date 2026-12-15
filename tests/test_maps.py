@@ -45,6 +45,14 @@ class BundledMaps(unittest.TestCase):
                 with open(os.path.join(MAPS, name), "rb") as f:
                     self.assertEqual(hashlib.sha256(f.read()).hexdigest()[:10], v, name)
 
+    def test_the_airports_on_it_are_listed_own_first(self):
+        for icao, meta in self.metas().items():
+            a = meta.get("airports")
+            self.assertTrue(a and a["list"], icao)
+            self.assertIn("OurAirports", a["source"], icao)
+            self.assertEqual((a["home"], a["list"][0]["icao"]), (icao, icao), icao)
+            self.assertTrue(a["list"][0]["rwy"], icao)
+
     def test_nothing_else_in_the_directory(self):
         named = {"README.md"}
         for icao, meta in self.metas().items():
