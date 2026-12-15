@@ -250,6 +250,15 @@ readsb's traces.
     type others and GO to look from there (a hilltop, say; the ground is
     flat, so the hill itself is not drawn). The height goes from the
     airport's elevation up to 15,000 m: lower would be under the ground.
+- **AIRPORTS** (off at first; the browser remembers it) draws the other
+  airports on the map, to see which are in your receiver's reach: their
+  runways as thin lines (a dot for one without runway data) and their
+  codes, ICAO or IATA as the ICAO / IATA button says. Military fields too.
+  Only for looking: a click does nothing, and toganomon still watches
+  your one airport. It shows when the map's `.json` lists them
+  (`tools/map_airports.py`, from OurAirports); with that list your own
+  airport's runways are drawn as they are (RJFF: 16L/34R and 16R/34L, two
+  lines), though it judges a close pair as one (16/34).
 - **WIND** (off at first; the browser remembers it like COVERAGE) puts a
   white ring, lying flat, round each aircraft landing or taking off: in
   the air, within 10 NM of the airport, at most 3,000 ft above it and

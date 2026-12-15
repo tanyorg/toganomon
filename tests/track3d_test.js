@@ -788,6 +788,35 @@ t('eyeAltOk: from the airport\'s elevation to EYE_MAX_M', () => {
     assert.ok(T.eyeAltOk(100, 328) && T.eyeAltOk(2000, 328));
     assert.ok(!T.eyeAltOk(NaN, 0) && !T.eyeAltOk(null, 0) && !T.eyeAltOk('100', 0));
 });
+t('mapAirports: the airports of a map, checked', () => {
+    const doc = { airports: { source: 'OurAirports (public domain), data of 2026-11-24', home: 'RJFF', list: [
+        { icao: 'RJFF', iata: 'FUK', pos: [33.585899, 130.451004], rwy: [['16L/34R', 33.596901, 130.442993, 33.575001, 130.457993],
+            ['16R/34L', 33.59597, 130.441223, 33.576405, 130.45459], ['bad', 1, 2, 'x', 4]] },
+        { icao: 'RJFZ', iata: null, pos: [33.685, 131.040], rwy: [] },
+        { icao: 'RJ1', pos: [33, 130] }, { icao: 'RJFS', pos: [33, 'x'] }, null,
+        { icao: 'RJFS', iata: 'hsg', pos: [33.149, 130.302] },
+    ] } };
+    const m = T.mapAirports(doc);
+    assert.deepStrictEqual(m.list.map(e => e.icao), ['RJFF', 'RJFZ', 'RJFS']);
+    assert.strictEqual(m.home, 'RJFF');
+    assert.strictEqual(m.list[0].rwy.length, 2);                 // the bad one left out
+    assert.strictEqual(m.list[2].iata, null);                    // not three capitals
+    assert.deepStrictEqual(m.list[2].rwy, []);
+    assert.strictEqual(T.mapAirports({}), null);
+    assert.strictEqual(T.mapAirports({ airports: { list: [] } }), null);
+    assert.strictEqual(T.mapAirports(null), null);
+});
+t('inGroup: a real runway in a judged group', () => {
+    assert.ok(T.inGroup('16L/34R', ['16', '34']) && T.inGroup('16R/34L', ['16', '34']));
+    assert.ok(T.inGroup('13R/31L', ['13R', '31L']) && !T.inGroup('13L/31R', ['13R', '31L']));
+    assert.ok(!T.inGroup('04/22', ['16', '34']) && !T.inGroup('16L/34R', null));
+});
+t('runwaySeg: a runway in the frame', () => {
+    const frame = { center: [33.586069, 130.4492], true_track: 150.3 };
+    const [a1, c1, a2, c2] = T.runwaySeg(['16L/34R', 33.596901, 130.442993, 33.575001, 130.457993], frame);
+    assert.ok(Math.abs(Math.hypot(a2 - a1, c2 - c1) - 2.8) < 0.05);     // 2,800 m
+    assert.ok(a2 > a1 && Math.abs(c2 - c1) < 0.05);                     // along the frame's track
+});
 t('airportCandidates: ADS-B only, the nearest first', () => {
     const ctx = { arp: ARP, elev: 30, qnh: 1013.25 };
     const rws = [{ ends: ['16', '34'], true_track: 157 }];

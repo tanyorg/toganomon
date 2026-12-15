@@ -61,7 +61,6 @@
    buttons after them; a long one is cut in the closed list */
 .t3-days { width: 150px; }
 .t3-pick { width: 260px; max-width: 100%; text-overflow: ellipsis; }
-.t3-title { font-family: var(--t3-mono); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .t3-sp { flex: 1; }
 
 .t3-main { flex: 1; min-height: 160px; display: grid; grid-template-columns: minmax(0, 1fr) 250px; gap: 6px; }
