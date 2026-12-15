@@ -276,7 +276,9 @@ readsb's traces.
 
   Level 4 is rare on purpose. The ring has no colour of its own (colour is
   the height). With the system's reduce-motion setting the ring stands
-  still, thicker by level. A variable wind (VRB) gives no ring.
+  still, thicker by level. A variable wind (VRB) gives no ring. The
+  levels from 2 up have not yet been seen with a real strong wind (only
+  levels 0 and 1 so far, at RJFF); their thresholds may change.
 
 ### The height strip and playback
 
