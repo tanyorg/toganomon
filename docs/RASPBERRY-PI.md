@@ -288,11 +288,12 @@ made yourself (for another airport, see
 
 ### COVERAGE (optional)
 
-TRACK 3D's **COVERAGE** shows where the receiver loses aircraft around
-the airport. It is off by default, because its picture shows where the
-receiver is (the holes come from the terrain and buildings around it):
-keep it to yourself. To turn it on, add this at the end of
-`/etc/toganomon.toml` (the install script keeps the file):
+TRACK 3D's **COVERAGE** shows the gaps in the saved ADS-B tracks around
+the airport (an estimate of where the receiver loses aircraft). It is
+off by default, because its picture shows where the receiver is (the
+holes come from the terrain and buildings around it): keep it to
+yourself. To turn it on, add this at the end of `/etc/toganomon.toml`
+(the install script keeps the file):
 
 ```sh
 sudo vi /etc/toganomon.toml

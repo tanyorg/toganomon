@@ -84,10 +84,15 @@ an arrival.
 state was lost before it could be judged. Re-judged every run until it
 settles; never changed afterwards.
 
-**Coverage.** Where this receiver loses aircraft, summed from the saved
-tracks: per cell, the share of time with no position.
+**Coverage.** The gaps in the saved ADS-B tracks, summed per cell: the
+share of time with no position. It estimates where this receiver loses
+aircraft.
 - Not a range plot: a cell only exists where aircraft fly, and it says
   nothing about where no one flew.
+- A gap is not always the receiver's: the aircraft's antenna shadowed in
+  a turn, a transponder fault, the path flown, or data lost on the way
+  leave gaps too. Describe it as "where the ADS-B tracks had gaps", not
+  as the receiver's range.
 - Only tracks with ADS-B positions count: an MLAT-only track says nothing
   about this receiver.
 
@@ -115,7 +120,7 @@ RJTT, KLAX and KJFK (`tools/tune/`).
 | Gate track tolerance | 20° | Set on the first RJFF traces (2026-11-12/13): points below 1000 ft near the airport tracked within a few degrees of the runway. On the last 24 hours of traces to 2026-12-09, 15–20° give the same counts; 10° loses 4 departures, 5° loses 6 arrivals and 11 departures; 30–45° add 1–2 departures that turn early. |
 | Gate vertical rate | 200 fpm | Only the sign and a clear rate are needed. On the same traces 50–500 fpm give the same counts; 800 fpm loses a fifth of the arrivals (a 3° final descends at about 700–800 fpm). |
 | Coverage cell | 2 km × 2 km × 1000 ft, north-up from the reference point | Chosen by eye on RJFF (2026-12-03), as a first try: larger cells filled the sky with boxes, smaller ones left a mottled picture with too few tracks in each. Not measured; a different receiver or airport may want another size. |
-| Coverage gap | no position for 60 s or more (gaps over 10 min not counted) | ADS-B aircraft report a position every second or two; even in readsb's thinned traces the median interval is 6.4 s, and only 1.2 % of intervals reach 60 s (the last 24 hours of RJFF traces to 2026-12-09, 130,000 intervals). So 60 s without a position means the receiver lost the aircraft, not a quiet transponder. Over 10 minutes the aircraft left and came back. |
+| Coverage gap | no position for 60 s or more (gaps over 10 min not counted) | ADS-B aircraft report a position every second or two; even in readsb's thinned traces the median interval is 6.4 s, and only 1.2 % of intervals reach 60 s (the last 24 hours of RJFF traces to 2026-12-09, 130,000 intervals). So 60 s without a position is not the transponder's normal pace: most often the receiver lost the aircraft (other causes: **Coverage** in section 1). Over 10 minutes the aircraft left and came back. |
 | Coverage cell shown | from 3 tracks | A fast aircraft spends only seconds in a 2 km cell, so a limit by time hid the cells far out and high up; counting tracks keeps them. |
 
 ## 3. Where the data stops

@@ -309,8 +309,9 @@ departure, so no track.
 
 ### COVERAGE
 
-With `[tracks] coverage = true` (off by default), **COVERAGE** draws where
-your receiver lost aircraft: boxes of 2 km × 2 km × 1000 ft around the
+With `[tracks] coverage = true` (off by default), **COVERAGE** draws the
+gaps in the saved ADS-B tracks, an estimate of where your receiver lost
+aircraft: boxes of 2 km × 2 km × 1000 ft around the
 airport where the saved tracks had no ADS-B position for 60 s or more, the
 more often the more opaque, below the height you pick in its list (OFF,
 ≤1,000 FT up to ALL; the browser remembers it).
