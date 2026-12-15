@@ -54,7 +54,7 @@ class BundledMaps(unittest.TestCase):
             self.assertTrue(a["list"][0]["rwy"], icao)
 
     def test_nothing_else_in_the_directory(self):
-        named = {"README.md"}
+        named = {"README.md", "bundled-maps.sha256"}
         for icao, meta in self.metas().items():
             named.add(f"track3d-map-{icao}.json")
             named.update(l["image"].partition("?v=")[0] for l in meta["layers"])

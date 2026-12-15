@@ -481,7 +481,8 @@ when a coastline cannot be repaired, so this is rare with `--shp`.
 OpenStreetMap contributors (ODbL); the view shows the attribution. In
 Docker, write them to a directory and copy them into the output volume:
 `docker cp track3d-map-RJFF.json toganomon:/srv/toganomon/` and the same
-for the two PNG files. A map copied in this way wins over a bundled one.
+for the two PNG files. A map copied in this way wins over a bundled one;
+an earlier bundled map left there is replaced by the new image's at start.
 
 TRACK 3D's **AIRPORTS** needs the airports on the map in its `.json`.
 `tools/map_airports.py` adds them from [OurAirports](https://ourairports.com/data/)
