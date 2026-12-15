@@ -17,6 +17,11 @@ a public airport is used.
 
     make_track3d_map.py --icao RJFF --arp 33.5859 130.4507
         [--layer 300:4096 --layer 50:2048] [--shp coastlines-split-4326.zip | --coast coast.json | --fetch] [-o html]
+        [--ourairports DIR]
+
+--ourairports DIR (OurAirports' airports.csv and runways.csv) also writes
+the airports on the map into the .json, as tools/map_airports.py does (for
+TRACK 3D's AIRPORTS).
 
 --shp reads the coastlines from a file of osmdata.openstreetmap.de
 (coastlines-split-4326.zip, about 900 MB, updated daily; the .zip as it
@@ -257,6 +262,7 @@ def main(argv=None):
     src.add_argument("--coast", help="Overpass JSON (out geom) of natural=coastline ways")
     src.add_argument("--fetch", action="store_true", help="ask overpass-api.de")
     ap.add_argument("-o", "--out-dir", default="html")
+    ap.add_argument("--ourairports", metavar="DIR", help="also list the airports on the map (tools/map_airports.py)")
     args = ap.parse_args(argv)
     arp = tuple(args.arp)
     try:
@@ -296,6 +302,15 @@ def main(argv=None):
         return 1
     name = f"track3d-map-{args.icao.upper()}"
     meta = {"arp": [round(arp[0], 6), round(arp[1], 6)], "layers": [], "attribution": ATTRIBUTION}
+    oa = None
+    if args.ourairports:
+        # checked before drawing: a missing file stops it before the images are written
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import map_airports as oa
+        for n in ("airports.csv", "runways.csv"):
+            if not os.path.isfile(os.path.join(args.ourairports, n)):
+                print(f"--ourairports: no {n} in {args.ourairports}", file=sys.stderr)
+                return 1
     for half_km, size in layers:
         stats = {}
         img = draw(ways, arp, half_km, size, stats)
@@ -320,6 +335,9 @@ def main(argv=None):
             v = hashlib.sha256(f.read()).hexdigest()[:10]
         meta["layers"].append({"half_km": half_km, "image": f"{image}?v={v}"})
         print(f"{image}: {size} px for {2 * half_km:g} km")
+    if oa:
+        oa.add_airports(meta, args.ourairports, args.icao)
+        print(f"{name}.json: {len(meta['airports']['list'])} airports")
     with open(os.path.join(args.out_dir, name + ".json"), "w", encoding="utf-8") as f:
         json.dump(meta, f, ensure_ascii=False)
         f.write("\n")
