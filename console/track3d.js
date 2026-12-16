@@ -230,6 +230,9 @@
     const COCKPIT_STALE_S = 5;        // ... its position older than this: not heard,
     const COCKPIT_LOST_S = 8;         //     this long: out of the cockpit
     const COCKPIT_DEG_PX = 0.25;      // ... a drag of a pixel turns the head this much (deg)
+    // COCKPIT RIDE (rideKeep, rideStep): over to the next arrival or departure
+    const RIDE_MIN_GS_KT = 50;        // ... an aircraft this fast or more is moving,
+    const RIDE_SLOW_S = 10;           //     slower this long: over to the next
     // tar1090's colours by height (its default ColorByAlt hues): [ft, hue]
     const ALT_HUES = [[0, 20], [2000, 32.5], [4000, 43], [6000, 54], [8000, 72], [9000, 85], [11000, 140], [40000, 300]];
     const COV_KEY = 'toganomon.track3d.coverage';            // 'on' / 'off'
@@ -1333,9 +1336,32 @@
     function turnTo(from, to) {
         return ((to - from) % 360 + 540) % 360 - 180;
     }
+    // COCKPIT RIDE: one worth riding in (aircraft.json): heard (a position
+    // within COCKPIT_STALE_S), in the air, RIDE_MIN_GS_KT or faster
+    function rideMoving(a) {
+        return !!a && isNum(a.seen_pos) && a.seen_pos <= COCKPIT_STALE_S && isNum(a.alt_baro)
+            && isNum(a.gs) && a.gs >= RIDE_MIN_GS_KT;
+    }
+    // COCKPIT RIDE: ride on in the one ridden? r: { kind: 'arr' | 'dep',
+    // lost, slow: s since not heard / slower than RIDE_MIN_GS_KT, or null },
+    // a: its aircraft.json entry (null: gone), kindNow: flightKind now, now (s).
+    // Over to the next: not heard for COCKPIT_LOST_S, slow for RIDE_SLOW_S,
+    // a departure no longer one. An arrival stays one while it is heard
+    // (a go-around too). Returns { keep, lost, slow }.
+    function rideKeep(r, a, kindNow, now) {
+        const heard = !!a && isNum(a.seen_pos) && a.seen_pos <= COCKPIT_STALE_S;
+        const lost = heard ? null : (isNum(r.lost) ? r.lost : now);
+        let slow = isNum(r.slow) ? r.slow : null;
+        if (heard) slow = !isNum(a.gs) || a.gs < RIDE_MIN_GS_KT ? (slow === null ? now : slow) : null;
+        const keep = !(lost !== null && now - lost > COCKPIT_LOST_S)
+            && !(slow !== null && now - slow >= RIDE_SLOW_S)
+            && !(r.kind === 'dep' && heard && kindNow !== 'dep');
+        return { keep, lost, slow };
+    }
 
     const Track3D = {
-        cockpitAim, turnTo, COCKPIT_MIN_GS_KT, COCKPIT_FPA_MAX,
+        cockpitAim, turnTo, COCKPIT_MIN_GS_KT, COCKPIT_FPA_MAX, COCKPIT_STALE_S, COCKPIT_LOST_S,
+        rideMoving, rideKeep, RIDE_MIN_GS_KT, RIDE_SLOW_S,
         flightKind, fixedFov, sceneToGeo, geoToScene, mapAirports, inGroup, runwaySeg, eyeAltMin, eyeAltOk, EYE_MAX_M, AIRPORT_ARR_KM, AIRPORT_DEP_KM, AIRPORT_FOV, AIRPORT_FOV_KM,
         airportLines, AIRPORT_EXT_NM, NM_KM,
         tourCandidates, tourWeight, tourChoose, TOUR_LIVELY,
@@ -2572,18 +2598,26 @@
         // COCKPIT: the eye at the live aircraft (cockpitStep), looking round
         // with a drag (yaw, pitch: deg from the way it flies), a double
         // click back to the front. cockpit: { tourKey, exag0, aim, trk, fpa,
-        // yaw, pitch, eye (Vector3 or null), lost (ms first not heard), drag }
+        // yaw, pitch, eye (Vector3 or null), lost (ms first not heard), drag,
+        // ride }. ride (RIDE, rideStep): { watch (hex or null), kind, lost,
+        // slow (s), done (Map hex -> ms) }: over to the next arrival or
+        // departure instead of out; none to ride: waiting, facing the airport
         let cockpit = null;
+        // RIDE can start: SKY open, the routes and the airport known
+        const canRide = () => !!(sky && rt && o.airport && o.airport.icao && sky.ctx && Array.isArray(sky.ctx.arp));
         function liveAc(hex) {
             return liveDoc && Array.isArray(liveDoc.aircraft) ? liveDoc.aircraft.find(x => x && x.hex === hex) || null : null;
         }
-        function cockpitStart() {
+        function cockpitStart(opt) {
+            const ride = !!(opt && opt.ride);
             if (cockpit) return true;
-            if (!sky || !live) return false;
+            if (!sky || (ride ? !canRide() : !live)) return false;
             const tourKey = tour ? tour.key : null;
             stopTour();
             if (camera.isOrthographicCamera) setView('3d', true);
-            cockpit = { tourKey, exag0: exag, aim: null, trk: null, fpa: 0, yaw: 0, pitch: 0, eye: null, lost: null, drag: null };
+            cockpit = { tourKey, exag0: exag, aim: null, trk: null, fpa: 0, yaw: 0, pitch: 0, eye: null, lost: null, drag: null,
+                ride: ride ? { watch: null, kind: null, lost: null, slow: null, done: new Map() } : null };
+            if (ride) el.classList.add('t3-ride');
             anim = null;
             setExag(1);
             persp.fov = COCKPIT_FOV; persp.near = 0.005; persp.updateProjectionMatrix();
@@ -2598,7 +2632,7 @@
             const c = cockpit;
             if (!c) return;
             cockpit = null;
-            el.classList.remove('t3-cockpit');
+            el.classList.remove('t3-cockpit', 't3-ride');
             controls.enabled = true;
             tourSel.disabled = false;
             persp.fov = 42; persp.near = 0.05; persp.updateProjectionMatrix();
@@ -2615,6 +2649,8 @@
         }
         function cockpitStep(dt) {
             const c = cockpit;
+            if (c.ride && (!c.ride.watch || !live || live.hex !== c.ride.watch || !S || !recs
+                || recs[0].kind !== 'fly' || recs[0].hex !== c.ride.watch)) { rideWait(dt); return; }
             if (!live || !S || !recs || recs[0].kind !== 'fly') return;           // waiting for the aircraft
             if (cur < T1() - 0.5) setT(T1());
             const a = liveAc(live.hex);
@@ -2622,7 +2658,7 @@
             const now = performance.now();
             if (heard) c.lost = null;
             else if (c.lost === null) c.lost = now;
-            else if (now - c.lost > COCKPIT_LOST_S * 1000) { cockpitStop(true); return; }
+            else if (!c.ride && now - c.lost > COCKPIT_LOST_S * 1000) { cockpitStop(true); return; }
             c.aim = cockpitAim(a, c.aim);
             const want = isNum(c.aim.trk) ? c.aim.trk : sampleAt(S, cur).trk;
             const k = Math.min(1, dt * 1.5);
@@ -2637,6 +2673,58 @@
             camera.position.copy(c.eye);
             controls.target.copy(c.eye).add(dir.multiplyScalar(5));
             camera.lookAt(controls.target);
+        }
+        // RIDE with none to ride in: the eye stays, turning to the airport
+        function rideWait(dt) {
+            const c = cockpit;
+            if (!c.eye) c.eye = camera.position.clone();
+            if (!frame0) return;
+            if (!isNum(c.trk)) {            // from where the camera looks
+                const v = controls.target.clone().sub(camera.position);
+                c.trk = (Math.atan2(v.z, v.x) * 180 / Math.PI + frame0.true_track + 360) % 360;
+                c.fpa = clamp(Math.atan2(v.y, Math.hypot(v.x, v.z)) * 180 / Math.PI, -COCKPIT_PITCH_MAX, COCKPIT_PITCH_MAX);
+            }
+            const arp = liveArp(o.arp, mapInfo, cov);
+            if (arp) {
+                const [pa, pc] = reframe(0, 0, { center: arp, true_track: 0 }, frame0);
+                const dx = pa - c.eye.x, dz = pc - c.eye.z, k = Math.min(1, dt * 0.8);
+                const want = (Math.atan2(dz, dx) * 180 / Math.PI + frame0.true_track + 360) % 360;
+                c.trk = (c.trk + turnTo(c.trk, want) * k + 360) % 360;
+                c.fpa += (Math.atan2(-c.eye.y, Math.hypot(dx, dz)) * 180 / Math.PI - c.fpa) * k;
+            }
+            const hd = (c.trk + c.yaw - frame0.true_track) * Math.PI / 180;
+            const e = clamp(c.fpa + c.pitch, -85, 85) * Math.PI / 180;
+            const dir = new THREE.Vector3(Math.cos(e) * Math.cos(hd), Math.sin(e), Math.cos(e) * Math.sin(hd));
+            camera.position.copy(c.eye);
+            controls.target.copy(c.eye).add(dir.multiplyScalar(5));
+            camera.lookAt(controls.target);
+        }
+        // RIDE, each aircraft.json: ride on (rideKeep), else over to the
+        // nearest moving arrival, else departure (nearFlights, rideMoving),
+        // facing ahead; none: waiting (rideWait)
+        function rideStep(doc) {
+            const r = cockpit && cockpit.ride;
+            if (!r || !doc || !Array.isArray(doc.aircraft)) return;
+            const all = doc.aircraft, ms = Date.now();
+            for (const [k, v] of r.done) if (ms - v > AIRPORT_AGAIN_S * 1000) r.done.delete(k);
+            if (r.watch) {
+                const a = all.find(x => x && typeof x.hex === 'string' && x.hex.toLowerCase() === r.watch) || null;
+                const k = rideKeep(r, a, a ? flightKindOf(a) : null, doc.now);
+                r.lost = k.lost;
+                r.slow = k.slow;
+                if (k.keep) return;
+                r.watch = null;
+            }
+            const next = nearFlights(doc, r.done).find(x => rideMoving(x.a));
+            if (!next) return;
+            const a = next.a, c = cockpit;
+            r.watch = a.hex.toLowerCase();
+            r.kind = next.kind;
+            r.lost = null;
+            r.slow = null;
+            r.done.set(r.watch, ms);
+            c.yaw = 0; c.pitch = 0; c.aim = null; c.trk = null; c.fpa = 0; c.eye = null; c.lost = null;
+            openLive({ hex: r.watch, flight: str(a.flight), reg: str(a.r), type: str(a.t) });
         }
         {
             const cv = renderer.domElement;
@@ -2754,6 +2842,25 @@
             glide = true;
             openLive({ hex: t.watch, flight: str(a.flight), reg: str(a.r), type: str(a.t) });
         }
+        // an aircraft of aircraft.json: 'arr', 'dep' (flightKind by the routes) or null
+        function flightKindOf(a) {
+            const icao = o.airport && o.airport.icao, arp = sky && sky.ctx && sky.ctx.arp;
+            const legs = rt && a && a.flight ? rt.get(a.flight) : null;
+            if (!Array.isArray(legs)) return null;
+            return flightKind(a, arp, icao, legs, rt.check(legs, { lat: a.lat, lon: a.lon, track: a.track }));
+        }
+        // the arrivals and departures not in done (Map hex -> ms) as
+        // [{ a, kind, d (km) }], arrivals first, the nearest first
+        function nearFlights(doc, done) {
+            const arp = sky && sky.ctx && sky.ctx.arp, near = [];
+            if (!Array.isArray(arp)) return near;
+            for (const a of tourCandidates(doc, null, [])) {
+                if (done && done.has(a.hex.toLowerCase())) continue;
+                const kind = flightKindOf(a);
+                if (kind) near.push({ a, kind, d: Math.hypot(...enOf(a.lat, a.lon, arp)) });
+            }
+            return near.sort((x, y) => (x.kind === y.kind ? x.d - y.d : x.kind === 'arr' ? -1 : 1));
+        }
         // AIRPORT view 3, each aircraft.json: the one watched kept while it is
         // still heard (an arrival, at most AIRPORT_ARR_S) or still a departure
         // (at most AIRPORT_FLIGHT_S), AIRPORT_LINGER_S longer, or for TOUR_S
@@ -2761,20 +2868,7 @@
         // the next: arrivals, departures (flightKind, the nearest first),
         // else one as SKY picks; none at all: back to the airport
         function tourFlights(t, doc, all, now) {
-            const icao = o.airport && o.airport.icao, arp = sky.ctx && sky.ctx.arp;
-            const kindOf = a => {
-                const legs = rt && a && a.flight ? rt.get(a.flight) : null;
-                if (!Array.isArray(legs)) return null;
-                return flightKind(a, arp, icao, legs, rt.check(legs, { lat: a.lat, lon: a.lon, track: a.track }));
-            };
-            // the arrivals and departures not followed yet, arrivals first, the nearest first
-            const near = [];
-            for (const a of tourCandidates(doc, null, [])) {
-                if (t.done.has(a.hex.toLowerCase())) continue;
-                const kind = kindOf(a);
-                if (kind) near.push({ a, kind, d: Math.hypot(...enOf(a.lat, a.lon, arp)) });
-            }
-            near.sort((x, y) => (x.kind === y.kind ? x.d - y.d : x.kind === 'arr' ? -1 : 1));
+            const near = nearFlights(doc, t.done);
             if (t.watch) {
                 const ac = all.find(x => x && typeof x.hex === 'string' && x.hex.toLowerCase() === t.watch);
                 if (t.kind === 'sky') {
@@ -2786,7 +2880,7 @@
                     // arrival stays one while it is heard, inside AIRPORT_ARR_KM too
                     const ok = t.kind === 'arr'
                         ? !!ac && isNum(ac.seen_pos) && ac.seen_pos <= AIRPORT_STALE_S
-                        : !!ac && kindOf(ac) === t.kind;
+                        : !!ac && flightKindOf(ac) === t.kind;
                     if (ok) t.lost = 0;
                     else if (!t.lost) t.lost = now;
                     const most = (t.kind === 'arr' ? AIRPORT_ARR_S : AIRPORT_FLIGHT_S) * 1000;
@@ -3330,6 +3424,7 @@
             if (live && live.state === 'live') pollLive(doc);
             if (tour && tour.mode === 'sky' && live && live.state === 'frozen') tourNext();       // lost it: the next one
             if (tour && tour.mode !== 'sky') tourAirport(skyDoc);
+            if (cockpit && cockpit.ride) rideStep(doc);
         }
         // LABELS: the other aircraft's callsign and height at their heads.
         // A sprite each, kept while its text stays the same (a canvas
@@ -3917,8 +4012,11 @@
         };
         // the page's own choices stop TOUR
         const byPage = f => (...args) => { stopTour(); return f(...args); };
-        const api = { openMovement: byPage(openMovement), openDay: byPage(openDay), openLive: byPage(openLive), openSky: byPage(openSky),
-            cockpit: on => (on ? cockpitStart() : (cockpitStop(false), false)), inCockpit: () => !!cockpit,
+        // the page's aircraft: RIDE over, riding on in it
+        const pageLive = a => { if (cockpit) { cockpit.ride = null; el.classList.remove('t3-ride'); } return openLive(a); };
+        const api = { openMovement: byPage(openMovement), openDay: byPage(openDay), openLive: byPage(pageLive), openSky: byPage(openSky),
+            cockpit: (on, opt) => (on ? cockpitStart(opt) : (cockpitStop(false), false)), inCockpit: () => !!cockpit,
+            canRide, riding: () => !!(cockpit && cockpit.ride),
             append, stopLive, liveHex, resize, setT, setMap, setArp, setAirport, mapOnly, sideTo, play: (from, sp) => { if (sp) setSpeed(sp); if (isNum(from)) setT(from); setPlaying(true); } };
         return api;
     };

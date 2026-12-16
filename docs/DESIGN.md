@@ -289,6 +289,12 @@ program, and needs a reason stronger than convenience.
   turn rate would be made up. The eye glides between positions; the
   positions are never interpolated. Only the view changes: what is
   detected and saved does not.
+- **RIDE goes by what happens, not by a clock.** Cockpit's RIDE stays
+  with an aircraft until it is no longer heard, has slowed after landing,
+  or (a departure) has left the area; there is no time limit, so an
+  approach or a climb is not cut short, and an arrival that goes around
+  is kept. It picks from the same arrivals and departures as TOUR, ADS-B
+  positions only. It is a view: nothing is detected or saved by it.
 - **No go-around forecast.** A forecast from the TAF and the go-around
   rate per 100 arrivals would need months of arrivals with the weather at
   the time. A single bad-weather day with no go-around (RJFF 2026-12-06,

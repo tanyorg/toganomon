@@ -854,6 +854,43 @@ t('airportCandidates: ADS-B only, the nearest first', () => {
     assert.deepStrictEqual(T.airportCandidates(null, ctx, rws), []);
 });
 
+t('rideMoving: heard, in the air, fast enough', () => {
+    const m = T.RIDE_MIN_GS_KT;
+    assert.strictEqual(T.rideMoving({ seen_pos: 1, alt_baro: 2000, gs: m }), true);
+    assert.strictEqual(T.rideMoving({ seen_pos: 1, alt_baro: 2000, gs: m - 1 }), false);
+    assert.strictEqual(T.rideMoving({ seen_pos: 1, alt_baro: 'ground', gs: 140 }), false);
+    assert.strictEqual(T.rideMoving({ seen_pos: T.COCKPIT_STALE_S + 1, alt_baro: 2000, gs: 140 }), false);
+    assert.strictEqual(T.rideMoving({ alt_baro: 2000, gs: 140 }), false);
+    assert.strictEqual(T.rideMoving(null), false);
+});
+t('rideKeep: lost, slow, a departure gone; an arrival kept while heard', () => {
+    const L = T.COCKPIT_LOST_S, W = T.RIDE_SLOW_S, m = T.RIDE_MIN_GS_KT;
+    const fast = { seen_pos: 1, alt_baro: 1500, gs: 140 }, slow = { seen_pos: 1, alt_baro: 'ground', gs: m - 10 };
+    const arr = { kind: 'arr', lost: null, slow: null }, dep = { kind: 'dep', lost: null, slow: null };
+    // an arrival out of the distance, still heard: kept
+    assert.deepStrictEqual(T.rideKeep(arr, fast, null, 100), { keep: true, lost: null, slow: null });
+    // not heard: kept up to COCKPIT_LOST_S, then over
+    let r = T.rideKeep(arr, null, null, 100);
+    assert.deepStrictEqual(r, { keep: true, lost: 100, slow: null });
+    assert.strictEqual(T.rideKeep(Object.assign({}, arr, r), null, null, 100 + L).keep, true);
+    assert.strictEqual(T.rideKeep(Object.assign({}, arr, r), null, null, 100 + L + 1).keep, false);
+    assert.strictEqual(T.rideKeep(Object.assign({}, arr, r), { seen_pos: L + 5 }, null, 100 + L + 1).keep, false);
+    // heard again: the count starts anew
+    assert.strictEqual(T.rideKeep(Object.assign({}, arr, r), fast, null, 100 + L).lost, null);
+    // slow (landed): kept for RIDE_SLOW_S, then over; fast again resets it
+    r = T.rideKeep(arr, slow, null, 200);
+    assert.deepStrictEqual(r, { keep: true, lost: null, slow: 200 });
+    assert.strictEqual(T.rideKeep(Object.assign({}, arr, r), slow, null, 200 + W - 1).keep, true);
+    assert.strictEqual(T.rideKeep(Object.assign({}, arr, r), slow, null, 200 + W).keep, false);
+    assert.strictEqual(T.rideKeep(Object.assign({}, arr, r), fast, null, 200 + W).slow, null);
+    // no ground speed counts as slow
+    assert.strictEqual(T.rideKeep(arr, { seen_pos: 1, alt_baro: 1500 }, null, 300).slow, 300);
+    // a departure: kept while still one, over when heard but no longer one
+    assert.strictEqual(T.rideKeep(dep, fast, 'dep', 400).keep, true);
+    assert.strictEqual(T.rideKeep(dep, fast, null, 400).keep, false);
+    assert.strictEqual(T.rideKeep(dep, null, null, 400).keep, true);        // not heard: the lost rule
+});
+
 if (failed) {
     console.log(`${failed} failed`);
     process.exit(1);

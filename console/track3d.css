@@ -198,3 +198,7 @@
 /* COCKPIT: a drag looks round */
 .t3.t3-cockpit .t3-gl canvas { cursor: grab; touch-action: none; }
 .t3.t3-cockpit .t3-gl canvas:active { cursor: grabbing; }
+/* Cockpit RIDE: a small AUTO at the view's top middle (the compass is at the left) */
+.t3.t3-ride .t3-gl::after { content: "AUTO"; position: absolute; left: 50%; top: 8px; transform: translateX(-50%); padding: 1px 6px;
+    border: 1px solid var(--t3-line); border-radius: 3px; background: var(--t3-panel);
+    font-family: var(--t3-mono); font-size: 10px; letter-spacing: 0.08em; color: var(--t3-dim); pointer-events: none; }

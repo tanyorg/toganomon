@@ -66,8 +66,9 @@ come back to it). tar1090 or 3D MAP is remembered in the browser. With
 3D MAP a TRACKED AIRCRAFT row shows that aircraft live, and the windows
 stay below TRACK 3D's top row.
 
-**Cockpit** (a trial) puts the eye in the aircraft shown live; it can be
-pressed only while there is one.
+**Cockpit** (a trial) puts the eye in the aircraft shown live. With none
+shown it rides arrivals and departures in turn (RIDE, AUTO at the top
+of the view); that needs the routes (see FLIGHT) and the airport.
 
 - The view faces the aircraft's reported track and tilts with its climb
   or descent (the flight path angle). The horizon stays level: ADS-B
@@ -81,6 +82,14 @@ pressed only while there is one.
 - Out again: Cockpit or 3D MAP pressed, Esc, another view (a saved
   movement, SKY), or the aircraft not heard for a few seconds. It is then
   3D MAP, behind the aircraft, and a TOUR that was on goes on.
+- RIDE picks as TOUR RJFF 2 does (arrivals first, then departures, the
+  nearest first), only aircraft moving in the air (50 kt or faster). It
+  goes over to the next when the one ridden is not heard for 8 seconds,
+  is slower than 50 kt for 10 seconds (landed), or a departure leaves
+  TOUR RJFF 2's distance; an arrival is ridden while it is heard, a
+  go-around too. Each one starts looking ahead. With none to ride, the
+  eye stays and turns to the airport until one comes. An aircraft picked
+  (TRACKED AIRCRAFT, the list) ends RIDE and stays the one ridden.
 
 ### The header
 
