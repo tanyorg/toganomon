@@ -87,8 +87,12 @@ of the view); that needs the routes (see FLIGHT) and the airport.
   goes over to the next when the one ridden is not heard for 8 seconds,
   is slower than 50 kt for 10 seconds (landed), or a departure leaves
   TOUR RJFF 2's distance; an arrival is ridden while it is heard, a
-  go-around too. Each one starts looking ahead. With none to ride, the
-  eye stays and turns to the airport until one comes. An aircraft picked
+  go-around too. With no arrival or departure it rides one picked as
+  TOUR SKY picks (moving, not one of the last few unless there is no
+  other) for 40 seconds, or
+  until an arrival or departure comes. Each one starts looking ahead.
+  With no aircraft heard at all, the eye stays and turns to the airport
+  until one comes. An aircraft picked
   (TRACKED AIRCRAFT, the list) ends RIDE and stays the one ridden.
 
 ### The header

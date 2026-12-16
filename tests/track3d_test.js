@@ -890,6 +890,18 @@ t('rideKeep: lost, slow, a departure gone; an arrival kept while heard', () => {
     assert.strictEqual(T.rideKeep(dep, fast, null, 400).keep, false);
     assert.strictEqual(T.rideKeep(dep, null, null, 400).keep, true);        // not heard: the lost rule
 });
+t('rideKeep: one picked as SKY picks, for TOUR_S or until there is another to ride', () => {
+    const S = T.TOUR_S, fast = { seen_pos: 1, alt_baro: 30000, gs: 450 };
+    const sky = { kind: 'sky', since: 1000, lost: null, slow: null };
+    assert.strictEqual(T.rideKeep(sky, fast, null, 1000 + S - 1, false).keep, true);
+    assert.strictEqual(T.rideKeep(sky, fast, null, 1000 + S, false).keep, false);
+    assert.strictEqual(T.rideKeep(sky, fast, null, 1001, true).keep, false);
+    // the other rules hold too
+    const r = T.rideKeep(sky, null, null, 1001, false);
+    assert.strictEqual(T.rideKeep(Object.assign({}, sky, r), null, null, 1002 + T.COCKPIT_LOST_S, false).keep, false);
+    // an arrival is not left for another
+    assert.strictEqual(T.rideKeep({ kind: 'arr', since: 0, lost: null, slow: null }, fast, null, 5000, true).keep, true);
+});
 
 if (failed) {
     console.log(`${failed} failed`);
