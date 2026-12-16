@@ -244,8 +244,9 @@ From the picker's first entry or the 3D ground. Every aircraft heard
 draws a thin line coloured by height, kept while it is heard (since the
 page opened, up to 6 hours: every lap of a holding stack) and fading after
 15 minutes; a new callsign, a take-off or 10 minutes unheard starts a new
-one. Click one to show it live, with its track so far on this flight from
-readsb's traces.
+one. Point at or click the dot at an aircraft's head (while it is heard;
+its line alone does not answer) to show it live, with its track so far on
+this flight from readsb's traces.
 
 - **LABELS** puts callsign, route and height on every aircraft.
 - **SKY: ALL AIRCRAFT** in the movement list (or Esc) lets go of the

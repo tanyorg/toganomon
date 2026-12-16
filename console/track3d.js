@@ -2129,14 +2129,20 @@
             if (hm.length) return { item: hm[0].object.userData.item };
             const ht = ray.intersectObjects(pickTracks, false);
             if (!ht.length) {
-                if (!pickOthers.length) return null;
-                // the other aircraft: about 6 px around their lines and heads
-                ray.params.Line.threshold = ray.params.Points.threshold = 6 * kmPerPx(camera.position.distanceTo(controls.target));
-                const ho = ray.intersectObjects(pickOthers, false);
-                if (!ho.length) return null;
-                const h0 = ho[0], ob = h0.object;
-                const hex = ob.userData.hexes ? ob.userData.hexes[h0.index] : ob.userData.hex;
-                const tr = trailsOf().get(hex);
+                // the other aircraft: by their heads only (their lines stay a
+                // while after the aircraft is gone), within 6 px on the screen;
+                // a distance in km would grow huge near the eye (the cockpit)
+                if (!pickHeads) return null;
+                const at = pickHeads.geometry.attributes.position, v = new THREE.Vector3();
+                const px = ev.clientX - r.left, py = ev.clientY - r.top;
+                let best = -1, bd = 6 * 6;
+                for (let i = 0; i < at.count; i++) {
+                    v.fromBufferAttribute(at, i).applyMatrix4(pickHeads.matrixWorld).project(camera);
+                    if (v.z < -1 || v.z > 1) continue;             // behind the eye or past the far plane
+                    const dx = (v.x + 1) / 2 * r.width - px, dy = (1 - v.y) / 2 * r.height - py;
+                    if (dx * dx + dy * dy <= bd) { bd = dx * dx + dy * dy; best = i; }
+                }
+                const tr = best < 0 ? null : trailsOf().get(pickHeads.userData.hexes[best]);
                 return tr ? { other: tr } : null;
             }
             const q = ht[0].point;
@@ -2147,7 +2153,7 @@
         let down = null;
         renderer.domElement.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY }; });
         renderer.domElement.addEventListener('pointerup', e => {
-            if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 5 && (S || pickOthers.length)) {
+            if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 5 && (S || pickHeads)) {
                 const h = cast(e);
                 if (h && h.other) openLive({ hex: h.other.hex, flight: h.other.flight });
                 else if (h && h.item) select(h.item, false);
@@ -2156,7 +2162,7 @@
             down = null;
         });
         renderer.domElement.addEventListener('pointermove', e => {
-            if (e.buttons || (!S && !pickOthers.length)) { tip3.hidden = true; return; }
+            if (e.buttons || (!S && !pickHeads)) { tip3.hidden = true; return; }
             const h = cast(e);
             renderer.domElement.style.cursor = h ? 'pointer' : '';
             if (!h) { tip3.hidden = true; return; }
@@ -3511,7 +3517,8 @@
             }
         }
         // the other aircraft: a thin line each, coloured by height, and a dot at its head
-        let pickOthers = [];
+        let pickOthers = [];               // their lines and heads (the legend)
+        let pickHeads = null;              // the heads' dots: what the pointer picks
         // The other aircraft's lines are kept from one second to the next
         // (trailSync): a second adds a point to each, it does not build
         // them all again. Built anew when what the points are drawn in
@@ -3587,6 +3594,7 @@
                 else if (ob.userData.tips) { othersG.remove(ob); ob.geometry.dispose(); }
             }
             pickOthers = [];
+            pickHeads = null;
             labelsBtn.hidden = !sky;
             tourBox.hidden = !sky;
             codesBtn.hidden = !rt || !rt.ready();          // records too (the airport on the ground): always, so nothing moves
@@ -3653,6 +3661,7 @@
                 pts.userData.hexes = hexes;
                 othersG.add(pts);
                 pickOthers.push(pts);
+                pickHeads = pts;
             }
         }
         // WIND: a ring lying flat round each aircraft landing or taking off
