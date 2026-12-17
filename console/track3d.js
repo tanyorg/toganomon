@@ -39,10 +39,17 @@
 //                                      // heads with the callsign and route) / back
 //   option onShow(rec)                 // what is shown changed: its record
 //                                      // ({ hex, flight, kind, ... }) or null (SKY, nothing)
-//   v.cockpit(true) / v.cockpit(false) // COCKPIT: the eye at the live aircraft
-//                                      // (true: in, if one is live); v.inCockpit()
+//   v.cockpit(true) / v.cockpit(false) // COCKPIT: the eye at the live aircraft, or at
+//                                      // the replay of a recorded track shown (a past
+//                                      // movement, a go-around, a SAVE file; played at
+//                                      // x1, the speed before restored on the way out)
+//                                      // (true: in, if one is live or a recorded track
+//                                      // is shown); v.cockpit(true, { ride: true }):
+//                                      // RIDE, the arrivals and departures in turn
+//                                      // (live only); v.inCockpit()
 //   option onCockpit(false)            // out of the cockpit by itself (the aircraft
-//                                      // lost, Esc, another view)
+//                                      // lost, Esc, COCKPIT pressed again, another
+//                                      // track or view)
 //   (readsb's), arp: [lat, lon] (else the map's or coverage's)
 //   metar: 'metar.txt' (the airport's latest METAR, raw) for WIND; metarText:
 //   a METAR used as it is instead, for tests and benches only (to try the
@@ -1363,7 +1370,8 @@
     // slower than RIDE_MIN_GS_KT, or null }, a: its aircraft.json entry
     // (null: gone), kindNow: flightKind now, now (s), other: an arrival or
     // departure there to ride. Over to the next: not heard for
-    // COCKPIT_LOST_S, slow for RIDE_SLOW_S, a departure no longer one, one
+    // COCKPIT_LOST_S, slow for RIDE_SLOW_S (a ground speed reported below
+    // RIDE_MIN_GS_KT; none reported is not slow), a departure no longer one, one
     // picked as SKY picks after TOUR_S or when there is another to ride. An
     // arrival stays one while it is heard (a go-around too). Returns
     // { keep, lost, slow }.
@@ -1371,7 +1379,8 @@
         const heard = !!a && isNum(a.seen_pos) && a.seen_pos <= COCKPIT_STALE_S;
         const lost = heard ? null : (isNum(r.lost) ? r.lost : now);
         let slow = isNum(r.slow) ? r.slow : null;
-        if (heard) slow = !isNum(a.gs) || a.gs < RIDE_MIN_GS_KT ? (slow === null ? now : slow) : null;
+        // a ground speed known to be low starts the count; one missing leaves it as it was
+        if (heard && isNum(a.gs)) slow = a.gs < RIDE_MIN_GS_KT ? (slow === null ? now : slow) : null;
         const keep = !(lost !== null && now - lost > COCKPIT_LOST_S)
             && !(slow !== null && now - slow >= RIDE_SLOW_S)
             && !(r.kind === 'dep' && heard && kindNow !== 'dep')
