@@ -214,7 +214,7 @@ nautical mile, and the airport's code at the reference point (ICAO or
 IATA, as the **ICAO / IATA** button says; the IATA code comes with the
 flight routes). The lines keep their width at any scale, so the airport is
 found on the widest view too. A movement shown adds its runway's name and
-kilometre marks; the live sky has none.
+kilometre marks (every 5 km, out to 20 km); the live sky has none.
 Close parallel runways that share one gate in `airports.json` are drawn
 as one line between them.
 

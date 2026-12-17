@@ -167,7 +167,7 @@
     const LIVE_FREEZE_S = 120;        // no new position this long: the live view freezes
     const LIVE_POS_AGE_S = 2;         // aircraft.json seen_pos at most this: a new position
     const FLY_LEG_GAP_S = 1800;       // no position this long in a trace: a new leg (landed and left out of range)
-    const FLY_TICKS_KM = 20;          // live view: km marks along the runway up to this
+    const RWY_TICKS_KM = 20;          // the runway's centreline and its km marks out to this (live and recorded)
     const LAYER_REFRESH_S = 30;       // live view: layers (addLayer) read again this often
     const OTHERS_KEEP_S = 6 * 3600;   // live view: the other aircraft's lines, at most this long
     const OTHERS_GAP_S = 600;         // ... no position this long: the line is dropped (a new one if heard again)
@@ -1680,7 +1680,7 @@
                 groundG.add(g);
             }
             const far = Math.max(10, Math.ceil(Math.max(-b.a0, b.a1)));
-            const ext = recs && recs[0].kind === 'fly' ? Math.min(far, FLY_TICKS_KM) : far;
+            const ext = Math.min(far, RWY_TICKS_KM);
             groundG.add(dashed([new THREE.Vector3(-ext, 0.004, 0), new THREE.Vector3(-half, 0.004, 0)], COL.faint, 0.4));
             groundG.add(dashed([new THREE.Vector3(half, 0.004, 0), new THREE.Vector3(ext, 0.004, 0)], COL.faint, 0.4));
             const l1 = label(`RWY ${frame0.rwy}`, COL.fg, 17);
