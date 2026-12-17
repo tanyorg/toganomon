@@ -260,6 +260,15 @@ t('Clock.format: the given zone, whatever the machine zone', () => {
     assert.strictEqual(K.format(new Date('2026-10-28T14:59:59Z'), 'Asia/Tokyo', true), '23:59:59');
 });
 
+t('Clock.formatDate: YYYY-MM-DD in the given zone, across midnight', () => {
+    assert.strictEqual(K.formatDate(new Date('2026-12-17T23:59:59Z'), 'UTC'), '2026-12-17');
+    assert.strictEqual(K.formatDate(new Date('2026-12-17T23:59:59Z'), 'Asia/Tokyo'), '2026-12-18');
+    assert.strictEqual(K.formatDate(new Date('2026-12-17T14:59:59Z'), 'Asia/Tokyo'), '2026-12-17');   // 23:59:59 JST
+    assert.strictEqual(K.formatDate(new Date('2026-12-17T15:00:00Z'), 'Asia/Tokyo'), '2026-12-18');   // 00:00 JST
+    assert.strictEqual(K.formatDate(new Date('2026-12-31T15:00:00Z'), 'Asia/Tokyo'), '2027-01-01');
+    assert.strictEqual(K.formatDate(new Date('2026-01-05T00:00:00Z'), 'UTC'), '2026-01-05');          // zero-padded
+});
+
 t('Clock.zoneLabel: abbreviation where one exists, else an offset', () => {
     assert.strictEqual(K.zoneLabel('Asia/Tokyo'), 'JST');
     assert.strictEqual(K.zoneLabel('UTC'), 'UTC');
