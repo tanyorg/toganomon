@@ -7,9 +7,11 @@
 //       label: element,          // optional: gets the zone's short name (JST, CET, UTC+9)
 //       timeZone: 'Asia/Tokyo',  // default: the browser's
 //       seconds: true,           // HH:MM:SS (default) or HH:MM
+//       utcDate: element,        // optional: the UTC date (YYYY-MM-DD)
+//       localDate: element,      // optional: the date in timeZone
 //   });                          // -> { stop() }
 //
-// Clock.format and Clock.zoneLabel do not touch the DOM (tests/console_test.js);
+// Clock.format, Clock.formatDate and Clock.zoneLabel do not touch the DOM (tests/console_test.js);
 // the time is always formatted in an explicit zone, never the machine's.
 (function (root) {
     'use strict';
@@ -24,6 +26,19 @@
             });
         }
         return formatters[key].format(date);
+    }
+
+    // YYYY-MM-DD in the zone (built from parts: locales order dates their own way)
+    const dateFormatters = {};
+    function formatDate(date, timeZone) {
+        if (!dateFormatters[timeZone]) {
+            dateFormatters[timeZone] = new Intl.DateTimeFormat('en-GB', {
+                timeZone, year: 'numeric', month: '2-digit', day: '2-digit',
+            });
+        }
+        const p = {};
+        for (const x of dateFormatters[timeZone].formatToParts(date)) p[x.type] = x.value;
+        return `${p.year}-${p.month}-${p.day}`;
     }
 
     // Short name for a zone: an abbreviation such as "JST" or "CET" where a
@@ -47,7 +62,7 @@
         try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch (e) { return 'UTC'; }
     }
 
-    const Clock = { format, zoneLabel, browserZone };
+    const Clock = { format, formatDate, zoneLabel, browserZone };
     if (typeof module !== 'undefined' && module.exports) {
         module.exports = Clock;
         return;
@@ -55,13 +70,16 @@
     root.Clock = Clock;
 
     Clock.start = function (opts) {
-        const o = Object.assign({ utc: null, local: null, label: null, timeZone: null, seconds: true }, opts || {});
+        const o = Object.assign({ utc: null, local: null, label: null, timeZone: null, seconds: true,
+                                  utcDate: null, localDate: null }, opts || {});
         const tz = o.timeZone || browserZone();
         if (o.label) o.label.textContent = zoneLabel(tz);
         function tick() {
             const now = new Date();
             if (o.utc) o.utc.textContent = format(now, 'UTC', o.seconds);
             if (o.local) o.local.textContent = format(now, tz, o.seconds);
+            if (o.utcDate) o.utcDate.textContent = formatDate(now, 'UTC');
+            if (o.localDate) o.localDate.textContent = formatDate(now, tz);
         }
         tick();
         const timer = setInterval(tick, 1000);

@@ -83,12 +83,16 @@
         // the clocks
         const clocks = el('div', 'hd-clocks');
         const clock = label => {
+            // the zone and its date over the time (a recording shows its day)
             const c = el('div', 'hd-clock');
+            const top = el('span', 'hd-clock-top');
             const l = el('span', 'hd-clock-label', label);
+            const d = el('span', 'hd-clock-date', '----------');
+            top.append(l, d);
             const v = el('span', 'hd-clock-val', '--:--:--');
-            c.append(l, v);
+            c.append(top, v);
             clocks.append(c);
-            return { l, v };
+            return { l, d, v };
         };
         const utc = clock('UTC'), local = clock('LOCAL');
         // the weather
@@ -183,7 +187,7 @@
         document.addEventListener('keydown', e => { if (e.key === 'Escape' && !raw.hidden) show(false); });
 
         const zone = o.timeZone || Clock.browserZone();
-        Clock.start({ utc: utc.v, local: local.v, label: local.l, timeZone: zone });
+        Clock.start({ utc: utc.v, local: local.v, label: local.l, utcDate: utc.d, localDate: local.d, timeZone: zone });
         refresh();
         if (o.wxMs > 0) setInterval(refresh, o.wxMs);
         setInterval(draw, AGE_MS);
