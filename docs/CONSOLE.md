@@ -68,7 +68,8 @@ row.
 
 ### The header
 
-The airport, toganomon's version, UTC and local clocks, and the METAR and
+The airport, toganomon's version, UTC and local clocks (each with its date,
+YYYY-MM-DD, so a screenshot or recording shows its day), and the METAR and
 TAF decoded (wind with its gust, visibility, cloud, temperature/dew point,
 QNH; the TAF's validity, wind and the change group in force or next). The
 METAR's age turns amber after 90 minutes, red after 180; an expired TAF is
