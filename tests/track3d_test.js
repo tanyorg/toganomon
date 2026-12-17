@@ -902,8 +902,13 @@ t('rideKeep: lost, slow, a departure gone; an arrival kept while heard', () => {
     assert.strictEqual(T.rideKeep(Object.assign({}, arr, r), slow, null, 200 + W - 1).keep, true);
     assert.strictEqual(T.rideKeep(Object.assign({}, arr, r), slow, null, 200 + W).keep, false);
     assert.strictEqual(T.rideKeep(Object.assign({}, arr, r), fast, null, 200 + W).slow, null);
-    // no ground speed counts as slow
-    assert.strictEqual(T.rideKeep(arr, { seen_pos: 1, alt_baro: 1500 }, null, 300).slow, 300);
+    // no ground speed is not slow: the count neither starts nor stops
+    const noGs = { seen_pos: 1, alt_baro: 1500 };
+    assert.deepStrictEqual(T.rideKeep(arr, noGs, null, 300), { keep: true, lost: null, slow: null });
+    assert.strictEqual(T.rideKeep(arr, noGs, null, 300 + W + 5).keep, true);
+    r = T.rideKeep(arr, slow, null, 400);
+    assert.strictEqual(T.rideKeep(Object.assign({}, arr, r), noGs, null, 400 + W - 1).slow, 400);
+    assert.strictEqual(T.rideKeep(Object.assign({}, arr, r), noGs, null, 400 + W).keep, false);
     // a departure: kept while still one, over when heard but no longer one
     assert.strictEqual(T.rideKeep(dep, fast, 'dep', 400).keep, true);
     assert.strictEqual(T.rideKeep(dep, fast, null, 400).keep, false);

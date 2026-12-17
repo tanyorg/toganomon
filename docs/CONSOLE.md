@@ -85,7 +85,8 @@ of the view); that needs the routes (see FLIGHT) and the airport.
 - RIDE picks as TOUR RJFF 2 does (arrivals first, then departures, the
   nearest first), only aircraft moving in the air (50 kt or faster). It
   goes over to the next when the one ridden is not heard for 8 seconds,
-  is slower than 50 kt for 10 seconds (landed), or a departure leaves
+  reports a ground speed under 50 kt for 10 seconds (landed; a missing
+  ground speed does not count as slow), or a departure leaves
   TOUR RJFF 2's distance; an arrival is ridden while it is heard, a
   go-around too. With no arrival or departure it rides one picked as
   TOUR SKY picks (moving, not one of the last few unless there is no
