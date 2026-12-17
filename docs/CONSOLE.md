@@ -281,8 +281,8 @@ this flight from readsb's traces.
     first, and follows it; 8 seconds after it has slowed on the runway or
     climbed away, it goes back to the airport. In 2 it goes over to the
     airport's flights by their routes: an arrival 5–60 km out, the
-    nearest first, followed for as long as it is heard; else a departure
-    2–40 km out; else one picked as SKY picks. ADS-B positions only.
+    nearest first, followed for as long as it is heard (15 minutes at
+    most); else a departure 2–40 km out (3 minutes at most); else one picked as SKY picks. ADS-B positions only.
   - **FIXED** keeps the camera where it is when picked and only turns it,
     to the flights 2 would pick, with a narrower view for one far off. A
     box shows the camera's latitude, longitude and height above the sea;
@@ -315,9 +315,10 @@ this flight from readsb's traces.
 
   Level 4 is rare on purpose. The ring has no colour of its own (colour is
   the height). With the system's reduce-motion setting the ring stands
-  still, thicker by level. A variable wind (VRB) gives no ring. The
-  levels from 2 up have not yet been seen with a real strong wind (only
-  levels 0 and 1 so far, at RJFF); their thresholds may change.
+  still, thicker by level. A variable wind (VRB) gives no ring. Level
+  2 has been seen with a real wind at RJFF (gusts near 20 kt, 2026-12-17)
+  and the thresholds were kept; levels 3 and 4 not yet, so they may still
+  change.
 
 ### The height strip and playback
 
