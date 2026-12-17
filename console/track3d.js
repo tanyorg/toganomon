@@ -167,7 +167,7 @@
     const LIVE_FREEZE_S = 120;        // no new position this long: the live view freezes
     const LIVE_POS_AGE_S = 2;         // aircraft.json seen_pos at most this: a new position
     const FLY_LEG_GAP_S = 1800;       // no position this long in a trace: a new leg (landed and left out of range)
-    const RWY_TICKS_KM = 20;          // the runway's centreline and its km marks out to this (live and recorded)
+    const RWY_TICKS_KM = 20;          // a movement shown: its runway's centreline and km marks out to this (the live sky draws none)
     const LAYER_REFRESH_S = 30;       // live view: layers (addLayer) read again this often
     const OTHERS_KEEP_S = 6 * 3600;   // live view: the other aircraft's lines, at most this long
     const OTHERS_GAP_S = 600;         // ... no position this long: the line is dropped (a new one if heard again)
