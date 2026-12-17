@@ -282,6 +282,22 @@ program, and needs a reason stronger than convenience.
   are used to tune and test airports, not to run on them.
 - **No login.** The console is for a LAN or a VPN; it does not try to be
   safe on the internet, and the documents say so.
+- **No attitude in Cockpit.** Cockpit (in the console) faces the
+  aircraft's reported track and tilts with its flight path angle (climb
+  rate over ground speed), not with its heading and pitch, and keeps the
+  horizon level: ADS-B carries no attitude, and a bank worked out from the
+  turn rate would be made up. Live, the eye glides between positions;
+  the positions are never interpolated. Over a recorded track it follows
+  the replay, which interpolates between the saved positions as it always
+  has. Only the view changes: what is detected and saved does not.
+- **RIDE goes by what happens, not by a clock.** Cockpit's RIDE stays
+  with an aircraft until it is no longer heard, has slowed after landing,
+  or (a departure) has left the area; there is no time limit, so an
+  approach or a climb is not cut short, and an arrival that goes around
+  is kept. It picks from the same arrivals and departures as TOUR, ADS-B
+  positions only. Only when there are none does it fill in with one
+  picked as SKY picks, on TOUR's clock (40 s), so the view keeps flying
+  instead of waiting. It is a view: nothing is detected or saved by it.
 - **No go-around forecast.** A forecast from the TAF and the go-around
   rate per 100 arrivals would need months of arrivals with the weather at
   the time. A single bad-weather day with no go-around (RJFF 2026-12-06,

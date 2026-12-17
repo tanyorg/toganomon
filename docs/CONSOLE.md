@@ -57,14 +57,51 @@ by the grip in the bottom-right corner (a finger works too, on an iPad).
 Which windows are open, where and how big, is remembered in the browser
 (localStorage).
 
-### The ground: tar1090 or 3D
+### The ground: tar1090, 3D MAP or Cockpit
 
-**tar1090 | 3D** in the header picks what lies under the windows,
-remembered in the browser: the tar1090 map, or TRACK 3D full size
-(MAP ONLY) showing SKY, every aircraft live (press 3D again, or
-MOVEMENTS' × LIVE MAP, to come back to it). With 3D a TRACKED AIRCRAFT
-row shows that aircraft live, and the windows stay below TRACK 3D's top
-row.
+**tar1090 | 3D MAP | Cockpit** in the header picks what lies under the
+windows: the tar1090 map, or TRACK 3D full size (MAP ONLY) showing SKY,
+every aircraft live (press 3D MAP again, or MOVEMENTS' × LIVE MAP, to
+come back to it). tar1090 or 3D MAP is remembered in the browser. With
+3D MAP a TRACKED AIRCRAFT row shows that aircraft live, and the windows
+stay below TRACK 3D's top row.
+
+**Cockpit** (a trial) puts the eye in the aircraft shown live. With none
+shown it rides arrivals and departures in turn (RIDE, AUTO at the top
+of the view); that needs the routes (see FLIGHT) and the airport.
+
+- The view faces the aircraft's reported track and tilts with its climb
+  or descent (the flight path angle). The horizon stays level: ADS-B
+  carries no attitude, so the aircraft's bank and pitch are not shown.
+- A drag looks round (all the way round, up and down 60°); a double click
+  looks ahead again.
+- The aircraft itself, its line and its label are not drawn; HEIGHT is ×1
+  while in the cockpit and as before afterwards.
+- Another aircraft picked (TRACKED AIRCRAFT, the list) takes the cockpit
+  with it.
+- Out again: Cockpit or 3D MAP pressed, Esc, another view (a saved
+  movement, SKY), or the aircraft not heard for a few seconds. It is then
+  3D MAP, behind the aircraft, and a TOUR that was on goes on.
+- RIDE picks as TOUR RJFF 2 does (arrivals first, then departures, the
+  nearest first), only aircraft moving in the air (50 kt or faster). It
+  goes over to the next when the one ridden is not heard for 8 seconds,
+  is slower than 50 kt for 10 seconds (landed), or a departure leaves
+  TOUR RJFF 2's distance; an arrival is ridden while it is heard, a
+  go-around too. With no arrival or departure it rides one picked as
+  TOUR SKY picks (moving, not one of the last few unless there is no
+  other) for 40 seconds, or
+  until an arrival or departure comes. Each one starts looking ahead.
+  With no aircraft heard at all, the eye stays and turns to the airport
+  until one comes. An aircraft picked
+  (TRACKED AIRCRAFT, the list) ends RIDE and stays the one ridden.
+- A recorded track (a past movement, a go-around with its landing, or a
+  file saved with SAVE) can be ridden too: **COCKPIT** next to PLAY, or
+  Cockpit in the header while one is shown. The eye is at the aircraft
+  where the replay is and faces the way the track goes; it plays at ×1
+  (any speed may be picked; the one before comes back on the way out),
+  from the start when it was at the end. The time bar still moves it.
+  Where nothing was received the track's straight line is flown, as the
+  replay always draws it. Out with COCKPIT again, Esc, or another track.
 
 ### The header
 
@@ -177,7 +214,7 @@ nautical mile, and the airport's code at the reference point (ICAO or
 IATA, as the **ICAO / IATA** button says; the IATA code comes with the
 flight routes). The lines keep their width at any scale, so the airport is
 found on the widest view too. A movement shown adds its runway's name and
-kilometre marks; the live sky has none.
+kilometre marks (every 5 km, out to 20 km); the live sky has none.
 Close parallel runways that share one gate in `airports.json` are drawn
 as one line between them.
 
@@ -220,8 +257,9 @@ From the picker's first entry or the 3D ground. Every aircraft heard
 draws a thin line coloured by height, kept while it is heard (since the
 page opened, up to 6 hours: every lap of a holding stack) and fading after
 15 minutes; a new callsign, a take-off or 10 minutes unheard starts a new
-one. Click one to show it live, with its track so far on this flight from
-readsb's traces.
+one. Point at or click the dot at an aircraft's head (while it is heard;
+its line alone does not answer) to show it live, with its track so far on
+this flight from readsb's traces.
 
 - **LABELS** puts callsign, route and height on every aircraft.
 - **SKY: ALL AIRCRAFT** in the movement list (or Esc) lets go of the

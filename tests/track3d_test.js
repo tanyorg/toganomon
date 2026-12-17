@@ -756,6 +756,51 @@ t('flightKind: arrivals 5-60 km, departures 2-40 km, by the route', () => {
     assert.strictEqual(T.flightKind(at(30), ARP, 'RJFF', null, null), null);
     assert.strictEqual(T.flightKind(at(30), ARP, 'RJFF', ['RJFF', 'RKSI', 'RJFF'], true), 'arr');   // a round trip
 });
+t('replayAim: a recorded sample: its track and flight path angle; level when slow', () => {
+    const m = T.COCKPIT_MIN_GS_KT, x = T.COCKPIT_FPA_MAX;
+    // -800 ft/min at 140 kt is about -3.2 deg (a final approach)
+    let r = T.replayAim({ gs: 140, trk: 337, vs: -800 }, null);
+    assert.strictEqual(r.trk, 337);
+    assert.ok(Math.abs(r.fpa + 3.22) < 0.05, String(r.fpa));
+    r = T.replayAim({ gs: 140, trk: 337, vs: null, vsEst: 1500 }, null);              // estimated rate
+    assert.ok(r.fpa > 5);
+    r = T.replayAim({ gs: 140, trk: -23, vs: null }, { trk: 10, fpa: 2 });             // no rate: kept
+    assert.deepStrictEqual(r, { trk: 337, fpa: 2 });
+    r = T.replayAim({ gs: m - 1, trk: 90, vs: 0 }, { trk: 160, fpa: 3 });              // slow: track kept, level
+    assert.deepStrictEqual(r, { trk: 160, fpa: 0 });
+    r = T.replayAim({ gs: 20, trk: 90, vs: 0 }, null);                                 // slow from the start: its track
+    assert.deepStrictEqual(r, { trk: 90, fpa: 0 });
+    r = T.replayAim({ gs: 60, trk: 10, vs: 9000 }, null);                              // steep: capped
+    assert.strictEqual(r.fpa, x);
+    assert.deepStrictEqual(T.replayAim(null, { trk: 5, fpa: 1 }), { trk: 5, fpa: 1 });
+});
+
+t('cockpitAim: reported track and flight path angle, kept when slow or missing', () => {
+    const m = T.COCKPIT_MIN_GS_KT, x = T.COCKPIT_FPA_MAX;
+    // 3000 ft/min at 300 kt is about 5.6 deg
+    let r = T.cockpitAim({ gs: 300, track: 340, baro_rate: 3000 }, null);
+    assert.strictEqual(r.trk, 340);
+    assert.ok(Math.abs(r.fpa - 5.65) < 0.05, String(r.fpa));
+    r = T.cockpitAim({ gs: 300, track: 340, geom_rate: -800, baro_rate: 3000 }, null);   // geometric first
+    assert.ok(r.fpa < 0);
+    r = T.cockpitAim({ gs: 300, track: -20 }, { trk: 10, fpa: 2 });                       // no rate: kept
+    assert.deepStrictEqual(r, { trk: 340, fpa: 2 });
+    r = T.cockpitAim({ gs: m - 1, track: 90, baro_rate: 0 }, { trk: 160, fpa: 3 });       // slow: both kept
+    assert.deepStrictEqual(r, { trk: 160, fpa: 3 });
+    r = T.cockpitAim({ gs: 20, track: 90, alt_baro: 'ground' }, { trk: 160, fpa: 3 });    // on the ground: level
+    assert.deepStrictEqual(r, { trk: 160, fpa: 0 });
+    r = T.cockpitAim({ gs: 60, track: 10, baro_rate: 9000 }, null);                       // steep: capped
+    assert.strictEqual(r.fpa, x);
+    assert.deepStrictEqual(T.cockpitAim(null, { trk: 5, fpa: 1 }), { trk: 5, fpa: 1 });
+    assert.deepStrictEqual(T.cockpitAim({}, null), { trk: null, fpa: 0 });
+});
+t('turnTo: the shorter way round', () => {
+    assert.strictEqual(T.turnTo(350, 10), 20);
+    assert.strictEqual(T.turnTo(10, 350), -20);
+    assert.strictEqual(T.turnTo(0, 180), -180);
+    assert.strictEqual(T.turnTo(90, 90), 0);
+    assert.strictEqual(T.turnTo(0, -30), -30);
+});
 t('fixedFov: wide near, narrow far, in between', () => {
     const [w, n] = T.AIRPORT_FOV, [k0, k1] = T.AIRPORT_FOV_KM;
     assert.strictEqual(T.fixedFov(0), w);
@@ -826,6 +871,55 @@ t('airportCandidates: ADS-B only, the nearest first', () => {
         ac({ hex: 'aaa005', seen_pos: 30 })] };
     assert.deepStrictEqual(T.airportCandidates(doc, ctx, rws).map(a => a.hex), ['aaa002', 'aaa001']);
     assert.deepStrictEqual(T.airportCandidates(null, ctx, rws), []);
+});
+
+t('rideMoving: heard, in the air, fast enough', () => {
+    const m = T.RIDE_MIN_GS_KT;
+    assert.strictEqual(T.rideMoving({ seen_pos: 1, alt_baro: 2000, gs: m }), true);
+    assert.strictEqual(T.rideMoving({ seen_pos: 1, alt_baro: 2000, gs: m - 1 }), false);
+    assert.strictEqual(T.rideMoving({ seen_pos: 1, alt_baro: 'ground', gs: 140 }), false);
+    assert.strictEqual(T.rideMoving({ seen_pos: T.COCKPIT_STALE_S + 1, alt_baro: 2000, gs: 140 }), false);
+    assert.strictEqual(T.rideMoving({ alt_baro: 2000, gs: 140 }), false);
+    assert.strictEqual(T.rideMoving(null), false);
+});
+t('rideKeep: lost, slow, a departure gone; an arrival kept while heard', () => {
+    const L = T.COCKPIT_LOST_S, W = T.RIDE_SLOW_S, m = T.RIDE_MIN_GS_KT;
+    const fast = { seen_pos: 1, alt_baro: 1500, gs: 140 }, slow = { seen_pos: 1, alt_baro: 'ground', gs: m - 10 };
+    const arr = { kind: 'arr', lost: null, slow: null }, dep = { kind: 'dep', lost: null, slow: null };
+    // an arrival out of the distance, still heard: kept
+    assert.deepStrictEqual(T.rideKeep(arr, fast, null, 100), { keep: true, lost: null, slow: null });
+    // not heard: kept up to COCKPIT_LOST_S, then over
+    let r = T.rideKeep(arr, null, null, 100);
+    assert.deepStrictEqual(r, { keep: true, lost: 100, slow: null });
+    assert.strictEqual(T.rideKeep(Object.assign({}, arr, r), null, null, 100 + L).keep, true);
+    assert.strictEqual(T.rideKeep(Object.assign({}, arr, r), null, null, 100 + L + 1).keep, false);
+    assert.strictEqual(T.rideKeep(Object.assign({}, arr, r), { seen_pos: L + 5 }, null, 100 + L + 1).keep, false);
+    // heard again: the count starts anew
+    assert.strictEqual(T.rideKeep(Object.assign({}, arr, r), fast, null, 100 + L).lost, null);
+    // slow (landed): kept for RIDE_SLOW_S, then over; fast again resets it
+    r = T.rideKeep(arr, slow, null, 200);
+    assert.deepStrictEqual(r, { keep: true, lost: null, slow: 200 });
+    assert.strictEqual(T.rideKeep(Object.assign({}, arr, r), slow, null, 200 + W - 1).keep, true);
+    assert.strictEqual(T.rideKeep(Object.assign({}, arr, r), slow, null, 200 + W).keep, false);
+    assert.strictEqual(T.rideKeep(Object.assign({}, arr, r), fast, null, 200 + W).slow, null);
+    // no ground speed counts as slow
+    assert.strictEqual(T.rideKeep(arr, { seen_pos: 1, alt_baro: 1500 }, null, 300).slow, 300);
+    // a departure: kept while still one, over when heard but no longer one
+    assert.strictEqual(T.rideKeep(dep, fast, 'dep', 400).keep, true);
+    assert.strictEqual(T.rideKeep(dep, fast, null, 400).keep, false);
+    assert.strictEqual(T.rideKeep(dep, null, null, 400).keep, true);        // not heard: the lost rule
+});
+t('rideKeep: one picked as SKY picks, for TOUR_S or until there is another to ride', () => {
+    const S = T.TOUR_S, fast = { seen_pos: 1, alt_baro: 30000, gs: 450 };
+    const sky = { kind: 'sky', since: 1000, lost: null, slow: null };
+    assert.strictEqual(T.rideKeep(sky, fast, null, 1000 + S - 1, false).keep, true);
+    assert.strictEqual(T.rideKeep(sky, fast, null, 1000 + S, false).keep, false);
+    assert.strictEqual(T.rideKeep(sky, fast, null, 1001, true).keep, false);
+    // the other rules hold too
+    const r = T.rideKeep(sky, null, null, 1001, false);
+    assert.strictEqual(T.rideKeep(Object.assign({}, sky, r), null, null, 1002 + T.COCKPIT_LOST_S, false).keep, false);
+    // an arrival is not left for another
+    assert.strictEqual(T.rideKeep({ kind: 'arr', since: 0, lost: null, slow: null }, fast, null, 5000, true).keep, true);
 });
 
 if (failed) {

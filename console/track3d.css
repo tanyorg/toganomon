@@ -185,6 +185,7 @@
 .t3-strip { position: relative; background: var(--t3-panel); border: 1px solid var(--t3-line); border-radius: 6px; padding: 5px 8px; }
 .t3-transport { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 4px; }
 .t3-play { min-width: 64px; }
+.t3-cock[aria-pressed="true"] { color: var(--t3-app); border-color: var(--t3-app); background: rgba(88, 166, 255, 0.14); }
 .t3-clock { font-family: var(--t3-mono); font-size: 13px; font-variant-numeric: tabular-nums; }
 .t3-clock small { color: var(--t3-dim); font-size: 11px; margin-left: 6px; }
 .t3-note { font-family: var(--t3-mono); font-size: 11px; color: var(--t3-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1; }
@@ -195,3 +196,10 @@
     .t3-main { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(240px, 1fr) auto; }
     .t3-list { max-height: 140px; }
 }
+/* COCKPIT: a drag looks round */
+.t3.t3-cockpit .t3-gl canvas { cursor: grab; touch-action: none; }
+.t3.t3-cockpit .t3-gl canvas:active { cursor: grabbing; }
+/* Cockpit RIDE: a small AUTO at the view's top middle (the compass is at the left) */
+.t3.t3-ride .t3-gl::after { content: "AUTO"; position: absolute; left: 50%; top: 8px; transform: translateX(-50%); padding: 1px 6px;
+    border: 1px solid var(--t3-line); border-radius: 3px; background: var(--t3-panel);
+    font-family: var(--t3-mono); font-size: 10px; letter-spacing: 0.08em; color: var(--t3-dim); pointer-events: none; }
