@@ -94,6 +94,14 @@ of the view); that needs the routes (see FLIGHT) and the airport.
   With no aircraft heard at all, the eye stays and turns to the airport
   until one comes. An aircraft picked
   (TRACKED AIRCRAFT, the list) ends RIDE and stays the one ridden.
+- A recorded track (a past movement, a go-around with its landing, or a
+  file saved with SAVE) can be ridden too: **COCKPIT** next to PLAY, or
+  Cockpit in the header while one is shown. The eye is at the aircraft
+  where the replay is and faces the way the track goes; it plays at ×1
+  (any speed may be picked; the one before comes back on the way out),
+  from the start when it was at the end. The time bar still moves it.
+  Where nothing was received the track's straight line is flown, as the
+  replay always draws it. Out with COCKPIT again, Esc, or another track.
 
 ### The header
 

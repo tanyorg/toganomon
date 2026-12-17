@@ -756,6 +756,25 @@ t('flightKind: arrivals 5-60 km, departures 2-40 km, by the route', () => {
     assert.strictEqual(T.flightKind(at(30), ARP, 'RJFF', null, null), null);
     assert.strictEqual(T.flightKind(at(30), ARP, 'RJFF', ['RJFF', 'RKSI', 'RJFF'], true), 'arr');   // a round trip
 });
+t('replayAim: a recorded sample: its track and flight path angle; level when slow', () => {
+    const m = T.COCKPIT_MIN_GS_KT, x = T.COCKPIT_FPA_MAX;
+    // -800 ft/min at 140 kt is about -3.2 deg (a final approach)
+    let r = T.replayAim({ gs: 140, trk: 337, vs: -800 }, null);
+    assert.strictEqual(r.trk, 337);
+    assert.ok(Math.abs(r.fpa + 3.22) < 0.05, String(r.fpa));
+    r = T.replayAim({ gs: 140, trk: 337, vs: null, vsEst: 1500 }, null);              // estimated rate
+    assert.ok(r.fpa > 5);
+    r = T.replayAim({ gs: 140, trk: -23, vs: null }, { trk: 10, fpa: 2 });             // no rate: kept
+    assert.deepStrictEqual(r, { trk: 337, fpa: 2 });
+    r = T.replayAim({ gs: m - 1, trk: 90, vs: 0 }, { trk: 160, fpa: 3 });              // slow: track kept, level
+    assert.deepStrictEqual(r, { trk: 160, fpa: 0 });
+    r = T.replayAim({ gs: 20, trk: 90, vs: 0 }, null);                                 // slow from the start: its track
+    assert.deepStrictEqual(r, { trk: 90, fpa: 0 });
+    r = T.replayAim({ gs: 60, trk: 10, vs: 9000 }, null);                              // steep: capped
+    assert.strictEqual(r.fpa, x);
+    assert.deepStrictEqual(T.replayAim(null, { trk: 5, fpa: 1 }), { trk: 5, fpa: 1 });
+});
+
 t('cockpitAim: reported track and flight path angle, kept when slow or missing', () => {
     const m = T.COCKPIT_MIN_GS_KT, x = T.COCKPIT_FPA_MAX;
     // 3000 ft/min at 300 kt is about 5.6 deg

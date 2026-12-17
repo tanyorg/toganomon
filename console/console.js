@@ -168,7 +168,7 @@
     t3 = (() => {
         const el = $('t3Float');
         if (!el || typeof Track3D === 'undefined' || typeof THREE === 'undefined') {
-            return { show() {}, open() {}, setAirport() {}, live: null, liveHex: () => null, base: null, sky() {}, isBase: () => false, cockpit: () => false, canRide: () => false };
+            return { show() {}, open() {}, setAirport() {}, live: null, liveHex: () => null, base: null, sky() {}, isBase: () => false, cockpit: () => false, canRide: () => false, canReplay: () => false };
         }
         let v = null, opened = false, pendingLive = null, pendingSky = false, baseWas = null;
         const mapOf = a => (a && a.icao ? `${DATA}track3d-map-${a.icao}.json` : null);
@@ -217,6 +217,8 @@
             },
             // RIDE can start (SKY open, the routes and the airport known)
             canRide: () => !!(win.isOpen() && v && v.canRide && v.canRide()),
+            // COCKPIT over the recorded track shown (none live)
+            canReplay: () => !!(win.isOpen() && v && v.canReplay && v.canReplay()),
             show(m) {
                 if (!win.isOpen()) return;
                 ensure();
@@ -355,27 +357,28 @@
         let now = null;
         function set(base, again) {
             if (base === 'cockpit' && now === 'cockpit') base = '3d';        // pressed again: out
-            else if (base === 'cockpit' && !t3.liveHex() && !t3.canRide()) return;
+            else if (base === 'cockpit' && !t3.liveHex() && !t3.canReplay() && !t3.canRide()) return;
             if (now === 'cockpit' && base !== 'cockpit') { now = '3d'; t3.cockpit(false); if (base === '3d') again = false; }
             const is3d = base !== 'tar1090';
             if (base === '3d' && again && t3.isBase()) { t3.sky(); return; }
             document.body.classList.toggle('base-3d', is3d);
             t3.base(is3d);
-            if (base === 'cockpit' && !t3.cockpit(true, !t3.liveHex())) base = '3d';
+            if (base === 'cockpit' && !t3.cockpit(true, !t3.liveHex() && !t3.canReplay())) base = '3d';
             now = base;
             for (const b of group.querySelectorAll('.base-btn')) b.classList.toggle('active', b.dataset.base === base);
             if (base !== 'cockpit') { try { localStorage.setItem(BASE_KEY, base); } catch (e) { /* not kept */ } }
             cockState();
             requestAnimationFrame(() => Float.reflow());
         }
-        // Cockpit pressable while an aircraft is shown live, or RIDE can start
-        // (none shown; looked at every second)
+        // Cockpit pressable while an aircraft is shown live, a recorded track
+        // is shown, or RIDE can start (none shown; looked at every second)
         function cockState() {
             if (!cockBtn) return;
-            const one = !!t3.liveHex(), ride = !one && t3.canRide();
-            cockBtn.disabled = !(now === 'cockpit' || one || ride);
+            const one = !!t3.liveHex(), rec = !one && t3.canReplay(), ride = !one && !rec && t3.canRide();
+            cockBtn.disabled = !(now === 'cockpit' || one || rec || ride);
             cockBtn.title = now === 'cockpit' ? 'Out of the cockpit (Esc)'
                 : one ? 'Ride in the aircraft shown live (drag: look round, double click: ahead)'
+                : rec ? 'Ride in the track shown, played at ×1 (drag: look round)'
                 : ride ? 'Ride arrivals and departures in turn (AUTO)' : 'Select an aircraft first (or wait for the routes)';
         }
         setInterval(cockState, 1000);

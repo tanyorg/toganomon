@@ -230,6 +230,7 @@
     const COCKPIT_STALE_S = 5;        // ... its position older than this: not heard,
     const COCKPIT_LOST_S = 8;         //     this long: out of the cockpit
     const COCKPIT_DEG_PX = 0.25;      // ... a drag of a pixel turns the head this much (deg)
+    const REPLAY_TRK_S = 6;           // ... over a recorded track: faces the way it goes this long each side (s)
     // COCKPIT RIDE (rideKeep, rideStep): over to the next arrival or departure
     // (none: one as SKY picks, for TOUR_S)
     const RIDE_MIN_GS_KT = 50;        // ... an aircraft this fast or more is moving,
@@ -1333,6 +1334,20 @@
         const deg = Math.atan2(rate * 0.3048 / 60, gs * 0.514444) * 180 / Math.PI;
         return { trk, fpa: Math.max(-COCKPIT_FPA_MAX, Math.min(COCKPIT_FPA_MAX, deg)) };
     }
+    // COCKPIT over a recorded track (the replay): where to look from a
+    // sample (sampleAt) -> { trk, fpa }, as cockpitAim does for one live
+    function replayAim(s, prev) {
+        const p = prev || { trk: null, fpa: 0 };
+        if (!s) return { trk: p.trk, fpa: p.fpa };
+        const gs = isNum(s.gs) ? s.gs : null;
+        const fast = gs !== null && gs >= COCKPIT_MIN_GS_KT;
+        const trk = (fast || !isNum(p.trk)) && isNum(s.trk) ? ((s.trk % 360) + 360) % 360 : p.trk;
+        if (!fast) return { trk, fpa: 0 };              // on the ground or taxiing: level
+        const vs = isNum(s.vs) ? s.vs : isNum(s.vsEst) ? s.vsEst : null;
+        if (vs === null) return { trk, fpa: p.fpa };
+        const deg = Math.atan2(vs * 0.3048 / 60, gs * 0.514444) * 180 / Math.PI;
+        return { trk, fpa: Math.max(-COCKPIT_FPA_MAX, Math.min(COCKPIT_FPA_MAX, deg)) };
+    }
     // the shortest turn from one heading to another (deg, -180 .. 180)
     function turnTo(from, to) {
         return ((to - from) % 360 + 540) % 360 - 180;
@@ -1367,7 +1382,7 @@
 
     const Track3D = {
         cockpitAim, turnTo, COCKPIT_MIN_GS_KT, COCKPIT_FPA_MAX, COCKPIT_STALE_S, COCKPIT_LOST_S,
-        rideMoving, rideKeep, RIDE_MIN_GS_KT, RIDE_SLOW_S, TOUR_S,
+        rideMoving, rideKeep, RIDE_MIN_GS_KT, RIDE_SLOW_S, TOUR_S, replayAim,
         flightKind, fixedFov, sceneToGeo, geoToScene, mapAirports, inGroup, runwaySeg, eyeAltMin, eyeAltOk, EYE_MAX_M, AIRPORT_ARR_KM, AIRPORT_DEP_KM, AIRPORT_FOV, AIRPORT_FOV_KM,
         airportLines, AIRPORT_EXT_NM, NM_KM,
         tourCandidates, tourWeight, tourChoose, TOUR_LIVELY,
@@ -1446,6 +1461,7 @@
     <button type="button" class="t3-rew" title="To the start">|◀</button>
     <button type="button" class="t3-play">▶ PLAY</button>
     <select class="t3-speed" aria-label="Speed">${SPEEDS.map(x => `<option value="${x}"${x === 10 ? ' selected' : ''}>×${x}</option>`).join('')}</select>
+    <button type="button" class="t3-cock" hidden aria-pressed="false" title="Ride in this track: the view from the aircraft, played at ×1 (drag: look round, Esc: out)">COCKPIT</button>
     <span class="t3-clock"></span>
     <span class="t3-note"></span>
   </div>
@@ -2611,24 +2627,36 @@
         // with a drag (yaw, pitch: deg from the way it flies), a double
         // click back to the front. cockpit: { tourKey, exag0, aim, trk, fpa,
         // yaw, pitch, eye (Vector3 or null), lost (ms first not heard), drag,
-        // ride }. ride (RIDE, rideStep): { watch (hex or null), kind, lost,
+        // ride, replay }. replay (a recorded track, not live): { speed0 }, the
+        // speed to go back to. ride (RIDE, rideStep): { watch (hex or null), kind, lost,
         // slow (s), done (Map hex -> ms) }: over to the next arrival or
         // departure instead of out; none to ride: waiting, facing the airport
         let cockpit = null;
         // RIDE can start: SKY open, the routes and the airport known
         const canRide = () => !!(sky && rt && o.airport && o.airport.icao && sky.ctx && Array.isArray(sky.ctx.arp));
+        // COCKPIT over a recorded track (a saved file, a past movement): one shown, none live
+        const canReplay = () => !!(S && recs && !live && !sky);
+        const cockBtn = $('.t3-cock');
+        function cockShow() {
+            const on = !!(cockpit && cockpit.replay), can = on || (!cockpit && canReplay());
+            if (cockBtn.hidden === can) cockBtn.hidden = !can;
+            if ((cockBtn.getAttribute('aria-pressed') === 'true') !== on) cockBtn.setAttribute('aria-pressed', String(on));
+        }
+        cockBtn.onclick = () => { if (cockpit) cockpitStop(true); else cockpitStart(); };
         function liveAc(hex) {
             return liveDoc && Array.isArray(liveDoc.aircraft) ? liveDoc.aircraft.find(x => x && x.hex === hex) || null : null;
         }
         function cockpitStart(opt) {
             const ride = !!(opt && opt.ride);
             if (cockpit) return true;
-            if (!sky || (ride ? !canRide() : !live)) return false;
+            const replay = !ride && canReplay();
+            if (!replay && (!sky || (ride ? !canRide() : !live))) return false;
             const tourKey = tour ? tour.key : null;
             stopTour();
             if (camera.isOrthographicCamera) setView('3d', true);
             cockpit = { tourKey, exag0: exag, aim: null, trk: null, fpa: 0, yaw: 0, pitch: 0, eye: null, lost: null, drag: null,
-                ride: ride ? { watch: null, kind: null, since: 0, lost: null, slow: null, done: new Map(), recent: [] } : null };
+                ride: ride ? { watch: null, kind: null, since: 0, lost: null, slow: null, done: new Map(), recent: [] } : null,
+                replay: replay ? { speed0: speed } : null };
             if (ride) el.classList.add('t3-ride');
             anim = null;
             setExag(1);
@@ -2636,6 +2664,8 @@
             controls.enabled = false;
             tourSel.disabled = true;
             el.classList.add('t3-cockpit');
+            if (replay) { setFollow(false); setSpeed(1); setPlaying(true); }     // from the start when at the end
+            cockShow();
             return true;
         }
         // out of the cockpit: behind the aircraft as FOLLOW, TOUR again if it was on;
@@ -2649,6 +2679,8 @@
             tourSel.disabled = false;
             persp.fov = 42; persp.near = 0.05; persp.updateProjectionMatrix();
             if (exag !== c.exag0) setExag(c.exag0);
+            if (c.replay) setSpeed(c.replay.speed0);
+            cockShow();
             if (S && acG.visible) {
                 const hd = ((isNum(c.trk) ? c.trk : 0) - frame0.true_track) * Math.PI / 180;
                 const back = new THREE.Vector3(-Math.cos(hd), 0, -Math.sin(hd)).multiplyScalar(4);
@@ -2661,6 +2693,7 @@
         }
         function cockpitStep(dt) {
             const c = cockpit;
+            if (c.replay) { replayStep(c, dt); return; }
             if (c.ride && (!c.ride.watch || !live || live.hex !== c.ride.watch || !S || !recs
                 || recs[0].kind !== 'fly' || recs[0].hex !== c.ride.watch)) { rideWait(dt); return; }
             if (!live || !S || !recs || recs[0].kind !== 'fly') return;           // waiting for the aircraft
@@ -2679,6 +2712,29 @@
             // the eye glides to the aircraft (its positions are never interpolated)
             if (!c.eye || c.eye.distanceTo(ac.position) > 5) c.eye = ac.position.clone();
             else c.eye.lerp(ac.position, 1 - Math.exp(-dt * 6));
+            const hd = (c.trk + c.yaw - frame0.true_track) * Math.PI / 180;
+            const e = clamp(c.fpa + c.pitch, -85, 85) * Math.PI / 180;
+            const dir = new THREE.Vector3(Math.cos(e) * Math.cos(hd), Math.sin(e), Math.cos(e) * Math.sin(hd));
+            camera.position.copy(c.eye);
+            controls.target.copy(c.eye).add(dir.multiplyScalar(5));
+            camera.lookAt(controls.target);
+        }
+        // COCKPIT over a recorded track: the eye at the aircraft where the
+        // replay is (its positions are interpolated: no gliding), facing the
+        // way it flies; turned faster as it is played faster
+        function replayStep(c, dt) {
+            if (live || !S) { cockpitStop(true); return; }          // the page opened one live
+            // the way it goes over REPLAY_TRK_S each side: one position off
+            // by a little turns a sample's own track (from its neighbours) far
+            const s = sampleAt(S, cur), s0 = sampleAt(S, cur - REPLAY_TRK_S), s1 = sampleAt(S, cur + REPLAY_TRK_S);
+            const da = s1.a - s0.a, dc = s1.c - s0.c;
+            if (Math.hypot(da, dc) > 0.05) s.trk = ((frame0.true_track + Math.atan2(dc, da) * 180 / Math.PI) % 360 + 360) % 360;
+            c.aim = replayAim(s, c.aim);
+            const want = isNum(c.aim.trk) ? c.aim.trk : 0;
+            const k = Math.min(1, dt * 1.5 * Math.max(1, playing ? speed : 1));
+            c.trk = isNum(c.trk) ? (c.trk + turnTo(c.trk, want) * k + 360) % 360 : want;
+            c.fpa += (c.aim.fpa - c.fpa) * k;
+            c.eye = ac.position.clone();
             const hd = (c.trk + c.yaw - frame0.true_track) * Math.PI / 180;
             const e = clamp(c.fpa + c.pitch, -85, 85) * Math.PI / 180;
             const dir = new THREE.Vector3(Math.cos(e) * Math.cos(hd), Math.sin(e), Math.cos(e) * Math.sin(hd));
@@ -3049,7 +3105,7 @@
                 return;
             }
             const r = day && day.records.find(x => x.key === pick.value);
-            if (r) { stopSky(); show1(r, day.pool || day.records); }
+            if (r) { cockpitStop(true); stopSky(); show1(r, day.pool || day.records); }
         };
         dayIn.onchange = () => { if (dayIn.value) { stopTour(); stopSky(); openDay(dayIn.value); } };
         daySel.onchange = () => {
@@ -3961,6 +4017,7 @@
             const dt = Math.min(0.1, (now - last) / 1000);
             last = now;
             if (el.offsetWidth) {
+                cockShow();
                 if (playing) { const n = cur + dt * speed; if (n >= T1()) { setT(T1()); setPlaying(false); } else setT(n); }
                 if (cockpit) {
                     anim = null;
@@ -4045,7 +4102,7 @@
         const pageLive = a => { if (cockpit) { cockpit.ride = null; el.classList.remove('t3-ride'); } return openLive(a); };
         const api = { openMovement: byPage(openMovement), openDay: byPage(openDay), openLive: byPage(pageLive), openSky: byPage(openSky),
             cockpit: (on, opt) => (on ? cockpitStart(opt) : (cockpitStop(false), false)), inCockpit: () => !!cockpit,
-            canRide, riding: () => !!(cockpit && cockpit.ride),
+            canRide, canReplay, riding: () => !!(cockpit && cockpit.ride),
             append, stopLive, liveHex, resize, setT, setMap, setArp, setAirport, mapOnly, sideTo, play: (from, sp) => { if (sp) setSpeed(sp); if (isNum(from)) setT(from); setPlaying(true); } };
         return api;
     };

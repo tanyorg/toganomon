@@ -286,9 +286,10 @@ program, and needs a reason stronger than convenience.
   aircraft's reported track and tilts with its flight path angle (climb
   rate over ground speed), not with its heading and pitch, and keeps the
   horizon level: ADS-B carries no attitude, and a bank worked out from the
-  turn rate would be made up. The eye glides between positions; the
-  positions are never interpolated. Only the view changes: what is
-  detected and saved does not.
+  turn rate would be made up. Live, the eye glides between positions;
+  the positions are never interpolated. Over a recorded track it follows
+  the replay, which interpolates between the saved positions as it always
+  has. Only the view changes: what is detected and saved does not.
 - **RIDE goes by what happens, not by a clock.** Cockpit's RIDE stays
   with an aircraft until it is no longer heard, has slowed after landing,
   or (a departure) has left the area; there is no time limit, so an
