@@ -1302,6 +1302,36 @@
         return null;
     }
 
+    // TOUR view 3 (and a page's NEXT): the arrivals to land, the next first.
+    // doc: aircraft.json; o: { arp, icao, runways (go-arounds.json's), routes
+    // (a Routes.create()), use (the landing direction in use, a true track,
+    // or null), done (Map hex -> ms: left out) }. The arrivals as flightKind
+    // has them (AIRPORT3_ARR_KM, ADS-B as tourCandidates), the least way to
+    // go first (nextRank on use; an arrival on a final sets use first).
+    // -> { list: [{ a, kind: 'arr', d (km to go), final }], use }
+    function nextList(doc, o) {
+        const out = { list: [], use: o && isNum(o.use) ? o.use : null };
+        const rt = o && o.routes;
+        if (!o || !Array.isArray(o.arp) || !o.icao || !Array.isArray(o.runways) || !rt) return out;
+        const arr = [];
+        for (const a of tourCandidates(doc, null, [])) {
+            const legs = a.flight ? rt.get(a.flight) : null;
+            if (!Array.isArray(legs)) continue;
+            const check = rt.check(legs, { lat: a.lat, lon: a.lon, track: a.track });
+            if (flightKind(a, o.arp, o.icao, legs, check, AIRPORT3_ARR_KM) !== 'arr') continue;
+            arr.push(a);
+            const f = nextRank(a, o.runways, null);
+            if (f && f.final) out.use = f.track;
+        }
+        for (const a of arr) {
+            if (o.done && o.done.has(a.hex.toLowerCase())) continue;
+            const r = nextRank(a, o.runways, out.use);
+            if (r) out.list.push({ a, kind: 'arr', d: r.km, final: r.final });
+        }
+        out.list.sort((x, y) => x.d - y.d);
+        return out;
+    }
+
     // TOUR view 3: an arrival's way to go (km) to a landing, and the landing
     // direction (true track) it is reckoned for: { km, track, final }. On a
     // final (NEXT_FINAL_DEG, NEXT_FINAL_KM, short of the far end): to the
@@ -1430,7 +1460,7 @@
     const Track3D = {
         cockpitAim, turnTo, COCKPIT_MIN_GS_KT, COCKPIT_FPA_MAX, COCKPIT_STALE_S, COCKPIT_LOST_S,
         rideMoving, rideKeep, RIDE_MIN_GS_KT, RIDE_SLOW_S, TOUR_S, replayAim,
-        flightKind, nextRank, AIRPORT3_ARR_KM, NEXT_FINAL_DEG, NEXT_FINAL_KM, NEXT_ENTRY_NM, fixedFov, sceneToGeo, geoToScene, mapAirports, inGroup, runwaySeg, eyeAltMin, eyeAltOk, EYE_MAX_M, AIRPORT_ARR_KM, AIRPORT_DEP_KM, AIRPORT_FOV, AIRPORT_FOV_KM,
+        flightKind, nextList, nextRank, AIRPORT3_ARR_KM, NEXT_FINAL_DEG, NEXT_FINAL_KM, NEXT_ENTRY_NM, fixedFov, sceneToGeo, geoToScene, mapAirports, inGroup, runwaySeg, eyeAltMin, eyeAltOk, EYE_MAX_M, AIRPORT_ARR_KM, AIRPORT_DEP_KM, AIRPORT_FOV, AIRPORT_FOV_KM,
         airportLines, AIRPORT_EXT_NM, NM_KM,
         tourCandidates, tourWeight, tourChoose, TOUR_LIVELY,
         liveArp, validateRecord, mlatPos, noMlatDoc, noMlatRecord, parseLines, parseFile, saveDoc, saveName, offlineHtml, dayName, dayOptions, localDay, zoneOffset, partnerOf, gaKeys, missedMarks, missedArrival, panelsStep, chainOf, reframe,
@@ -2991,29 +3021,13 @@
             }
             return near.sort((x, y) => (x.kind === y.kind ? x.d - y.d : x.kind === 'arr' ? -1 : 1));
         }
-        // view 3: the arrivals not in done as [{ a, kind: 'arr', d (km to go) }],
-        // the least way to go first (nextRank), on the landing direction in
-        // use: the one an arrival was last seen on a final for (apUse)
+        // view 3: the arrivals not in done (nextList), the landing direction
+        // in use kept in apUse
         function nextFlights(doc, done) {
-            const arp = sky && sky.ctx && sky.ctx.arp, icao = o.airport && o.airport.icao;
-            const rws = o.airport && o.airport.runways, out = [];
-            if (!Array.isArray(arp) || !rt || !icao || !Array.isArray(rws)) return out;
-            const arr = [];
-            for (const a of tourCandidates(doc, null, [])) {
-                const legs = a.flight ? rt.get(a.flight) : null;
-                if (!Array.isArray(legs)) continue;
-                const check = rt.check(legs, { lat: a.lat, lon: a.lon, track: a.track });
-                if (flightKind(a, arp, icao, legs, check, AIRPORT3_ARR_KM) !== 'arr') continue;
-                arr.push(a);
-                const f = nextRank(a, rws, null);
-                if (f && f.final) apUse = f.track;
-            }
-            for (const a of arr) {
-                if (done && done.has(a.hex.toLowerCase())) continue;
-                const r = nextRank(a, rws, apUse);
-                if (r) out.push({ a, kind: 'arr', d: r.km });
-            }
-            return out.sort((x, y) => x.d - y.d);
+            const n = nextList(doc, { arp: sky && sky.ctx && sky.ctx.arp, icao: o.airport && o.airport.icao,
+                runways: o.airport && o.airport.runways, routes: rt, use: apUse, done });
+            apUse = n.use;
+            return n.list;
         }
         // AIRPORT view 3, each aircraft.json: the one watched kept while it is
         // still heard (an arrival, at most AIRPORT_ARR_S) or still a departure
