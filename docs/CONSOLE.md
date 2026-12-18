@@ -153,6 +153,35 @@ where they use different ones), go-arounds (each counted once, as a
 go-around, not as an arrival and a departure), the last go-around when
 there was none in 24 hours, and the aircraft the receiver saw. Movements
 seen only by MLAT are not counted: they show as MLAT ONLY under the tiles.
+**DETAIL ↗** by the airport's name opens the STATS page in a new tab.
+
+### STATS (a page of its own)
+
+`stats.html`, opened by DETAIL ↗ in LAST 24H: one day, 00:00 to 24:00 in
+the browser's time zone (`?tz=` another one, `?date=YYYY-MM-DD` a day).
+Today's grows every minute; ◀ ▶ and the list pick another day.
+
+- **Tiles**: arrivals and departures (ADS-B; the MLAT ones as `+n MLAT`
+  under them, as in LAST 24H), their total, go-arounds with the rate per
+  100 arrivals, the airlines seen and the runway changes.
+- **MOVEMENTS**: arrivals and departures in 5-minute bins, stacked; a
+  dashed line at the time now.
+- **RUNWAYS**: a band coloured by the runway used through the day, the
+  arrivals and departures on each, and the changes. A 5-minute bin goes to
+  the runway with the most movements in it (a tie keeps the one before),
+  and a change is where that runway is not the last one: an arrival on
+  the other runway during a quiet spell shows as two changes.
+- **AIRLINES**: movements by the first three letters of the callsign
+  (MLAT ones included), the most first. Callsigns that are not an
+  airline's (a registration such as `JA123A`) and movements without a
+  callsign are listed apart at the end.
+- **GO-AROUNDS**: time, flight and runway.
+
+**SAVE** writes the day shown as one HTML file that opens without the
+server (the numbers only: no positions). The page reads
+`/toganomon/stats/` (toganomon.py's daily statistics, `[stats]` in
+[INSTALL.md](INSTALL.md#stats-defaults)); days before toganomon wrote
+them can be made from the movements log with `--stats-backfill`.
 
 ### GO-AROUNDS
 
