@@ -50,6 +50,10 @@ max_alt_ft = 6000
 # keep_days = 7                       # 0 = save none
 # coverage = false                    # true: TRACK 3D COVERAGE (shows where the receiver is)
 
+# Daily statistics for the console's STATS page (stats/ next to tracks/).
+# [stats]
+# keep_days = 35                      # 0 = keep them all
+
 # Buttons on an open go-around (console GO-AROUNDS and the web view), in
 # this order after 3D. {flight} (callsign), {hex} (ICAO address), {reg}
 # (registration, with aircraft_db) and {date} (UTC day, YYYY-MM-DD) are

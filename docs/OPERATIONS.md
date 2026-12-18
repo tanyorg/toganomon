@@ -102,6 +102,14 @@ not pulled) fetches them.
   go-arounds come from ADS-B only). It keeps every gate pass: a go-around
   through the gate is an `arr` and a `dep` line here.
 - `events.log`: one line per go-around.
+- `stats/stats-YYYY-MM-DD.json` (`[stats] keep_days`, default 35; UTC
+  day): the day's arrivals and departures in 5-minute bins by runway
+  (`counts.adsb` / `counts.mlat`, `{arr|dep: {runway: [288 counts]}}`),
+  `airlines` (`{code: [[bin, arr, dep, arr MLAT, dep MLAT], ...]}`, code
+  the callsign's first three letters, `?` none, `*` not an airline's),
+  `go_arounds` (`t`, `hex`, `flight`, `rwy`) and `last_run`, the last run
+  that added to it. Read by the STATS page.
+- `stats/days.json`: `keep_days`, `bin_s` and the UTC days with a day file.
 - `tracks/days.json`: `keep_days` and the UTC days with a day file, for
   TRACK 3D's day list (rewritten only when it changes).
 - `tracks/tracks-YYYY-MM-DD.jsonl` (`[tracks] keep_days`, default 7; UTC

@@ -34,6 +34,9 @@ button.st-tile:disabled { cursor: default; }
 /* captions: the airport's counts, then the receiver's */
 .st-cap { margin: 8px 0 3px; font-size: 0.6rem; font-weight: bold; color: #8b949e; letter-spacing: 0.1em; border-bottom: 1px solid #30363d; padding-bottom: 2px; }
 .st-cap:first-child { margin-top: 0; }
+.st-cap { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.st-detail { color: #8b949e; font-weight: normal; letter-spacing: 0.06em; text-decoration: none; }
+.st-detail:hover, .st-detail:focus-visible { color: #f0b72f; outline: none; }
 .st-panel [hidden] { display: none; }
 
 /* label (left, dim) / value (right) rows; colour only for warn / alert */

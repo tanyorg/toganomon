@@ -167,6 +167,7 @@ server.document-root := "/usr/local/src/toganomon/console"
 
 alias.url += (
   "/toganomon/tracks/" => "/var/lib/toganomon/tracks/",
+  "/toganomon/stats/" => "/var/lib/toganomon/stats/",
   "/toganomon/routes/" => "/var/lib/toganomon/routes/",
   "/toganomon/track3d-map-" => "/var/lib/toganomon/track3d-map-",
   "/toganomon/" => "/run/toganomon/",

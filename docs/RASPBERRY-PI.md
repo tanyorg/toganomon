@@ -170,7 +170,9 @@ cat /var/log/toganomon/toganomon.log                 # empty: errors only
 ```
 
 Saved tracks (`/var/lib/toganomon/tracks/`) appear a few minutes after the
-first arrival or departure, once readsb's `trace_full` covers it.
+first arrival or departure, once readsb's `trace_full` covers it. The
+daily statistics (`/var/lib/toganomon/stats/`, the STATS page) start with
+the first one too.
 
 ### An airport not in airports.json
 
@@ -351,7 +353,7 @@ What the layout above keeps in RAM, and what goes to the card:
 
 | In RAM (`/run`) | On the SD card (`/var/lib/toganomon`) |
 |---|---|
-| the state and the console's JSON, rewritten every minute | the go-around history, the movements log, the saved tracks, the weather archive: appended when something happens; the routes: rewritten when the data changes; the map; COVERAGE, if on: at most once an hour |
+| the state and the console's JSON, rewritten every minute | the go-around history, the movements log, the saved tracks, the weather archive: appended when something happens; the day's statistics (`stats/`, about 12 KB): rewritten when a movement is added; the routes: rewritten when the data changes; the map; COVERAGE, if on: at most once an hour |
 
 Raspberry Pi OS does its part already: the journal is kept in RAM
 (`Storage=volatile`) and swap is zram. Nothing more to set on the OS side.
@@ -541,7 +543,9 @@ cat /var/log/toganomon/toganomon.log                 # empty: errors only
 ```
 
 Saved tracks (`/var/lib/toganomon/tracks/`) appear a few minutes after the
-first arrival or departure, once readsb's `trace_full` covers it.
+first arrival or departure, once readsb's `trace_full` covers it. The
+daily statistics (`/var/lib/toganomon/stats/`, the STATS page) start with
+the first one too.
 
 ### Ground map and console
 
@@ -565,6 +569,7 @@ server.document-root := "/usr/local/src/toganomon/console"
 
 alias.url += (
   "/toganomon/tracks/" => "/var/lib/toganomon/tracks/",
+  "/toganomon/stats/" => "/var/lib/toganomon/stats/",
   "/toganomon/routes/" => "/var/lib/toganomon/routes/",
   "/toganomon/track3d-map-" => "/var/lib/toganomon/track3d-map-",
   "/toganomon/" => "/run/toganomon/",

@@ -102,6 +102,19 @@ are deleted; tracks/days.json lists the days there are, for the console's
 day picker ({"keep_days", "days": [oldest, ..., newest]}). With [tracks] coverage = true, update_coverage also sums from
 those files where the receiver lost aircraft (tracks/coverage.json).
 
+Daily statistics for the console's STATS page (update_stats):
+<stats>/stats-YYYY-MM-DD.json per UTC day ([paths] stats, default stats/
+next to tracks/, else next to the summary; "" turns it off): the arrivals and departures in
+5-minute bins by runway (MLAT ones apart), the movements by airline (the
+first three letters of an airline callsign) in the same bins and the
+go-arounds. Each run
+adds the movements and go-arounds that are new since the last one, so a
+day file grows through its day and is left alone after it. Day files
+older than [stats] keep_days (35; 0 keeps them all) are deleted;
+stats/days.json lists the days there are. tools/stats_backfill.py
+writes the day files again from the movements log and the go-around
+history.
+
 --check-runways measures every configured runway against the traffic in
 trace_full_*: the true track and the centreline offset of the passes
 through its gate, low and straight. Use it to check a new airports.json
@@ -232,6 +245,8 @@ DEFAULTS = {
     # coverage: also sum where the receiver loses aircraft (update_coverage).
     # Off by default: the picture shows where the receiver is.
     "tracks": {"keep_days": 7, "coverage": False},
+    # keep_days: days of daily statistics (update_stats) kept; 0 keeps them all.
+    "stats": {"keep_days": 35},
     # flight_links: buttons on an open go-around (go-arounds.json "links"):
     # {label, url}, the url with {flight} {hex} {reg} {date} filled in.
     "web": {"flight_links": [{"label": "FLIGHTAWARE ↗",
@@ -250,6 +265,7 @@ DEFAULTS = {
         "aircraft_db": None,
         "airports": None,
         "tracks": None,             # default: tracks/ next to the summary
+        "stats": None,              # default: stats/ next to tracks/ (else next to the summary)
     },
 }
 RUNWAY_DEFAULTS = {"gate_along_km": 6.0, "gate_cross_km": 1.0, "length_m": None}
@@ -273,6 +289,7 @@ MLAT_ON = True
 AIRCRAFT_JSON = TRACES_DIR = STATE_PATH = GA_HISTORY = OUT_PATH = GA_OUT = METAR_PATH = GA_LOG = None
 MOVES_LOG = AIRCRAFT_DB = None
 TRACKS_DIR, TRACKS_KEEP_DAYS = None, 0
+STATS_DIR, STATS_KEEP_DAYS = None, 35
 COVERAGE_ON = False
 FLIGHT_LINKS = DEFAULTS["web"]["flight_links"]
 
@@ -377,6 +394,9 @@ def parse_config(doc, airports=None):
         raise ConfigError("[tracks] keep_days must be a whole number of days (0 = save no tracks)")
     if not isinstance(cfg["tracks"]["coverage"], bool):
         raise ConfigError("[tracks] coverage must be true or false")
+    kd = cfg["stats"]["keep_days"]
+    if not isinstance(kd, int) or isinstance(kd, bool) or not 0 <= kd <= 36600:
+        raise ConfigError("[stats] keep_days must be a whole number of days (0 = keep them all)")
     cfg["web"]["flight_links"] = _flight_links(cfg["web"]["flight_links"])
     runways = doc.get("runway")
     if runways is not None and (not isinstance(runways, list) or not runways):
@@ -429,6 +449,11 @@ def parse_config(doc, airports=None):
         p["tracks"] = os.path.join(os.path.dirname(p["summary"]), "tracks")
     elif p["tracks"] == "":
         p["tracks"] = None
+    if p["stats"] is None:
+        # beside the saved tracks, which are kept on disk (a Pi has the summary in RAM)
+        p["stats"] = os.path.join(os.path.dirname(p["tracks"] or p["summary"]), "stats")
+    elif p["stats"] == "":
+        p["stats"] = None
     return cfg
 
 
@@ -447,6 +472,7 @@ def configure(cfg):
     global MA_ENABLE, MA_MAX_FT, MA_CLIMB_FT, MA_WITHIN_S, MA_FINAL_KM
     global AIRCRAFT_JSON, TRACES_DIR, STATE_PATH, GA_HISTORY, OUT_PATH, GA_OUT, METAR_PATH, GA_LOG
     global MOVES_LOG, MOVES_OUT, AIRCRAFT_DB, MLAT_ON, TRACKS_DIR, TRACKS_KEEP_DAYS, COVERAGE_ON, FLIGHT_LINKS
+    global STATS_DIR, STATS_KEEP_DAYS
     ICAO = cfg["airport"]["icao"]
     ARP_LAT, ARP_LON = cfg["airport"]["arp"]
     ELEVATION_FT = cfg["airport"]["elevation_ft"]
@@ -470,6 +496,7 @@ def configure(cfg):
     AIRCRAFT_DB, MOVES_OUT = p["aircraft_db"], p["movements"]
     TRACKS_DIR, TRACKS_KEEP_DAYS = p["tracks"], cfg["tracks"]["keep_days"]
     COVERAGE_ON = cfg["tracks"]["coverage"]
+    STATS_DIR, STATS_KEEP_DAYS = p["stats"], cfg["stats"]["keep_days"]
     FLIGHT_LINKS = cfg["web"]["flight_links"]
 
 
@@ -2121,6 +2148,247 @@ def save_tracks(state, now, out_dir, qnh=None, loader=None, recent_loader=None):
     return saved, dropped
 
 
+# ---------- daily statistics ([stats]) ----------
+# One file per UTC day for the console's STATS page: the movements counted
+# in STATS_BIN_S bins by runway, by airline, and the go-arounds of the day.
+
+STATS_VERSION = 1
+STATS_BIN_S = 300
+STATS_FILE_RE = re.compile(r"^stats-(\d{4})-(\d{2})-(\d{2})\.json$")
+STATS_DAYS_FILE = "days.json"
+# an airline's ICAO callsign: three letters, then the flight number
+AIRLINE_CALLSIGN_RE = re.compile(r"^([A-Z]{3})[0-9][0-9A-Z]{0,4}$")
+
+
+def airline_of(flight):
+    """The airline of a callsign: its first three letters ("ANA" of
+    "ANA247"); "?" for no callsign, "*" for one that is not an airline's
+    (a registration as "JA123A")."""
+    f = (flight or "").strip().upper()
+    if not f or f == "-":
+        return "?"
+    m = AIRLINE_CALLSIGN_RE.match(f)
+    return m[1] if m else "*"
+
+
+def stats_day(t):
+    """"YYYY-MM-DD", the UTC day of an epoch."""
+    return time.strftime("%Y-%m-%d", time.gmtime(t))
+
+
+def stats_new(day):
+    """An empty day file for "YYYY-MM-DD"."""
+    y, m, d = (int(x) for x in day.split("-"))
+    return {"v": STATS_VERSION, "icao": ICAO, "day": day, "t0": calendar.timegm((y, m, d, 0, 0, 0)),
+            "bin_s": STATS_BIN_S, "last_run": None,
+            "counts": {"adsb": {}, "mlat": {}}, "airlines": {}, "go_arounds": []}
+
+
+def stats_add_movement(doc, t, kind, rwy, flight, src):
+    """Count one movement in its day file: its bin, under its source,
+    kind and runway; under its airline, the row of its bin [bin, arr, dep,
+    arr MLAT, dep MLAT] (bins with none have no row), so a page can sum
+    the airlines of any part of the day (a day in another time zone)."""
+    if kind not in ("arr", "dep") or not rwy:
+        return
+    i = int((t - doc["t0"]) // doc["bin_s"])
+    n = 86400 // doc["bin_s"]
+    if not 0 <= i < n:
+        return
+    src = "mlat" if src == "mlat" else "adsb"
+    bins = doc["counts"].setdefault(src, {}).setdefault(kind, {}).setdefault(str(rwy), [0] * n)
+    bins[i] += 1
+    rows = doc["airlines"].setdefault(airline_of(flight), [])
+    row = next((r for r in reversed(rows) if r[0] == i), None)
+    if row is None:
+        row = [i, 0, 0, 0, 0]
+        rows.append(row)
+        rows.sort(key=lambda r: r[0])
+    row[(1 if kind == "arr" else 2) + (2 if src == "mlat" else 0)] += 1
+
+
+def stats_add_go_around(doc, ga):
+    """Add a go-around ({t, hex, flight, rwy}) unless the day has it (the
+    same aircraft within a minute). True if added."""
+    t, hx = ga.get("t"), ga.get("hex")
+    if not _isnum(t) or not hx:
+        return False
+    if any(g["hex"] == hx and abs(g["t"] - t) < 60 for g in doc["go_arounds"]):
+        return False
+    doc["go_arounds"].append({"t": round(t, 1), "hex": hx, "flight": ga.get("flight") or None,
+                              "rwy": ga.get("rwy")})
+    doc["go_arounds"].sort(key=lambda g: g["t"])
+    return True
+
+
+def stats_read(path):
+    """A day file, or None if there is none or it is not one."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            doc = json.load(f)
+    except (OSError, ValueError):
+        return None
+    if not isinstance(doc, dict) or doc.get("v") != STATS_VERSION or not isinstance(doc.get("counts"), dict):
+        return None
+    return doc
+
+
+def stats_path(out_dir, day):
+    return os.path.join(out_dir, f"stats-{day}.json")
+
+
+def update_stats(out_dir, moves, gas, now, rebuilt=False):
+    """Add the new movements (movements-list entries) and go-arounds to
+    their day files and stamp the files written with last_run = now.
+    rebuilt: a rebuilt state, whose movements are all "new": only those
+    after the day file's last_run are added (a file without one gets
+    them all). Returns the days written."""
+    by_day = {}
+    for m in moves:
+        by_day.setdefault(stats_day(m[0]), [[], []])[0].append(m)
+    for g in gas:
+        if _isnum(g.get("t")):
+            by_day.setdefault(stats_day(g["t"]), [[], []])[1].append(g)
+    written = []
+    for day, (ms, gs) in sorted(by_day.items()):
+        path = stats_path(out_dir, day)
+        doc = stats_read(path) or stats_new(day)
+        after = doc.get("last_run") if rebuilt else None
+        changed = False
+        for m in sorted(ms, key=lambda m: m[0]):
+            if _isnum(after) and m[0] <= after:
+                continue
+            stats_add_movement(doc, m[0], m[1], m[2], m[4] if len(m) > 4 else None, move_src(m))
+            changed = True
+        for g in gs:
+            changed = stats_add_go_around(doc, g) or changed
+        if changed:
+            doc["last_run"] = now
+            write_atomic(path, json.dumps(doc, separators=(",", ":")))
+            written.append(day)
+    return written
+
+
+def stats_days(out_dir):
+    """The real days ("YYYY-MM-DD") with a day file in out_dir, oldest first."""
+    try:
+        names = os.listdir(out_dir)
+    except OSError:
+        return []
+    days = []
+    for m in map(STATS_FILE_RE.match, names):
+        if m and 1 <= int(m[2]) <= 12 and 1 <= int(m[3]) <= calendar.monthrange(int(m[1]), int(m[2]))[1]:
+            days.append(f"{m[1]}-{m[2]}-{m[3]}")
+    return sorted(days)
+
+
+def prune_stats(out_dir, now, keep_days):
+    """Delete the day files more than keep_days before today (UTC); 0
+    keeps them all. Returns the names removed."""
+    if keep_days <= 0:
+        return []
+    cut = stats_day(calendar.timegm(time.gmtime(now)[:3] + (0, 0, 0)) - keep_days * 86400)
+    removed = []
+    for day in stats_days(out_dir):
+        if day < cut:
+            try:
+                os.unlink(stats_path(out_dir, day))
+                removed.append(f"stats-{day}.json")
+            except OSError:
+                pass
+    return removed
+
+
+def write_stats_days(out_dir, keep_days):
+    """stats/days.json: {"keep_days", "bin_s", "days"}; written only when it
+    changes. True if written."""
+    text = json.dumps({"keep_days": keep_days, "bin_s": STATS_BIN_S, "days": stats_days(out_dir)},
+                      separators=(",", ":")) + "\n"
+    path = os.path.join(out_dir, STATS_DAYS_FILE)
+    try:
+        with open(path, encoding="utf-8") as f:
+            if f.read() == text:
+                return False
+    except OSError:
+        pass
+    write_atomic(path, text)
+    return True
+
+
+def parse_movement_line(line):
+    """One movements log line (movement_lines) -> (t, kind, rwy, hex,
+    flight, src), or None for a line that is not one."""
+    f = line.rstrip("\n").split("\t")
+    if len(f) < 7:
+        return None
+    try:
+        t = calendar.timegm(time.strptime(f[0], "%Y-%m-%dT%H:%M:%SZ"))
+    except ValueError:
+        return None
+    if f[1] not in ("arr", "dep"):
+        return None
+    return (t, f[1], f[2], f[3], None if f[4] == "-" else f[4], "mlat" if len(f) > 7 and f[7] == "mlat" else "adsb")
+
+
+def stats_from_log(lines, history):
+    """Day files built from the movements log lines and the go-around
+    history (on the days the log has): {day: doc}, last_run unset."""
+    docs = {}
+    for line in lines:
+        mv = parse_movement_line(line)
+        if mv is None:
+            continue
+        t, kind, rwy, _hx, flight, src = mv
+        day = stats_day(t)
+        doc = docs.get(day) or docs.setdefault(day, stats_new(day))
+        stats_add_movement(doc, t, kind, rwy, flight, src)
+    # go-arounds only on days the log has: a day before it would show
+    # go-arounds without the arrivals they are counted against
+    for g in history or []:
+        if isinstance(g, dict) and _isnum(g.get("t")) and stats_day(g["t"]) in docs:
+            stats_add_go_around(docs[stats_day(g["t"])], g)
+    return docs
+
+
+def stats_backfill(force, now=None):
+    """--stats-backfill: day files from the movements log and the go-around
+    history; a day that has one is left alone unless force. Run under the
+    run lock, so no run adds to a file being written. Each file written
+    gets last_run = now: the next run adds only what is new after it."""
+    now = time.time() if now is None else now
+    if not STATS_DIR:
+        print("[paths] stats is off", file=sys.stderr)
+        return 2
+    if not MOVES_LOG:
+        print("[paths] movements_log is not set: there is nothing to build the statistics from", file=sys.stderr)
+        return 2
+    try:
+        with open(MOVES_LOG, encoding="utf-8") as f:
+            lines = f.readlines()
+    except OSError as e:
+        print(f"cannot read {MOVES_LOG}: {e}", file=sys.stderr)
+        return 1
+    history = load_history(GA_HISTORY)
+    if history is None:
+        print(f"cannot read {GA_HISTORY}", file=sys.stderr)
+        return 1
+    docs = stats_from_log(lines, history)
+    have = set(stats_days(STATS_DIR))
+    wrote = kept = 0
+    for day, doc in sorted(docs.items()):
+        if day in have and not force:
+            kept += 1
+            continue
+        doc["last_run"] = now
+        write_atomic(stats_path(STATS_DIR, day), json.dumps(doc, separators=(",", ":")))
+        wrote += 1
+    removed = prune_stats(STATS_DIR, now, STATS_KEEP_DAYS)
+    write_stats_days(STATS_DIR, STATS_KEEP_DAYS)
+    print(f"{STATS_DIR}: {wrote} day(s) written, {kept} kept (there already; --force replaces them), "
+          f"{len(removed)} older than keep_days removed")
+    return 0
+
+
 def summary(state, now):
     cutoff = now - WINDOW_S
     ac = state["aircraft"].values()
@@ -2152,6 +2420,10 @@ def main(argv=None):
     ap.add_argument("-c", "--config", default=DEFAULT_CONFIG, help=f"TOML configuration (default {DEFAULT_CONFIG})")
     ap.add_argument("--check-runways", action="store_true",
                     help="compare the configured runways with the traffic in trace_full_* and exit")
+    ap.add_argument("--stats-backfill", action="store_true",
+                    help="write the daily statistics again from the movements log and the go-around history, and exit")
+    ap.add_argument("--force", action="store_true",
+                    help="with --stats-backfill: also replace the day files there are (today's included)")
     args = ap.parse_args(argv)
     try:
         configure(load_config(args.config))
@@ -2166,6 +2438,8 @@ def main(argv=None):
     if lock is None:
         print(f"[{time.strftime('%Y-%m-%d %X')}] the last run is still going, skipped", file=sys.stderr)
         return 0
+    if args.stats_backfill:
+        return stats_backfill(args.force)
     try:
         with open(AIRCRAFT_JSON, encoding="utf-8") as f:
             snapshot = json.load(f)
@@ -2225,6 +2499,15 @@ def main(argv=None):
             write_track_days(TRACKS_DIR, TRACKS_KEEP_DAYS)
         except OSError as e:
             print(f"[{stamp}] cannot write under {TRACKS_DIR}: {e}", file=sys.stderr)
+    if STATS_DIR:
+        try:
+            new_moves = [m for m in state.get("movements", [])
+                         if isinstance(m, list) and len(m) >= 4 and movement_key(m) not in known]
+            update_stats(STATS_DIR, new_moves, new_gas, now, rebuilt=found["path"] != STATE_PATH)
+            prune_stats(STATS_DIR, now, STATS_KEEP_DAYS)
+            write_stats_days(STATS_DIR, STATS_KEEP_DAYS)
+        except OSError as e:
+            print(f"[{stamp}] cannot write under {STATS_DIR}: {e}", file=sys.stderr)
     if TRACKS_DIR:
         try:
             if COVERAGE_ON and TRACKS_KEEP_DAYS > 0:

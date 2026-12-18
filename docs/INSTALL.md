@@ -245,6 +245,39 @@ these files. No receiver position is read or written, but the picture
 shows where the receiver is. Step by step, tar1090 included: [Turning on
 COVERAGE](#turning-on-coverage).
 
+
+### `[stats]` (defaults)
+
+```toml
+[stats]
+keep_days = 35              # days of daily statistics (the STATS page); 0 = keep them all
+```
+
+The console's STATS page reads one file per UTC day,
+`stats/stats-YYYY-MM-DD.json`, next to `tracks/` (where the records are
+kept on disk) unless `[paths] stats` says otherwise. Each run adds the
+movements and go-arounds that are new since the last run: arrivals and
+departures in 5-minute bins by runway (MLAT ones apart), the movements
+of each airline in the same bins, and the go-arounds. A day file is
+written through its day and left alone after it, about 12 KB at an
+airport of some 400 movements a day. Older day files than `keep_days`
+are deleted (0 keeps them all) and `stats/days.json` lists the days.
+
+The day files start when this toganomon starts writing them. With
+`[paths] movements_log` set (as in Docker and on the Pi), the days before
+can be made from that log and the go-around history (go-arounds on the
+days the log has only):
+
+```sh
+toganomon.py -c /etc/toganomon.toml --stats-backfill            # the days that have no file
+toganomon.py -c /etc/toganomon.toml --stats-backfill --force    # all of them again, today's included
+```
+
+Run it as the user toganomon runs as. Docker: `docker exec toganomon
+python3 /app/toganomon.py -c /var/lib/toganomon/toganomon.toml
+--stats-backfill` (`-c /etc/toganomon.toml` with your own configuration
+mounted). It takes the run lock, so the minute's run is skipped while it
+writes.
 ### `[web]` (defaults)
 
 ```toml
@@ -289,6 +322,7 @@ go_arounds = "/var/www/html/toganomon/go-arounds.json"
 # aircraft_db = "/usr/local/share/tar1090/git-db/db"     # tar1090-db: registration and type
 # airports = "/usr/local/share/toganomon/airports.json"  # default: next to the script, then this
 # tracks = "/var/www/html/toganomon/tracks"             # default: tracks/ next to summary; "" = off
+# stats = "/var/www/html/toganomon/stats"               # default: stats/ next to tracks/ (else summary); "" = off
 ```
 
 Keep `state` and `history` on persistent storage (not `/run` or a tmpfs).

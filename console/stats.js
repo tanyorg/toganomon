@@ -6,6 +6,7 @@
 //       historyUrl: 'go-arounds.json', // for "LAST GO-AROUND ..." when 24 h has none
 //       timeZone: 'UTC',
 //       airport: 'RJFF',              // caption over the airport's counts
+//       detailUrl: 'stats.html',      // DETAIL ↗ by the caption: the STATS page in a new tab
 //       onGa() {},                    // the G/A tile was clicked
 //       onIncrease(count) {},         // go-arounds went up while open
 //       onRunway(use | null) {},      // runways in use changed: { arr: [...], dep: [...] } (null: none)
@@ -137,7 +138,7 @@
     Stats.mount = function (container, options) {
         const o = Object.assign({
             url: 'summary.json', historyUrl: null, timeZone: 'UTC', pollMs: 60000, airport: null,
-            onGa: null, onIncrease: null, onRunway: null,
+            detailUrl: null, onGa: null, onIncrease: null, onRunway: null,
         }, options || {});
         container.classList.add('st-panel');
         const tiles = node('div', 'st-tiles');
@@ -146,7 +147,17 @@
         ga.t.title = 'GO-AROUNDS';
         tiles.append(arr.t, dep.t, rwy.t, ga.t);
         // RJFF-style caption over the airport part, RECEIVER over the rest
-        const capA = node('div', 'st-cap', o.airport || 'AIRPORT');
+        const capA = node('div', 'st-cap');
+        const capName = node('span', '', o.airport || 'AIRPORT');
+        capA.append(capName);
+        if (o.detailUrl) {
+            const a = node('a', 'st-detail', 'DETAIL ↗');
+            a.href = o.detailUrl;
+            a.target = '_blank';
+            a.rel = 'noopener';
+            a.title = 'STATS: the day in 5-minute bins, runways, airlines, go-arounds (a new tab)';
+            capA.append(a);
+        }
         const capR = node('div', 'st-cap', 'RECEIVER');
         const lists = { airport: node('dl', 'st-rows'), receiver: node('dl', 'st-rows'), status: node('dl', 'st-rows st-status') };
         container.replaceChildren(capA, tiles, lists.airport, capR, lists.receiver, lists.status);
@@ -239,7 +250,7 @@
         return {
             refresh,
             stop() { if (timer) clearInterval(timer); timer = null; },
-            setAirport(icao) { capA.textContent = icao || 'AIRPORT'; },
+            setAirport(icao) { capName.textContent = icao || 'AIRPORT'; },
         };
     };
 })(typeof window !== 'undefined' ? window : globalThis);

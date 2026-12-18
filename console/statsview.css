@@ -1,0 +1,65 @@
+/* toganomon STATS page (statsview.js). Dark, as the console. */
+.sv-body { margin: 0; background: #0d1117; }
+.sv {
+    --bg: #0d1117; --panel: #161b22; --line: #30363d; --fg: #c9d1d9; --dim: #8b949e;
+    --arr: #58a6ff; --dep: #3fb950; --ga: #d29922; --accent: #f0b72f;
+    max-width: 1100px; margin: 0 auto; box-sizing: border-box;
+    padding: 12px max(16px, env(safe-area-inset-right, 0px)) 24px max(16px, env(safe-area-inset-left, 0px));
+    color: var(--fg); background: var(--bg);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px;
+}
+.sv [hidden] { display: none !important; }
+.sv-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+.sv-title { margin: 0; font-size: 1rem; letter-spacing: 0.12em; color: var(--accent); }
+.sv-nav { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.sv-zone, .sv-updated { color: var(--dim); font-size: 0.75rem; }
+.sv-updated { margin-left: auto; }
+.sv-btn, .sv-pick {
+    background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 4px;
+    font: inherit; padding: 3px 8px; cursor: pointer;
+}
+.sv-pick option { background: var(--panel); color: var(--fg); }
+.sv-btn:hover:not(:disabled), .sv-pick:hover { border-color: var(--dim); }
+.sv-btn:disabled { opacity: 0.4; cursor: default; }
+.sv-save { border-color: var(--accent); color: var(--accent); letter-spacing: 0.08em; }
+.sv-msg:empty { display: none; }
+.sv-msg { margin-top: 8px; color: var(--ga); }
+
+.sv-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 6px; margin: 12px 0; }
+.sv-tile { display: flex; flex-direction: column; align-items: center; padding: 8px 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 4px; min-width: 0; }
+.sv-val { font-size: 1.6rem; font-weight: bold; font-variant-numeric: tabular-nums; line-height: 1.2; }
+.sv-label { font-size: 0.65rem; color: var(--dim); letter-spacing: 0.08em; }
+.sv-sub { font-size: 0.65rem; color: var(--dim); margin-top: 2px; }
+.sv-t-arr .sv-val { color: var(--arr); }
+.sv-t-dep .sv-val { color: var(--dep); }
+.sv-t-ga .sv-val { color: var(--ga); }
+
+.sv-main { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.sv-sec { background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 8px 10px; min-width: 0; }
+.sv-sec:first-child { grid-column: 1 / -1; }
+@media (max-width: 720px) { .sv-main { grid-template-columns: 1fr; } }
+.sv-cap { margin: 0 0 6px; font-size: 0.7rem; letter-spacing: 0.12em; color: var(--dim); border-bottom: 1px solid var(--line); padding-bottom: 3px; }
+.sv-legend { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; font-size: 0.7rem; margin-bottom: 4px; }
+.sv-key::before { content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 4px; vertical-align: -1px; background: var(--key, var(--dim)); border-radius: 2px; }
+.sv-key-arr { --key: var(--arr); }
+.sv-key-dep { --key: var(--dep); }
+.sv-note { color: var(--dim); font-size: 0.7rem; }
+.sv-none { color: var(--dim); margin: 6px 0; }
+
+.sv-chart, .sv-band { display: block; width: 100%; height: auto; }
+.sv-band { margin: 2px 0 8px; }
+.sv-chart .sv-arr { fill: var(--arr); }
+.sv-chart .sv-dep { fill: var(--dep); }
+.sv-chart .sv-grid { stroke: var(--line); stroke-width: 1; }
+.sv-chart .sv-tick { stroke: var(--dim); stroke-width: 1; }
+.sv-chart .sv-now { stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 4 3; }
+.sv-chart .sv-axis { fill: var(--dim); font-size: 11px; font-family: inherit; }
+
+.sv-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.sv-table th { text-align: left; color: var(--dim); font-weight: normal; font-size: 0.7rem; letter-spacing: 0.06em; border-bottom: 1px solid var(--line); padding: 2px 4px; }
+.sv-table td { padding: 2px 4px; border-bottom: 1px solid #21262d; white-space: nowrap; }
+.sv-table td:not(:first-child), .sv-table th:not(:first-child) { text-align: right; }
+.sv-small { margin-top: 8px; }
+.sv-air td:last-child { width: 35%; }
+.sv-meter { display: block; height: 8px; background: var(--bg); border-radius: 2px; overflow: hidden; }
+.sv-meter-fill { display: block; height: 100%; background: var(--accent); opacity: 0.8; }
