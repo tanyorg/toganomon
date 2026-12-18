@@ -161,6 +161,8 @@ class Config(Base):
         cfg = cs.load_config(self.cfg_path)
         self.assertEqual(cfg["stats"]["keep_days"], 35)
         self.assertEqual(cfg["paths"]["stats"], os.path.join(os.path.dirname(cfg["paths"]["summary"]), "stats"))
+        self.write_config('[paths]\ntracks = "/var/lib/x/tracks"\n')
+        self.assertEqual(cs.STATS_DIR, "/var/lib/x/stats")          # beside the tracks
         self.write_config('[paths]\nstats = ""\n[stats]\nkeep_days = 0\n')
         self.assertIsNone(cs.STATS_DIR)
         self.assertEqual(cs.STATS_KEEP_DAYS, 0)
@@ -187,7 +189,8 @@ class Backfill(Base):
                     "garbage\n"
                     "2026-12-02T23:59:59Z\tarr\t15\tabc123\tJAL5\t140\tA3\tadsb\n")
         with open(self.hist, "w") as f:
-            json.dump([{"t": DAY0 + 600, "hex": "abc123", "flight": "ANA1", "rwy": "15"}], f)
+            json.dump([{"t": DAY0 + 600, "hex": "abc123", "flight": "ANA1", "rwy": "15"},
+                       {"t": DAY0 - 86400, "hex": "abc123", "flight": "ANA1", "rwy": "15"}], f)   # before the log
 
     def backfill(self, force, now):
         out, sys.stdout = sys.stdout, io.StringIO()

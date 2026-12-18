@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <title>STATS · toganomon</title>
+    <link rel="icon" type="image/svg+xml" href="favicon.svg">
+    <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+    <link rel="apple-touch-icon" href="apple-touch-icon.png">
+    <link rel="stylesheet" href="statsview.css?v=121dd087">
+</head>
+<body class="sv-body">
+    <!-- the daily statistics (toganomon.py update_stats); ?tz= another time zone, ?date=YYYY-MM-DD a day -->
+    <div id="sv"></div>
+    <script src="statsview.js?v=49b8e8ed"></script>
+    <script>
+        StatsView.mount(document.getElementById('sv'), {
+            base: '/toganomon/stats/',
+            timeZone: new URLSearchParams(location.search).get('tz') || undefined,
+        });
+    </script>
+</body>
+</html>

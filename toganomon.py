@@ -104,7 +104,7 @@ those files where the receiver lost aircraft (tracks/coverage.json).
 
 Daily statistics for the console's STATS page (update_stats):
 <stats>/stats-YYYY-MM-DD.json per UTC day ([paths] stats, default stats/
-next to the summary, "" turns it off): the arrivals and departures in
+next to tracks/, else next to the summary; "" turns it off): the arrivals and departures in
 5-minute bins by runway (MLAT ones apart), the movements by airline (the
 first three letters of an airline callsign) in the same bins and the
 go-arounds. Each run
@@ -265,7 +265,7 @@ DEFAULTS = {
         "aircraft_db": None,
         "airports": None,
         "tracks": None,             # default: tracks/ next to the summary
-        "stats": None,              # default: stats/ next to the summary
+        "stats": None,              # default: stats/ next to tracks/ (else next to the summary)
     },
 }
 RUNWAY_DEFAULTS = {"gate_along_km": 6.0, "gate_cross_km": 1.0, "length_m": None}
@@ -450,7 +450,8 @@ def parse_config(doc, airports=None):
     elif p["tracks"] == "":
         p["tracks"] = None
     if p["stats"] is None:
-        p["stats"] = os.path.join(os.path.dirname(p["summary"]), "stats")
+        # beside the saved tracks, which are kept on disk (a Pi has the summary in RAM)
+        p["stats"] = os.path.join(os.path.dirname(p["tracks"] or p["summary"]), "stats")
     elif p["stats"] == "":
         p["stats"] = None
     return cfg
@@ -2331,7 +2332,7 @@ def parse_movement_line(line):
 
 def stats_from_log(lines, history):
     """Day files built from the movements log lines and the go-around
-    history: {day: doc}, last_run unset."""
+    history (on the days the log has): {day: doc}, last_run unset."""
     docs = {}
     for line in lines:
         mv = parse_movement_line(line)
@@ -2341,10 +2342,11 @@ def stats_from_log(lines, history):
         day = stats_day(t)
         doc = docs.get(day) or docs.setdefault(day, stats_new(day))
         stats_add_movement(doc, t, kind, rwy, flight, src)
+    # go-arounds only on days the log has: a day before it would show
+    # go-arounds without the arrivals they are counted against
     for g in history or []:
-        if isinstance(g, dict) and _isnum(g.get("t")):
-            day = stats_day(g["t"])
-            stats_add_go_around(docs.get(day) or docs.setdefault(day, stats_new(day)), g)
+        if isinstance(g, dict) and _isnum(g.get("t")) and stats_day(g["t"]) in docs:
+            stats_add_go_around(docs[stats_day(g["t"])], g)
     return docs
 
 
