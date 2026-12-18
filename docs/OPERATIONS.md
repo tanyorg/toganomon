@@ -107,8 +107,10 @@ not pulled) fetches them.
   (`counts.adsb` / `counts.mlat`, `{arr|dep: {runway: [288 counts]}}`),
   `airlines` (`{code: [[bin, arr, dep, arr MLAT, dep MLAT], ...]}`, code
   the callsign's first three letters, `?` none, `*` not an airline's),
-  `go_arounds` (`t`, `hex`, `flight`, `rwy`) and `last_run`, the last run
-  that added to it. Read by the STATS page.
+  `go_arounds` (`t`, `hex`, `flight`, `rwy`), `last_run`, the last run
+  that added to it, and `written`, for each UTC hour (24) the last run
+  that added to that hour (`null`: none; the STATS page's CREATED / UPDATED
+  time). Read by the STATS page.
 - `stats/days.json`: `keep_days`, `bin_s` and the UTC days with a day file.
 - `tracks/days.json`: `keep_days` and the UTC days with a day file, for
   TRACK 3D's day list (rewritten only when it changes).

@@ -159,7 +159,11 @@ seen only by MLAT are not counted: they show as MLAT ONLY under the tiles.
 
 `stats.html`, opened by DETAIL ↗ in LAST 24H: one day, 00:00 to 24:00 in
 the browser's time zone (`?tz=` another one, `?date=YYYY-MM-DD` a day).
-Today's grows every minute; ◀ ▶ and the list pick another day.
+Today's grows every minute; ◀ ▶ and the list pick another day. Top
+right, today's numbers say when they were last added to (`UPDATED
+2026-12-18 11:09:01 JST`); a day that is over says when it was complete
+(`CREATED ...`: the last time a movement or go-around of that day was
+written, a few minutes after midnight, or when `--stats-backfill` made it).
 
 - **Tiles**: arrivals and departures (ADS-B; the MLAT ones as `+n MLAT`
   under them, as in LAST 24H), their total, go-arounds with the rate per

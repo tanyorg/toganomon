@@ -106,6 +106,27 @@ t('runway changes: the runway with the most in a bin, ties kept', () => {
     assert.deepStrictEqual(S.runwayChanges({ 16: [1, 1] }, [0, 300]), []);
 });
 
+t('written: the latest hour of the local day, CREATED once the day is over', () => {
+    const w1 = new Array(24).fill(null), w2 = new Array(24).fill(null);
+    w1[14] = D1 + 50000;          // 14Z of 12-01: 23 JST of 12-01, not 12-02
+    w1[15] = D1 + 60000;          // 15Z: 00 JST of 12-02
+    w2[14] = D2 + 51000;          // 14Z of 12-02: 23 JST of 12-02
+    w2[15] = D2 + 99999;          // 15Z of 12-02: the next JST day
+    const a = Object.assign(doc('2026-12-01', D1, {}, {}, [], D1 + 1), { written: w1 });
+    const b = Object.assign(doc('2026-12-02', D2, {}, {}, [], D2 + 99999), { written: w2 });
+    const r = S.dayRange('2026-12-02', JST);
+    const g = S.aggregate([a, b], r.start, r.end);
+    assert.strictEqual(g.written, D2 + 51000);
+    assert.deepStrictEqual(S.stampOf(g, r, r.end, undefined), { label: 'CREATED', t: D2 + 51000 });
+    assert.deepStrictEqual(S.stampOf(g, r, r.end - 1, undefined), { label: 'UPDATED', t: D2 + 51000 });
+    assert.strictEqual(S.stampOf(g, r, r.end, false).label, 'UPDATED');        // as saved
+    // files from before "written": their last run
+    const old = S.aggregate([doc('2026-12-02', D2, {}, {}, [], D2 + 7)], r.start, r.end);
+    assert.deepStrictEqual(S.stampOf(old, r, r.end, undefined), { label: 'CREATED', t: D2 + 7 });
+    assert.strictEqual(S.stampOf(S.aggregate([], r.start, r.end), r, r.end), null);
+    assert.strictEqual(S.fullTime(D2 + 51000, JST), '2026-12-02 23:10:00');
+});
+
 t('labels and the go-around rate', () => {
     assert.strictEqual(S.airlineLabel('ANA'), 'ANA');
     assert.strictEqual(S.airlineLabel('?'), 'NO CALLSIGN');
@@ -117,6 +138,7 @@ t('labels and the go-around rate', () => {
 t('SAVE: the data, the name and the page', () => {
     const d = S.saveData({ date: '2026-12-02', timeZone: JST, icao: 'RJFF', docs: [doc('2026-12-01', D1, {}), null] });
     assert.strictEqual(d.docs.length, 1);
+    assert.strictEqual(d.final, false);
     assert.ok(S.validSaved(d));
     assert.strictEqual(S.validSaved({ format: 'x' }), null);
     assert.strictEqual(S.saveName('RJFF', '2026-12-02'), 'stats-RJFF-2026-12-02.html');

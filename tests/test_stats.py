@@ -90,6 +90,14 @@ class DayFile(Base):
         cs.stats_add_movement(d, DAY0 + 4000, "arr", "15", "ANA6", "adsb")
         self.assertEqual(d["airlines"]["ANA"], [[0, 2, 0, 0, 1], [13, 1, 0, 0, 0]])
 
+    def test_written_on_an_older_file(self):
+        d = cs.stats_new("2026-12-01")
+        del d["written"]                                    # a file from before written
+        cs.stats_add_movement(d, DAY0 + 7200, "arr", "15", "ANA1", "adsb", stamp=DAY0 + 7300)
+        cs.stats_add_movement(d, DAY0 + 7200, "taxi", "15", "ANA1", "adsb", stamp=DAY0 + 9999)   # not counted
+        self.assertEqual(d["written"][2], DAY0 + 7300)
+        self.assertEqual(sum(x is not None for x in d["written"]), 1)
+
     def test_go_arounds_once(self):
         d = cs.stats_new("2026-12-01")
         self.assertTrue(cs.stats_add_go_around(d, {"t": DAY0 + 500, "hex": "abc123", "flight": "ANA1", "rwy": "15"}))
@@ -113,6 +121,10 @@ class Update(Base):
         self.assertEqual(sum(d["counts"]["adsb"]["dep"]["33"]), 1)
         self.assertEqual(len(d["go_arounds"]), 1)
         self.assertEqual(self.doc("2026-12-01")["last_run"], DAY1 + 200)     # left alone
+        # written: the last run that added to each UTC hour
+        w = self.doc("2026-12-02")["written"]
+        self.assertEqual((w[0], w[1], len(w)), (DAY1 + 300, None, 24))
+        self.assertEqual(self.doc("2026-12-01")["written"][0], DAY1 + 200)
         self.assertEqual(cs.update_stats(self.out, [], [], DAY1 + 360), [])
 
     def test_a_rebuilt_state_adds_only_after_last_run(self):
@@ -213,6 +225,7 @@ class Backfill(Base):
             d = json.load(f)
         self.assertEqual((d["counts"]["adsb"]["arr"]["15"][0], d["counts"]["mlat"]["dep"]["33"][1]), (1, 1))
         self.assertEqual((len(d["go_arounds"]), d["last_run"]), (1, DAY1 + 3600))
+        self.assertEqual(d["written"], [DAY1 + 3600] + [None] * 23)     # the backfill wrote hour 0
         self.assertEqual(d["airlines"], {"ANA": [[0, 1, 0, 0, 0]], "?": [[1, 0, 0, 0, 1]]})
         # a live day file is kept without --force, replaced with it
         cs.update_stats(out, [mv(DAY1 + 7200, flight="SKY1")], [], DAY1 + 7300)
