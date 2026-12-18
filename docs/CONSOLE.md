@@ -470,6 +470,9 @@ Pocket.start({
     chime: () => GoAroundView.chime(),   // what a new go-around plays
     name: 'my-pocket', version: '1.0',   // the foot; name: null leaves #pkVer to the page
     rows: 5,                         // MOVEMENTS shown, 1 to 50 (default 5)
+    routes: { base: '/routes/' },    // optional, with routes.js loaded: a ROUTE
+    icao: 'RJFF',                    //   column (the whole route); default: the
+                                     //   airport of go-arounds.json
 });
 ```
 
