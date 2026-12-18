@@ -62,6 +62,11 @@
         return t;
     }
 
+    // "YYYY-MM-DD Fri": a date with its day of the week
+    function dayLabel(date) {
+        return `${date} ${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Date(dateEpoch(date) * 1000).getUTCDay()]}`;
+    }
+
     // the local day [start, end) of date
     function dayRange(date, timeZone) {
         return { start: dayStart(date, timeZone), end: dayStart(addDays(date, 1), timeZone) };
@@ -255,7 +260,7 @@
     }
 
     const StatsView = {
-        zoneOffset, localDate, addDays, dayStart, dayRange, utcDays, localDates, aggregate, runwayChanges,
+        zoneOffset, localDate, addDays, dayLabel, dayStart, dayRange, utcDays, localDates, aggregate, runwayChanges,
         stampOf, fullTime, airlineLabel, gaRate, saveData, validSaved, offlineHtml, saveName,
     };
     if (typeof module !== 'undefined' && module.exports) {
@@ -310,9 +315,14 @@
         save.title = 'save this day as one HTML file (works offline)';
         const updated = node('span', 'sv-updated');
         const nav = node('div', 'sv-nav');
-        nav.append(prev, pick, next, zone);
+        // a SAVE file: the day as text where the picker is, and SAVED
+        const dayText = node('span', 'sv-date');
+        const savedTag = node('span', 'sv-saved', 'SAVED');
+        savedTag.title = 'a saved file: the numbers as they were when it was saved';
+        nav.append(prev, pick, next, dayText, savedTag, zone);
         bar.append(title, nav, updated, save);
         if (saved) { prev.hidden = next.hidden = pick.hidden = save.hidden = true; }
+        else { dayText.hidden = savedTag.hidden = true; }
 
         const tiles = node('div', 'sv-tiles');
         const body = node('div', 'sv-main');
@@ -598,6 +608,7 @@
 
         if (saved) {
             date = saved.date;
+            dayText.textContent = dayLabel(date);
             docs = saved.docs;
             dates = [date];
             render();

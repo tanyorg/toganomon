@@ -13,6 +13,8 @@
 .sv-title { margin: 0; font-size: 1rem; letter-spacing: 0.12em; color: var(--accent); }
 .sv-nav { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .sv-zone, .sv-updated { color: var(--dim); font-size: 0.75rem; }
+.sv-date { font-size: 0.95rem; font-weight: bold; letter-spacing: 0.04em; }
+.sv-saved { font-size: 0.65rem; letter-spacing: 0.1em; color: var(--accent); border: 1px solid var(--accent); border-radius: 3px; padding: 0 5px; }
 .sv-updated { margin-left: auto; }
 .sv-btn, .sv-pick {
     background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 4px;
