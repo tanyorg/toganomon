@@ -325,8 +325,10 @@ this flight from readsb's traces.
     threshold; any other to the final's entry 10 NM out on the centreline
     and 10 NM on, so one on a downwind abeam the field comes after one on
     a 10 km final. The runway in use is the one an arrival was last seen
-    on a final for (until then, whichever is shorter). It follows the
-    arrival as 2 does; with none, one picked as SKY picks.
+    on a final for (until then, whichever is shorter). An arrival not
+    heard for up to 30 seconds still counts where it was last heard (low
+    on a final, positions come seldom). It follows the arrival as 2 does;
+    with none, one picked as SKY picks.
   - **FIXED** keeps the camera where it is when picked and only turns it,
     to the flights 2 would pick, with a narrower view for one far off. A
     box shows the camera's latitude, longitude and height above the sea;

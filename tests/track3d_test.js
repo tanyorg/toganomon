@@ -807,6 +807,11 @@ t('nextList: the arrivals by the routes, the next first; one on a final sets the
     assert.strictEqual(n.list[0].final, true);
     assert.deepStrictEqual(T.nextList(doc, Object.assign({}, o, { done: new Map([['aaaaa2', 1]]) })).list.map(x => x.a.hex), ['aaaaa1']);
     assert.deepStrictEqual(T.nextList(doc, Object.assign({}, o, { routes: null })).list, []);
+    // one not heard for a while (low on a final) stays, up to NEXT_STALE_S
+    doc.aircraft[1].seen_pos = T.NEXT_STALE_S - 1;
+    assert.strictEqual(T.nextList(doc, o).list[0].a.hex, 'aaaaa2');
+    doc.aircraft[1].seen_pos = T.NEXT_STALE_S + 1;
+    assert.deepStrictEqual(T.nextList(doc, o).list.map(x => x.a.hex), ['aaaaa1']);
 });
 t('replayAim: a recorded sample: its track and flight path angle; level when slow', () => {
     const m = T.COCKPIT_MIN_GS_KT, x = T.COCKPIT_FPA_MAX;

@@ -231,6 +231,8 @@
                                       //     its way to go is to the threshold
     const NEXT_ENTRY_NM = 10;         // ... else to the final's entry this far out on the centreline,
                                       //     and this far again
+    const NEXT_STALE_S = 30;          // ... one not heard this long still counts, where last heard
+                                      //     (low on a final, positions come seldom)
     const AIRPORT_FOV = [42, 10];     // FIXED: the view's angle (deg) near and far (fixedFov),
     const AIRPORT_FOV_KM = [10, 40];  //     from and to this far
     const EYE_MAX_KM = 300;           //     its box: a place at most this far from the ground's centre,
@@ -1201,10 +1203,11 @@
     // TOUR's candidates in a live aircraft.json: in the air (alt_baro a
     // number, not "ground"), an ADS-B position at most 5 s old, not the one
     // shown (nowHex) nor one of the recent ones
-    function tourCandidates(doc, nowHex, recent) {
+    function tourCandidates(doc, nowHex, recent, staleS) {
         const skip = new Set([nowHex].concat(recent || []).filter(Boolean).map(h => String(h).toLowerCase()));
+        const stale = isNum(staleS) ? staleS : 5;
         return (doc && Array.isArray(doc.aircraft) ? doc.aircraft : []).filter(a => a && typeof a.hex === 'string'
-            && /^[0-9a-f]{6}$/i.test(a.hex) && isNum(a.lat) && isNum(a.lon) && isNum(a.seen_pos) && a.seen_pos <= 5
+            && /^[0-9a-f]{6}$/i.test(a.hex) && isNum(a.lat) && isNum(a.lon) && isNum(a.seen_pos) && a.seen_pos <= stale
             && isNum(a.alt_baro) && !skip.has(a.hex.toLowerCase())
             // ADS-B positions only: MLAT ones jitter, the line is not worth watching
             && !(Array.isArray(a.mlat) && a.mlat.includes('lat')) && a.type !== 'mlat');
@@ -1306,7 +1309,8 @@
     // doc: aircraft.json; o: { arp, icao, runways (go-arounds.json's), routes
     // (a Routes.create()), use (the landing direction in use, a true track,
     // or null), done (Map hex -> ms: left out) }. The arrivals as flightKind
-    // has them (AIRPORT3_ARR_KM, ADS-B as tourCandidates), the least way to
+    // has them (AIRPORT3_ARR_KM, ADS-B as tourCandidates, heard within
+    // NEXT_STALE_S), the least way to
     // go first (nextRank on use; an arrival on a final sets use first).
     // -> { list: [{ a, kind: 'arr', d (km to go), final }], use }
     function nextList(doc, o) {
@@ -1314,7 +1318,7 @@
         const rt = o && o.routes;
         if (!o || !Array.isArray(o.arp) || !o.icao || !Array.isArray(o.runways) || !rt) return out;
         const arr = [];
-        for (const a of tourCandidates(doc, null, [])) {
+        for (const a of tourCandidates(doc, null, [], NEXT_STALE_S)) {
             const legs = a.flight ? rt.get(a.flight) : null;
             if (!Array.isArray(legs)) continue;
             const check = rt.check(legs, { lat: a.lat, lon: a.lon, track: a.track });
@@ -1460,7 +1464,7 @@
     const Track3D = {
         cockpitAim, turnTo, COCKPIT_MIN_GS_KT, COCKPIT_FPA_MAX, COCKPIT_STALE_S, COCKPIT_LOST_S,
         rideMoving, rideKeep, RIDE_MIN_GS_KT, RIDE_SLOW_S, TOUR_S, replayAim,
-        flightKind, nextList, nextRank, AIRPORT3_ARR_KM, NEXT_FINAL_DEG, NEXT_FINAL_KM, NEXT_ENTRY_NM, fixedFov, sceneToGeo, geoToScene, mapAirports, inGroup, runwaySeg, eyeAltMin, eyeAltOk, EYE_MAX_M, AIRPORT_ARR_KM, AIRPORT_DEP_KM, AIRPORT_FOV, AIRPORT_FOV_KM,
+        flightKind, nextList, nextRank, NEXT_STALE_S, AIRPORT3_ARR_KM, NEXT_FINAL_DEG, NEXT_FINAL_KM, NEXT_ENTRY_NM, fixedFov, sceneToGeo, geoToScene, mapAirports, inGroup, runwaySeg, eyeAltMin, eyeAltOk, EYE_MAX_M, AIRPORT_ARR_KM, AIRPORT_DEP_KM, AIRPORT_FOV, AIRPORT_FOV_KM,
         airportLines, AIRPORT_EXT_NM, NM_KM,
         tourCandidates, tourWeight, tourChoose, TOUR_LIVELY,
         liveArp, validateRecord, mlatPos, noMlatDoc, noMlatRecord, parseLines, parseFile, saveDoc, saveName, offlineHtml, dayName, dayOptions, localDay, zoneOffset, partnerOf, gaKeys, missedMarks, missedArrival, panelsStep, chainOf, reframe,
