@@ -165,9 +165,17 @@
             const rows = recent(doc, rowsOf(o.rows));
             const routes = !!(rt && rt.ready());
             $('pkMv').classList.toggle('pk-routes', routes);
+            // No day lines (they would cost a row): a line where the day
+            // changes, and the times of earlier days dimmed.
+            const today = M().dayText(Date.now() / 1000, o.timeZone);
+            let prev = null;
             $('pkMv').replaceChildren(...(rows.length ? rows.map(m => {
                 const c = M().cells(m, o.timeZone);
-                const r = el('div', `pk-mv mv-${m.kind}` + (m.src === 'mlat' ? ' pk-mlat' : ''));
+                const day = M().dayText(m.t, o.timeZone);
+                const r = el('div', `pk-mv mv-${m.kind}` + (m.src === 'mlat' ? ' pk-mlat' : '')
+                    + (day !== today ? ' pk-old' : '') + (prev !== null && day !== prev ? ' pk-newday' : ''));
+                r.title = day;
+                prev = day;
                 for (const k of ['time', 'dir', 'rwy', 'flight', 'type', 'reg', 'src']) {
                     r.appendChild(el('span', 'pk-' + k, c[k]));
                     if (k === 'flight' && routes) r.appendChild(routeEl(m));
