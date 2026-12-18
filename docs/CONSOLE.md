@@ -182,7 +182,8 @@ written, a few minutes after midnight, or when `--stats-backfill` made it).
 - **GO-AROUNDS**: time, flight and runway.
 
 **SAVE** writes the day shown as one HTML file that opens without the
-server (the numbers only: no positions). The page reads
+server (the numbers only: no positions). It shows the day and **SAVED**
+where the day picker is, and CREATED / UPDATED as when it was saved. The page reads
 `/toganomon/stats/` (toganomon.py's daily statistics, `[stats]` in
 [INSTALL.md](INSTALL.md#stats-defaults)); days before toganomon wrote
 them can be made from the movements log with `--stats-backfill`.

@@ -128,6 +128,8 @@ t('written: the latest hour of the local day, CREATED once the day is over', () 
 });
 
 t('labels and the go-around rate', () => {
+    assert.strictEqual(S.dayLabel('2026-12-04'), '2026-12-04 Fri');
+    assert.strictEqual(S.dayLabel('2027-01-03'), '2027-01-03 Sun');
     assert.strictEqual(S.airlineLabel('ANA'), 'ANA');
     assert.strictEqual(S.airlineLabel('?'), 'NO CALLSIGN');
     assert.strictEqual(S.airlineLabel('*'), 'OTHER CALLSIGN');
