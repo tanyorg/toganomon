@@ -106,8 +106,9 @@ Daily statistics for the console's STATS page (update_stats):
 <stats>/stats-YYYY-MM-DD.json per UTC day ([paths] stats, default stats/
 next to tracks/, else next to the summary; "" turns it off): the arrivals and departures in
 5-minute bins by runway (MLAT ones apart), the movements by airline (the
-first three letters of an airline callsign) in the same bins and the
-go-arounds. Each run
+first three letters of an airline callsign) in the same bins, the
+go-arounds, and for each UTC hour when it was last written (so a page can
+tell when a day was complete). Each run
 adds the movements and go-arounds that are new since the last one, so a
 day file grows through its day and is left alone after it. Day files
 older than [stats] keep_days (35; 0 keeps them all) are deleted;
@@ -2180,11 +2181,24 @@ def stats_new(day):
     """An empty day file for "YYYY-MM-DD"."""
     y, m, d = (int(x) for x in day.split("-"))
     return {"v": STATS_VERSION, "icao": ICAO, "day": day, "t0": calendar.timegm((y, m, d, 0, 0, 0)),
-            "bin_s": STATS_BIN_S, "last_run": None,
+            "bin_s": STATS_BIN_S, "last_run": None, "written": [None] * 24,
             "counts": {"adsb": {}, "mlat": {}}, "airlines": {}, "go_arounds": []}
 
 
-def stats_add_movement(doc, t, kind, rwy, flight, src):
+def stats_stamp(doc, t, stamp):
+    """Note in written that the UTC hour of t got something at stamp (a run's
+    time): a page tells when a part of the day was last written from it."""
+    if stamp is None:
+        return
+    h = int((t - doc["t0"]) // 3600)
+    w = doc.get("written")
+    if not isinstance(w, list) or len(w) != 24:
+        w = doc["written"] = [None] * 24
+    if 0 <= h < 24:
+        w[h] = stamp
+
+
+def stats_add_movement(doc, t, kind, rwy, flight, src, stamp=None):
     """Count one movement in its day file: its bin, under its source,
     kind and runway; under its airline, the row of its bin [bin, arr, dep,
     arr MLAT, dep MLAT] (bins with none have no row), so a page can sum
@@ -2205,9 +2219,10 @@ def stats_add_movement(doc, t, kind, rwy, flight, src):
         rows.append(row)
         rows.sort(key=lambda r: r[0])
     row[(1 if kind == "arr" else 2) + (2 if src == "mlat" else 0)] += 1
+    stats_stamp(doc, t, stamp)
 
 
-def stats_add_go_around(doc, ga):
+def stats_add_go_around(doc, ga, stamp=None):
     """Add a go-around ({t, hex, flight, rwy}) unless the day has it (the
     same aircraft within a minute). True if added."""
     t, hx = ga.get("t"), ga.get("hex")
@@ -2218,6 +2233,7 @@ def stats_add_go_around(doc, ga):
     doc["go_arounds"].append({"t": round(t, 1), "hex": hx, "flight": ga.get("flight") or None,
                               "rwy": ga.get("rwy")})
     doc["go_arounds"].sort(key=lambda g: g["t"])
+    stats_stamp(doc, t, stamp)
     return True
 
 
@@ -2258,10 +2274,10 @@ def update_stats(out_dir, moves, gas, now, rebuilt=False):
         for m in sorted(ms, key=lambda m: m[0]):
             if _isnum(after) and m[0] <= after:
                 continue
-            stats_add_movement(doc, m[0], m[1], m[2], m[4] if len(m) > 4 else None, move_src(m))
+            stats_add_movement(doc, m[0], m[1], m[2], m[4] if len(m) > 4 else None, move_src(m), now)
             changed = True
         for g in gs:
-            changed = stats_add_go_around(doc, g) or changed
+            changed = stats_add_go_around(doc, g, now) or changed
         if changed:
             doc["last_run"] = now
             write_atomic(path, json.dumps(doc, separators=(",", ":")))
@@ -2330,9 +2346,10 @@ def parse_movement_line(line):
     return (t, f[1], f[2], f[3], None if f[4] == "-" else f[4], "mlat" if len(f) > 7 and f[7] == "mlat" else "adsb")
 
 
-def stats_from_log(lines, history):
+def stats_from_log(lines, history, stamp=None):
     """Day files built from the movements log lines and the go-around
-    history (on the days the log has): {day: doc}, last_run unset."""
+    history (on the days the log has): {day: doc}, last_run unset; the
+    hours with something written at stamp."""
     docs = {}
     for line in lines:
         mv = parse_movement_line(line)
@@ -2341,12 +2358,12 @@ def stats_from_log(lines, history):
         t, kind, rwy, _hx, flight, src = mv
         day = stats_day(t)
         doc = docs.get(day) or docs.setdefault(day, stats_new(day))
-        stats_add_movement(doc, t, kind, rwy, flight, src)
+        stats_add_movement(doc, t, kind, rwy, flight, src, stamp)
     # go-arounds only on days the log has: a day before it would show
     # go-arounds without the arrivals they are counted against
     for g in history or []:
         if isinstance(g, dict) and _isnum(g.get("t")) and stats_day(g["t"]) in docs:
-            stats_add_go_around(docs[stats_day(g["t"])], g)
+            stats_add_go_around(docs[stats_day(g["t"])], g, stamp)
     return docs
 
 
@@ -2372,7 +2389,7 @@ def stats_backfill(force, now=None):
     if history is None:
         print(f"cannot read {GA_HISTORY}", file=sys.stderr)
         return 1
-    docs = stats_from_log(lines, history)
+    docs = stats_from_log(lines, history, now)
     have = set(stats_days(STATS_DIR))
     wrote = kept = 0
     for day, doc in sorted(docs.items()):

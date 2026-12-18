@@ -100,7 +100,9 @@
     // arr / dep (ADS-B, per bin), rwyBins {rwy: per bin}, runways [{rwy,
     // arr, dep}], arr, dep, mlatArr, mlatDep, airlines [{code, arr, dep,
     // arrMlat, depMlat, total}] most first, goArounds [{t, hex, flight,
-    // rwy}], changes [{t, from, to}], last (the latest last_run) }.
+    // rwy}], changes [{t, from, to}], last (the latest last_run), written
+    // (the latest time an hour of this day was written: the day files'
+    // "written", null in files without it) }.
     function aggregate(docs, start, end) {
         docs = (docs || []).map(validDoc).filter(Boolean).sort((a, b) => a.t0 - b.t0);
         const binS = docs.length ? docs[0].bin_s : 300;
@@ -108,7 +110,7 @@
         const times = Array.from({ length: n }, (_, i) => start + i * binS);
         const arr = new Array(n).fill(0), dep = new Array(n).fill(0);
         const rwyBins = {}, byRwy = {}, air = {};
-        let mlatArr = 0, mlatDep = 0, last = null;
+        let mlatArr = 0, mlatDep = 0, last = null, written = null;
         const gas = [];
         // the bin of the page for bin i of a day file, or -1 outside the day
         const at = (doc, i) => {
@@ -117,6 +119,12 @@
         };
         for (const doc of docs) {
             if (isNum(doc.last_run) && (last === null || doc.last_run > last)) last = doc.last_run;
+            if (Array.isArray(doc.written)) {
+                doc.written.forEach((w, h) => {
+                    const t = doc.t0 + h * 3600;
+                    if (isNum(w) && t < end && t + 3600 > start && (written === null || w > written)) written = w;
+                });
+            }
             for (const src of ['adsb', 'mlat']) {
                 const s = doc.counts[src] || {};
                 for (const kind of ['arr', 'dep']) {
@@ -158,7 +166,7 @@
         const sum = v => v.reduce((x, y) => x + y, 0);
         return {
             bin_s: binS, times, arr, dep, rwyBins, runways, airlines, goArounds: gas,
-            arrTotal: sum(arr), depTotal: sum(dep), mlatArr, mlatDep, last,
+            arrTotal: sum(arr), depTotal: sum(dep), mlatArr, mlatDep, last, written,
             changes: runwayChanges(rwyBins, times),
         };
     }
@@ -182,6 +190,24 @@
         return out;
     }
 
+    // What the page says the numbers are as of: a day over is CREATED (its
+    // numbers are final), today's UPDATED; at the latest time the day was
+    // written (an older file: its last run). final: as saved (a SAVE file),
+    // else from now. -> { label, t } or null when nothing was written.
+    function stampOf(a, range, now, final) {
+        const t = isNum(a.written) ? a.written : a.last;
+        if (!isNum(t)) return null;
+        const done = typeof final === 'boolean' ? final : now >= range.end;
+        return { label: done ? 'CREATED' : 'UPDATED', t };
+    }
+
+    // "YYYY-MM-DD HH:MM:SS" in timeZone
+    function fullTime(t, timeZone) {
+        const d = new Date((t + zoneOffset(t, timeZone)) * 1000);
+        return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())} `
+            + `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}`;
+    }
+
     // the airline label: "?" no callsign, "*" a callsign that is not an airline's
     function airlineLabel(code) {
         return code === '?' ? 'NO CALLSIGN' : code === '*' ? 'OTHER CALLSIGN' : code;
@@ -194,9 +220,10 @@
 
     // ---------- SAVE ----------
 
+    // o.final: the day was over when saved (CREATED in the file, else UPDATED)
     function saveData(o) {
         return { format: FORMAT, version: VERSION, date: o.date, timeZone: o.timeZone, icao: o.icao || null,
-            docs: (o.docs || []).map(validDoc).filter(Boolean) };
+            final: !!o.final, docs: (o.docs || []).map(validDoc).filter(Boolean) };
     }
 
     // a saved file's data, or null
@@ -229,7 +256,7 @@
 
     const StatsView = {
         zoneOffset, localDate, addDays, dayStart, dayRange, utcDays, localDates, aggregate, runwayChanges,
-        airlineLabel, gaRate, saveData, validSaved, offlineHtml, saveName,
+        stampOf, fullTime, airlineLabel, gaRate, saveData, validSaved, offlineHtml, saveName,
     };
     if (typeof module !== 'undefined' && module.exports) {
         module.exports = StatsView;
@@ -407,7 +434,10 @@
             const now = Date.now() / 1000;
             setTitle();
             zone.textContent = `${zoneName(timeZone, range.start)} · ${timeZone}`;
-            updated.textContent = a.last ? `UPDATED ${hhmm(a.last, timeZone)}` : '';
+            const st = stampOf(a, range, now, saved && typeof saved.final === 'boolean' ? saved.final : undefined);
+            updated.textContent = st ? `${st.label} ${fullTime(st.t, timeZone)} ${zoneName(timeZone, st.t)}` : '';
+            updated.title = st && st.label === 'CREATED' ? 'the day is over: when its numbers were last written'
+                : st ? 'when the numbers were last added to' : '';
             const rate = gaRate(a.goArounds.length, a.arrTotal);
             const named = a.airlines.filter(x => x.code !== '?' && x.code !== '*');
             tiles.replaceChildren(
@@ -550,7 +580,7 @@
             try {
                 const [css, script] = await Promise.all([text(new URL('statsview.css', SELF)), text(SELF)]);
                 const html = offlineHtml({ title: `${icao ? icao + ' · ' : ''}STATS · ${date}`, css, script,
-                    data: saveData({ date, timeZone, icao, docs }) });
+                    data: saveData({ date, timeZone, icao, docs, final: Date.now() / 1000 >= dayRange(date, timeZone).end }) });
                 const a = document.createElement('a');
                 a.href = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
                 a.download = saveName(icao, date);
