@@ -36,6 +36,11 @@
     const H = () => need('Header', './header.js');
 
     // the newest movements of movements.json, newest first
+    // the rows option: a whole number from 1 to 50, else the default
+    function rowsOf(v) {
+        return Number.isInteger(v) && v >= 1 && v <= 50 ? v : ROWS;
+    }
+
     function recent(doc, n = ROWS) {
         return M().view(doc, 'ALL').rows.slice().sort((a, b) => b.t - a.t).slice(0, n);
     }
@@ -137,7 +142,7 @@
         // MOVEMENTS: the last few, each new one landing or taking off on the dial
         let lastDoc = null;
         function drawMovements(doc) {
-            const rows = recent(doc);
+            const rows = recent(doc, rowsOf(o.rows));
             $('pkMv').replaceChildren(...(rows.length ? rows.map(m => {
                 const c = M().cells(m, o.timeZone);
                 const r = el('div', `pk-mv mv-${m.kind}` + (m.src === 'mlat' ? ' pk-mlat' : ''));
@@ -183,7 +188,7 @@
         setInterval(loadMovements, POLL_MS);
     }
 
-    const Pocket = { recent, gaStrip, wxRows, start };
+    const Pocket = { recent, rowsOf, gaStrip, wxRows, start };
     if (typeof module !== 'undefined' && module.exports) {
         module.exports = Pocket;
     } else {
