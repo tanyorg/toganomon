@@ -756,6 +756,36 @@ t('flightKind: arrivals 5-60 km, departures 2-40 km, by the route', () => {
     assert.strictEqual(T.flightKind(at(30), ARP, 'RJFF', null, null), null);
     assert.strictEqual(T.flightKind(at(30), ARP, 'RJFF', ['RJFF', 'RKSI', 'RJFF'], true), 'arr');   // a round trip
 });
+t('flightKind: view 3 takes arrivals from the runway on (arrKm)', () => {
+    const at = km => ({ hex: 'abc123', lat: ARP[0] + km / 111.2, lon: ARP[1] });
+    assert.strictEqual(T.flightKind(at(1), ARP, 'RJFF', ['RJTT', 'RJFF'], true, T.AIRPORT3_ARR_KM), 'arr');
+    assert.strictEqual(T.flightKind(at(65), ARP, 'RJFF', ['RJTT', 'RJFF'], true, T.AIRPORT3_ARR_KM), null);
+});
+t('nextRank: the way to go, to the threshold on a final, else by the final entry', () => {
+    const rws = [{ ends: ['16', '34'], true_track: 150, center: ARP, length_m: 2800 }];
+    // s km short of the centre along a landing on track tt, x km to its right
+    const pt = (tt, s, x, track) => {
+        const a = tt * Math.PI / 180, n = -s * Math.cos(a) - x * Math.sin(a), e = -s * Math.sin(a) + x * Math.cos(a);
+        return { lat: ARP[0] + n / 111.2, lon: ARP[1] + e / (111.2 * Math.cos(ARP[0] * Math.PI / 180)), track };
+    };
+    const near = (v, w) => assert.ok(Math.abs(v - w) < 0.1, `${v} vs ${w}`);
+    const entry = T.NEXT_ENTRY_NM * T.NM_KM;
+    let r = T.nextRank(pt(150, 11.4, 0.3, 152), rws, null);            // on the final of 16, 10 km to go
+    assert.strictEqual(r.final, true); assert.strictEqual(r.track, 150); near(r.km, 10);
+    r = T.nextRank(pt(330, 6.4, -0.5, 328), rws, null);                 // on the final of 34
+    assert.strictEqual(r.track, 330); near(r.km, 5);
+    r = T.nextRank(pt(150, 0, 0, 150), rws, null);                      // over the runway: none to go
+    assert.strictEqual(r.final, true); near(r.km, 0);
+    // abeam the field on a downwind (track 330, 4 km to the side): by the entry of 16
+    r = T.nextRank(pt(150, 0, 4, 330), rws, 150);
+    assert.strictEqual(r.final, false); near(r.km, Math.hypot(1.4 + entry, 4) + entry);
+    // it comes after one on the final 10 km out, though nearer the field
+    assert.ok(r.km > T.nextRank(pt(150, 11.4, 0.3, 152), rws, 150).km);
+    // in use: only that direction counts
+    assert.strictEqual(T.nextRank(pt(330, 6.4, -0.5, 328), rws, 150).final, false);
+    assert.strictEqual(T.nextRank({ lat: 'x' }, rws, null), null);
+    assert.strictEqual(T.nextRank(pt(150, 5, 0, 150), [], null), null);
+});
 t('replayAim: a recorded sample: its track and flight path angle; level when slow', () => {
     const m = T.COCKPIT_MIN_GS_KT, x = T.COCKPIT_FPA_MAX;
     // -800 ft/min at 140 kt is about -3.2 deg (a final approach)

@@ -318,6 +318,15 @@ this flight from readsb's traces.
     airport's flights by their routes: an arrival 5–60 km out, the
     nearest first, followed for as long as it is heard (15 minutes at
     most); else a departure 2–40 km out (3 minutes at most); else one picked as SKY picks. ADS-B positions only.
+    In 3 it goes over to the arrival to land next: of the arrivals by
+    their routes up to 60 km out (from the runway on), the one with the
+    least way to go. One on a final (its track within 20° of the runway's,
+    within 1.5 km of the extended centreline) is reckoned to the
+    threshold; any other to the final's entry 10 NM out on the centreline
+    and 10 NM on, so one on a downwind abeam the field comes after one on
+    a 10 km final. The runway in use is the one an arrival was last seen
+    on a final for (until then, whichever is shorter). It follows the
+    arrival as 2 does; with none, one picked as SKY picks.
   - **FIXED** keeps the camera where it is when picked and only turns it,
     to the flights 2 would pick, with a narrower view for one far off. A
     box shows the camera's latitude, longitude and height above the sea;

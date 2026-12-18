@@ -215,13 +215,22 @@
     const AIRPORT_TOUCH_S = 3;        // ... this long after a landing touches down: back to the airport
     const AIRPORT_AGAIN_S = 300;      // ... one followed is not picked again for this long
     const AIRPORT_AIR_S = 180;        // ... one on the ground is a take-off only if not in the air this long before
-    const AIRPORT_VIEWS = 2;          // ... views at the airport: 1 its landings and take-offs, 2 its flights
+    const AIRPORT_VIEWS = 3;          // ... views at the airport: 1 its landings and take-offs, 2 its flights,
+                                      //     3 the arrival to land next
     const AIRPORT_ARR_KM = [5, 60];   // view 2: an arrival this far (km) from the reference point,
     const AIRPORT_DEP_KM = [2, 40];   //     a departure this far,
     const AIRPORT_FLIGHT_S = 180;     //     a departure followed at most this long,
     const AIRPORT_ARR_S = 900;        //     an arrival at most this long: to where it is last heard,
     const AIRPORT_STALE_S = 5;        //     its position older than this: no longer heard,
-    const AIRPORT2_TURN = 0.6;        //     the camera turning this fast (autoRotateSpeed)
+    const AIRPORT2_TURN = 0.6;        //     the camera turning this fast (autoRotateSpeed; view 3 too)
+    // view 3 (nextRank): the arrivals, as view 2's but from the runway on,
+    // the one with the least way to go first
+    const AIRPORT3_ARR_KM = [0, 60];  // ... this far (km) from the reference point
+    const NEXT_FINAL_DEG = 20;        // ... on the final: its track within this of the runway's,
+    const NEXT_FINAL_KM = 1.5;        //     this near the extended centreline, short of the far end:
+                                      //     its way to go is to the threshold
+    const NEXT_ENTRY_NM = 10;         // ... else to the final's entry this far out on the centreline,
+                                      //     and this far again
     const AIRPORT_FOV = [42, 10];     // FIXED: the view's angle (deg) near and far (fixedFov),
     const AIRPORT_FOV_KM = [10, 40];  //     from and to this far
     const EYE_MAX_KM = 300;           //     its box: a place at most this far from the ground's centre,
@@ -249,7 +258,7 @@
     const LABELS_KEY = 'toganomon.track3d.labels';
     const APT_KEY = 'toganomon.track3d.airports';    // AIRPORTS 'on' / 'off'
     const TOUR_EXAG_KEY = 'toganomon.track3d.tour.height.';  // + the TOUR choice: its HEIGHT x
-    const TOUR_EXAG = { sky: 3, airport1: 1, airport2: 1, fixed: 1 };  // ... at first
+    const TOUR_EXAG = { sky: 3, airport1: 1, airport2: 1, airport3: 1, fixed: 1 };  // ... at first
     const MLAT_KEY = 'toganomon.track3d.mlat';      // 'hide' while MLAT is off
     const LABEL_PX = 16;              // LABELS, this high on screen
     const FT_PER_HPA = 27.0;          // as toganomon.py qnh_offset_ft
@@ -1283,14 +1292,43 @@
     // 'dep' (legs start there, AIRPORT_DEP_KM) or null; legs: the routes'
     // ['RJFF', 'RJTT'] or null, check: the routes' check (false: the
     // position contradicts the route, which then counts for nothing)
-    function flightKind(ac, arp, icao, legs, check) {
+    function flightKind(ac, arp, icao, legs, check, arrKm) {
         if (!ac || !isNum(ac.lat) || !isNum(ac.lon) || !Array.isArray(arp) || !icao) return null;
         if (!Array.isArray(legs) || legs.length < 2 || check === false) return null;
         const d = Math.hypot(...enOf(ac.lat, ac.lon, arp));
         const within = (r) => d >= r[0] && d <= r[1];
-        if (legs[legs.length - 1] === icao && within(AIRPORT_ARR_KM)) return 'arr';
+        if (legs[legs.length - 1] === icao && within(arrKm || AIRPORT_ARR_KM)) return 'arr';
         if (legs[0] === icao && within(AIRPORT_DEP_KM)) return 'dep';
         return null;
+    }
+
+    // TOUR view 3: an arrival's way to go (km) to a landing, and the landing
+    // direction (true track) it is reckoned for: { km, track, final }. On a
+    // final (NEXT_FINAL_DEG, NEXT_FINAL_KM, short of the far end): to the
+    // threshold. Else to the final's entry (NEXT_ENTRY_NM out) and on.
+    // runways: go-arounds.json's ({ center, true_track, length_m }); use: the
+    // landing direction in use (a true track) or null (the shorter of all).
+    function nextRank(ac, runways, use) {
+        if (!ac || !isNum(ac.lat) || !isNum(ac.lon)) return null;
+        const entry = NEXT_ENTRY_NM * NM_KM;
+        let best = null;
+        for (const r of Array.isArray(runways) ? runways : []) {
+            if (!r || !isNum(r.true_track) || !Array.isArray(r.center) || !isNum(r.center[0]) || !isNum(r.center[1])) continue;
+            const half = (isNum(r.length_m) ? r.length_m : 0) / 2000;
+            const [n, e] = enOf(ac.lat, ac.lon, r.center);
+            for (const t of [r.true_track % 360, (r.true_track + 180) % 360]) {
+                if (isNum(use) && Math.abs(((t - use) % 360 + 540) % 360 - 180) > 1) continue;
+                const a = t * Math.PI / 180, un = Math.cos(a), ue = Math.sin(a);
+                const along = -(n * un + e * ue);           // short of the centre, along the final
+                const cross = Math.abs(n * ue - e * un);
+                const off = isNum(ac.track) ? Math.abs(((ac.track - t) % 360 + 540) % 360 - 180) : 180;
+                const final = off <= NEXT_FINAL_DEG && cross <= NEXT_FINAL_KM && along >= -half;
+                const km = final ? Math.max(0, along - half)
+                    : Math.hypot(along - half - entry, cross) + entry;
+                if (!best || km < best.km) best = { km, track: t, final };
+            }
+        }
+        return best;
     }
 
     // TOUR FIXED: the view's angle (deg) for an aircraft km away, narrower
@@ -1392,7 +1430,7 @@
     const Track3D = {
         cockpitAim, turnTo, COCKPIT_MIN_GS_KT, COCKPIT_FPA_MAX, COCKPIT_STALE_S, COCKPIT_LOST_S,
         rideMoving, rideKeep, RIDE_MIN_GS_KT, RIDE_SLOW_S, TOUR_S, replayAim,
-        flightKind, fixedFov, sceneToGeo, geoToScene, mapAirports, inGroup, runwaySeg, eyeAltMin, eyeAltOk, EYE_MAX_M, AIRPORT_ARR_KM, AIRPORT_DEP_KM, AIRPORT_FOV, AIRPORT_FOV_KM,
+        flightKind, nextRank, AIRPORT3_ARR_KM, NEXT_FINAL_DEG, NEXT_FINAL_KM, NEXT_ENTRY_NM, fixedFov, sceneToGeo, geoToScene, mapAirports, inGroup, runwaySeg, eyeAltMin, eyeAltOk, EYE_MAX_M, AIRPORT_ARR_KM, AIRPORT_DEP_KM, AIRPORT_FOV, AIRPORT_FOV_KM,
         airportLines, AIRPORT_EXT_NM, NM_KM,
         tourCandidates, tourWeight, tourChoose, TOUR_LIVELY,
         liveArp, validateRecord, mlatPos, noMlatDoc, noMlatRecord, parseLines, parseFile, saveDoc, saveName, offlineHtml, dayName, dayOptions, localDay, zoneOffset, partnerOf, gaKeys, missedMarks, missedArrival, panelsStep, chainOf, reframe,
@@ -1434,7 +1472,7 @@
   <div class="t3-tools">
     <span class="t3-grp"><button type="button" data-view="3d">3D</button><button type="button" data-view="2d" title="A plan view: one scale over the whole screen">2D</button></span>
     <span class="t3-grp"><button type="button" class="t3-codes" hidden title="Airport codes of the routes: ICAO or IATA (the whole page)"></button></span>
-    <span class="t3-grp"><button type="button" class="t3-follow" aria-pressed="true">FOLLOW</button><label class="t3-box t3-tourbox" hidden title="SKY: an aircraft picked at random, another every 40 s. The airport's code: turns round the airport (1 over to each landing or take-off and back; 2 over to its arrivals and departures by the routes). FIXED: the camera stays where it is and turns to those arrivals and departures. Each keeps its own HEIGHT. A drag, a click or Esc stops it">TOUR<select class="t3-toursel"><option value="off">OFF</option><option value="sky">SKY</option><option value="airport1" hidden>AIRPORT 1</option><option value="airport2" hidden>AIRPORT 2</option><option value="fixed" hidden>FIXED</option></select></label></span>
+    <span class="t3-grp"><button type="button" class="t3-follow" aria-pressed="true">FOLLOW</button><label class="t3-box t3-tourbox" hidden title="SKY: an aircraft picked at random, another every 40 s. The airport's code: turns round the airport (1 over to each landing or take-off and back; 2 over to its arrivals and departures by the routes; 3 over to the arrival to land next). FIXED: the camera stays where it is and turns to those arrivals and departures. Each keeps its own HEIGHT. A drag, a click or Esc stops it">TOUR<select class="t3-toursel"><option value="off">OFF</option><option value="sky">SKY</option><option value="airport1" hidden>AIRPORT 1</option><option value="airport2" hidden>AIRPORT 2</option><option value="airport3" hidden>AIRPORT 3</option><option value="fixed" hidden>FIXED</option></select></label></span>
     <span class="t3-grp"><button type="button" class="t3-labels" aria-pressed="false" hidden title="The other aircraft's callsign and height: always (on) or when pointed at (off)">LABELS</button><button type="button" class="t3-wind" aria-pressed="false" hidden title="A ring beating round each aircraft landing or taking off, faster and wider the harder the METAR wind is on its runway (gust crosswind, tailwind): levels 1-4, none at 0">WIND</button><button type="button" class="t3-mlat" aria-pressed="true" title="The positions from MLAT: on, shown; off, left out (for screenshots to share: MLAT results are the MLAT network's, not to be passed on). Only the view: nothing else changes">MLAT</button></span>
     <span class="t3-grp"><label class="t3-box" title="Heights drawn this many times taller">HEIGHT ×<select class="t3-exag">${EXAGS.map(x => `<option${x === 3 ? ' selected' : ''}>${x}</option>`).join('')}</select></label><label class="t3-box t3-covbox" hidden title="Gaps in the saved ADS-B tracks (where the receiver probably lost aircraft)">COVERAGE<select class="t3-covsel"><option value="off">OFF</option>${COV_HEIGHTS.map((x, i) => `<option value="${x}">${i === COV_HEIGHTS.length - 1 ? 'ALL' : `≤${x.toLocaleString('en-US')} FT`}</option>`).join('')}</select></label></span>
     <span class="t3-grp"><button type="button" class="t3-airports" aria-pressed="false" hidden title="The airports on the map (OurAirports): their runways and codes, to see which are in reach">AIRPORTS</button></span>
@@ -2553,6 +2591,7 @@
         let tour = null, glide = false;
         // kept from one AIRPORT tour to the next (switching views): who was in the air
         const apSeen = new Map();
+        let apUse = null;            // view 3: the landing direction in use (a true track), once seen
         function tourPick() {
             return tourChoose(tourCandidates(liveDoc, live ? live.hex : null, tour.recent));
         }
@@ -2909,7 +2948,7 @@
             }
             for (const [k, v] of t.seen) if (now - v > AIRPORT_AIR_S * 1000) t.seen.delete(k);
             for (const [k, v] of t.done) if (now - v > AIRPORT_AGAIN_S * 1000) t.done.delete(k);
-            if (t.mode === 'fixed' || t.view === 2) { tourFlights(t, doc, all, now); return; }
+            if (t.mode === 'fixed' || t.view >= 2) { tourFlights(t, doc, all, now); return; }
             if (t.watch) {
                 const ac = all.find(x => x && typeof x.hex === 'string' && x.hex.toLowerCase() === t.watch);
                 if (ac && isNum(ac.alt_baro)) t.air = true;
@@ -2952,6 +2991,30 @@
             }
             return near.sort((x, y) => (x.kind === y.kind ? x.d - y.d : x.kind === 'arr' ? -1 : 1));
         }
+        // view 3: the arrivals not in done as [{ a, kind: 'arr', d (km to go) }],
+        // the least way to go first (nextRank), on the landing direction in
+        // use: the one an arrival was last seen on a final for (apUse)
+        function nextFlights(doc, done) {
+            const arp = sky && sky.ctx && sky.ctx.arp, icao = o.airport && o.airport.icao;
+            const rws = o.airport && o.airport.runways, out = [];
+            if (!Array.isArray(arp) || !rt || !icao || !Array.isArray(rws)) return out;
+            const arr = [];
+            for (const a of tourCandidates(doc, null, [])) {
+                const legs = a.flight ? rt.get(a.flight) : null;
+                if (!Array.isArray(legs)) continue;
+                const check = rt.check(legs, { lat: a.lat, lon: a.lon, track: a.track });
+                if (flightKind(a, arp, icao, legs, check, AIRPORT3_ARR_KM) !== 'arr') continue;
+                arr.push(a);
+                const f = nextRank(a, rws, null);
+                if (f && f.final) apUse = f.track;
+            }
+            for (const a of arr) {
+                if (done && done.has(a.hex.toLowerCase())) continue;
+                const r = nextRank(a, rws, apUse);
+                if (r) out.push({ a, kind: 'arr', d: r.km });
+            }
+            return out.sort((x, y) => x.d - y.d);
+        }
         // AIRPORT view 3, each aircraft.json: the one watched kept while it is
         // still heard (an arrival, at most AIRPORT_ARR_S) or still a departure
         // (at most AIRPORT_FLIGHT_S), AIRPORT_LINGER_S longer, or for TOUR_S
@@ -2959,7 +3022,7 @@
         // the next: arrivals, departures (flightKind, the nearest first),
         // else one as SKY picks; none at all: back to the airport
         function tourFlights(t, doc, all, now) {
-            const near = nearFlights(doc, t.done);
+            const near = t.view === 3 ? nextFlights(doc, t.done) : nearFlights(doc, t.done);
             if (t.watch) {
                 const ac = all.find(x => x && typeof x.hex === 'string' && x.hex.toLowerCase() === t.watch);
                 if (t.kind === 'sky') {
@@ -4052,7 +4115,7 @@
                     if (Math.abs(off.length() - ORTHO_D) > 1e-3) camera.position.copy(controls.target).add(off.setLength(ORTHO_D));
                 }
                 controls.autoRotate = !!tour && tour.mode !== 'fixed' && follow && !anim && !camera.isOrthographicCamera;
-                controls.autoRotateSpeed = !tour || tour.mode !== 'airport' ? TOUR_TURN : tour.view === 2 ? AIRPORT2_TURN : AIRPORT_TURN;
+                controls.autoRotateSpeed = !tour || tour.mode !== 'airport' ? TOUR_TURN : tour.view >= 2 ? AIRPORT2_TURN : AIRPORT_TURN;
                 if (!cockpit) controls.update();          // its looking up would be cut at maxPolarAngle
                 scaleLabels();
                 scaleAircraft();
