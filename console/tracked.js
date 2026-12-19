@@ -89,12 +89,14 @@
             .map(x => x[2]);
     }
 
-    // what a row shows
+    // what a row shows. arrow: 'up' / 'down' beyond RATE_ARROW, 'level' within it
+    // (a page may mark it; the window here does not), null on the ground or
+    // without an altitude or a climb rate
     function rowOf(ac) {
         const alt = altOf(ac);
         let arrow = null;
-        if (alt !== null && ac.alt_baro !== 'ground' && typeof ac.baro_rate === 'number' && Math.abs(ac.baro_rate) > RATE_ARROW) {
-            arrow = ac.baro_rate > 0 ? 'up' : 'down';
+        if (alt !== null && ac.alt_baro !== 'ground' && typeof ac.baro_rate === 'number') {
+            arrow = Math.abs(ac.baro_rate) > RATE_ARROW ? (ac.baro_rate > 0 ? 'up' : 'down') : 'level';
         }
         return {
             callsign: callsignOf(ac) || '---',
@@ -176,7 +178,7 @@
                 const tr = document.createElement('tr');
                 const first = cell(r.callsign, 'tk-callsign');
                 const alt = cell(r.alt);
-                if (r.arrow) {
+                if (r.arrow === 'up' || r.arrow === 'down') {
                     const a = document.createElement('span');
                     a.className = r.arrow === 'up' ? 'tk-up' : 'tk-down';
                     a.textContent = r.arrow === 'up' ? '▲' : '▼';

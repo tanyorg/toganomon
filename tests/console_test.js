@@ -655,10 +655,13 @@ t('Tracked: callsign, altitude and where the position comes from', () => {
     assert.strictEqual(TK.srcText([]), '');
 });
 
-t('Tracked rowOf: GND, arrows beyond 250 ft/min, unknowns as ---', () => {
+t('Tracked rowOf: GND, arrows beyond 250 ft/min, level within, unknowns as ---', () => {
     assert.deepStrictEqual(TK.rowOf({ flight: 'ANA247 ', squawk: '2041', alt_baro: 13600, baro_rate: -1200, gs: 301.4, lat: 1, lon: 2 }),
         { callsign: 'ANA247', squawk: '2041', alt: '13600', arrow: 'down', speed: '301k', src: 'adsb' });
-    assert.strictEqual(TK.rowOf({ alt_baro: 5000, baro_rate: 250 }).arrow, null);
+    assert.strictEqual(TK.rowOf({ alt_baro: 5000, baro_rate: 250 }).arrow, 'level');
+    assert.strictEqual(TK.rowOf({ alt_baro: 5000, baro_rate: -64 }).arrow, 'level');
+    assert.strictEqual(TK.rowOf({ alt_baro: 5000 }).arrow, null);
+    assert.strictEqual(TK.rowOf({ baro_rate: 0 }).arrow, null);
     assert.strictEqual(TK.rowOf({ alt_baro: 5000, baro_rate: 1500 }).arrow, 'up');
     assert.deepStrictEqual(TK.rowOf({ alt_baro: 'ground', baro_rate: 600 }),
         { callsign: '---', squawk: '---', alt: 'GND', arrow: null, speed: '---', src: 'nopos' });
@@ -702,6 +705,24 @@ t('Pocket.gaStrip: the newest go-around of the last 30 minutes', () => {
     assert.ok(s.title.startsWith('GO-AROUND  ') && s.title.includes('ANA240'), s.title);
     assert.strictEqual(s.more, 1);
     assert.strictEqual(typeof s.outcome, 'string');
+});
+t('Pocket.staleOf: older than the limit (180 s by default) is stale; no now yet is too', () => {
+    assert.deepStrictEqual(P.staleOf(T, T - 30), { stale: false, age: 30 });
+    assert.deepStrictEqual(P.staleOf(T, T - 180), { stale: false, age: 180 });
+    assert.deepStrictEqual(P.staleOf(T, T - 181), { stale: true, age: 181 });
+    assert.deepStrictEqual(P.staleOf(T, T - 31, 30), { stale: true, age: 31 });
+    assert.deepStrictEqual(P.staleOf(T, T + 5), { stale: false, age: 0 });   // a clock a little ahead
+    assert.deepStrictEqual(P.staleOf(T, T - 0.6), { stale: false, age: 1 });
+    assert.deepStrictEqual(P.staleOf(T, null), { stale: true, age: null });
+    assert.deepStrictEqual(P.staleOf(T, undefined), { stale: true, age: null });
+});
+t('Pocket.ageText: seconds, then minutes, then hours', () => {
+    assert.strictEqual(P.ageText(45), '45s');
+    assert.strictEqual(P.ageText(119), '119s');
+    assert.strictEqual(P.ageText(240), '4m');
+    assert.strictEqual(P.ageText(7199), '119m');
+    assert.strictEqual(P.ageText(7200), '2h');
+    assert.strictEqual(P.ageText(null), '');
 });
 t('Pocket.wxRows: the header blocks for METAR and TAF', () => {
     const now = new Date(Date.UTC(2026, 11, 11, 10, 21));
