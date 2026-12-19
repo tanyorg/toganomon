@@ -233,6 +233,10 @@
                                       //     and this far again
     const NEXT_STALE_S = 30;          // ... one not heard this long still counts, where last heard
                                       //     (low on a final, positions come seldom)
+    const NEXT_GP_DEG = 3;            // ... one seen on a final is an arrival whatever its route says,
+    const NEXT_GP_MARGIN_FT = 2000;   //     if no higher than this glide path and this much over it
+    const NEXT_CLIMB_FPM = 250;       //     (not one passing high over the line) and not climbing
+                                      //     faster than this (a go-around, a departure)
     const AIRPORT_FOV = [42, 10];     // FIXED: the view's angle (deg) near and far (fixedFov),
     const AIRPORT_FOV_KM = [10, 40];  //     from and to this far
     const EYE_MAX_KM = 300;           //     its box: a place at most this far from the ground's centre,
@@ -1307,24 +1311,27 @@
 
     // TOUR view 3 (and a page's NEXT): the arrivals to land, the next first.
     // doc: aircraft.json; o: { arp, icao, runways (go-arounds.json's), routes
-    // (a Routes.create()), use (the landing direction in use, a true track,
-    // or null), done (Map hex -> ms: left out) }. The arrivals as flightKind
-    // has them (AIRPORT3_ARR_KM, ADS-B as tourCandidates, heard within
-    // NEXT_STALE_S), the least way to
-    // go first (nextRank on use; an arrival on a final sets use first).
+    // (a Routes.create(), or null), use (the landing direction in use, a true
+    // track, or null), done (Map hex -> ms: left out) }. ADS-B as
+    // tourCandidates, heard within NEXT_STALE_S: one seen on a final
+    // (onFinal) whatever its route says, else the arrivals as flightKind has
+    // them by the routes (AIRPORT3_ARR_KM); the least way to go first
+    // (nextRank on use; an arrival on a final sets use first).
     // -> { list: [{ a, kind: 'arr', d (km to go), final }], use }
     function nextList(doc, o) {
         const out = { list: [], use: o && isNum(o.use) ? o.use : null };
         const rt = o && o.routes;
-        if (!o || !Array.isArray(o.arp) || !o.icao || !Array.isArray(o.runways) || !rt) return out;
+        if (!o || !Array.isArray(o.arp) || !o.icao || !Array.isArray(o.runways)) return out;
         const arr = [];
         for (const a of tourCandidates(doc, null, [], NEXT_STALE_S)) {
-            const legs = a.flight ? rt.get(a.flight) : null;
-            if (!Array.isArray(legs)) continue;
-            const check = rt.check(legs, { lat: a.lat, lon: a.lon, track: a.track });
-            if (flightKind(a, o.arp, o.icao, legs, check, AIRPORT3_ARR_KM) !== 'arr') continue;
-            arr.push(a);
             const f = nextRank(a, o.runways, null);
+            if (!onFinal(a, f, o.arp)) {
+                const legs = rt && a.flight ? rt.get(a.flight) : null;
+                if (!Array.isArray(legs)) continue;
+                const check = rt.check(legs, { lat: a.lat, lon: a.lon, track: a.track });
+                if (flightKind(a, o.arp, o.icao, legs, check, AIRPORT3_ARR_KM) !== 'arr') continue;
+            }
+            arr.push(a);
             if (f && f.final) out.use = f.track;
         }
         for (const a of arr) {
@@ -1334,6 +1341,20 @@
         }
         out.list.sort((x, y) => x.d - y.d);
         return out;
+    }
+
+    // TOUR view 3: an aircraft seen landing, by ADS-B alone: on a final (f:
+    // its nextRank), within AIRPORT3_ARR_KM, no higher than the glide path
+    // (NEXT_GP_DEG) and NEXT_GP_MARGIN_FT, not climbing past NEXT_CLIMB_FPM
+    // (no rate: not climbing). alt_baro is to 1013.25 hPa: the margin takes
+    // the QNH's few hundred feet.
+    function onFinal(ac, f, arp) {
+        if (!f || !f.final || !isNum(ac.alt_baro)) return false;
+        const d = Math.hypot(...enOf(ac.lat, ac.lon, arp));
+        if (d < AIRPORT3_ARR_KM[0] || d > AIRPORT3_ARR_KM[1]) return false;
+        if (isNum(ac.baro_rate) && ac.baro_rate > NEXT_CLIMB_FPM) return false;
+        const gp = f.km * Math.tan(NEXT_GP_DEG * Math.PI / 180) / FT_KM;
+        return ac.alt_baro <= gp + NEXT_GP_MARGIN_FT;
     }
 
     // TOUR view 3: an arrival's way to go (km) to a landing, and the landing
@@ -1464,7 +1485,7 @@
     const Track3D = {
         cockpitAim, turnTo, COCKPIT_MIN_GS_KT, COCKPIT_FPA_MAX, COCKPIT_STALE_S, COCKPIT_LOST_S,
         rideMoving, rideKeep, RIDE_MIN_GS_KT, RIDE_SLOW_S, TOUR_S, replayAim,
-        flightKind, nextList, nextRank, NEXT_STALE_S, AIRPORT3_ARR_KM, NEXT_FINAL_DEG, NEXT_FINAL_KM, NEXT_ENTRY_NM, fixedFov, sceneToGeo, geoToScene, mapAirports, inGroup, runwaySeg, eyeAltMin, eyeAltOk, EYE_MAX_M, AIRPORT_ARR_KM, AIRPORT_DEP_KM, AIRPORT_FOV, AIRPORT_FOV_KM,
+        flightKind, nextList, nextRank, onFinal, NEXT_STALE_S, NEXT_GP_DEG, NEXT_GP_MARGIN_FT, NEXT_CLIMB_FPM, AIRPORT3_ARR_KM, NEXT_FINAL_DEG, NEXT_FINAL_KM, NEXT_ENTRY_NM, fixedFov, sceneToGeo, geoToScene, mapAirports, inGroup, runwaySeg, eyeAltMin, eyeAltOk, EYE_MAX_M, AIRPORT_ARR_KM, AIRPORT_DEP_KM, AIRPORT_FOV, AIRPORT_FOV_KM,
         airportLines, AIRPORT_EXT_NM, NM_KM,
         tourCandidates, tourWeight, tourChoose, TOUR_LIVELY,
         liveArp, validateRecord, mlatPos, noMlatDoc, noMlatRecord, parseLines, parseFile, saveDoc, saveName, offlineHtml, dayName, dayOptions, localDay, zoneOffset, partnerOf, gaKeys, missedMarks, missedArrival, panelsStep, chainOf, reframe,

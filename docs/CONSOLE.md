@@ -325,7 +325,11 @@ this flight from readsb's traces.
     threshold; any other to the final's entry 10 NM out on the centreline
     and 10 NM on, so one on a downwind abeam the field comes after one on
     a 10 km final. The runway in use is the one an arrival was last seen
-    on a final for (until then, whichever is shorter). An arrival not
+    on a final for (until then, whichever is shorter). One seen on a
+    final by ADS-B is an arrival whatever its route says (none, one that
+    does not fit, or to elsewhere), if it is no higher than a 3° glide
+    path plus 2,000 ft (not one passing high over the line) and not
+    climbing faster than 250 ft/min. An arrival not
     heard for up to 30 seconds still counts where it was last heard (low
     on a final, positions come seldom). It follows the arrival as 2 does;
     with none, one picked as SKY picks.
