@@ -1343,6 +1343,13 @@
         return out;
     }
 
+    // TOUR: an arrival watched is still heard while its position is no older
+    // than this (s): view 3 waits as nextList does (NEXT_STALE_S: low on a
+    // final, positions come seldom), any other view AIRPORT_STALE_S
+    function arrStaleS(view) {
+        return view === 3 ? NEXT_STALE_S : AIRPORT_STALE_S;
+    }
+
     // TOUR view 3: an aircraft seen landing, by ADS-B alone: on a final (f:
     // its nextRank), within AIRPORT3_ARR_KM, no higher than the glide path
     // (NEXT_GP_DEG) and NEXT_GP_MARGIN_FT, not climbing past NEXT_CLIMB_FPM
@@ -1485,7 +1492,7 @@
     const Track3D = {
         cockpitAim, turnTo, COCKPIT_MIN_GS_KT, COCKPIT_FPA_MAX, COCKPIT_STALE_S, COCKPIT_LOST_S,
         rideMoving, rideKeep, RIDE_MIN_GS_KT, RIDE_SLOW_S, TOUR_S, replayAim,
-        flightKind, nextList, nextRank, onFinal, NEXT_STALE_S, NEXT_GP_DEG, NEXT_GP_MARGIN_FT, NEXT_CLIMB_FPM, AIRPORT3_ARR_KM, NEXT_FINAL_DEG, NEXT_FINAL_KM, NEXT_ENTRY_NM, fixedFov, sceneToGeo, geoToScene, mapAirports, inGroup, runwaySeg, eyeAltMin, eyeAltOk, EYE_MAX_M, AIRPORT_ARR_KM, AIRPORT_DEP_KM, AIRPORT_FOV, AIRPORT_FOV_KM,
+        flightKind, nextList, nextRank, onFinal, arrStaleS, AIRPORT_STALE_S, NEXT_STALE_S, NEXT_GP_DEG, NEXT_GP_MARGIN_FT, NEXT_CLIMB_FPM, AIRPORT3_ARR_KM, NEXT_FINAL_DEG, NEXT_FINAL_KM, NEXT_ENTRY_NM, fixedFov, sceneToGeo, geoToScene, mapAirports, inGroup, runwaySeg, eyeAltMin, eyeAltOk, EYE_MAX_M, AIRPORT_ARR_KM, AIRPORT_DEP_KM, AIRPORT_FOV, AIRPORT_FOV_KM,
         airportLines, AIRPORT_EXT_NM, NM_KM,
         tourCandidates, tourWeight, tourChoose, TOUR_LIVELY,
         liveArp, validateRecord, mlatPos, noMlatDoc, noMlatRecord, parseLines, parseFile, saveDoc, saveName, offlineHtml, dayName, dayOptions, localDay, zoneOffset, partnerOf, gaKeys, missedMarks, missedArrival, panelsStep, chainOf, reframe,
@@ -3072,7 +3079,7 @@
                     // t.lost: when it stopped being one (ms; 0: it still is); an
                     // arrival stays one while it is heard, inside AIRPORT_ARR_KM too
                     const ok = t.kind === 'arr'
-                        ? !!ac && isNum(ac.seen_pos) && ac.seen_pos <= AIRPORT_STALE_S
+                        ? !!ac && isNum(ac.seen_pos) && ac.seen_pos <= arrStaleS(t.view)
                         : !!ac && flightKindOf(ac) === t.kind;
                     if (ok) t.lost = 0;
                     else if (!t.lost) t.lost = now;

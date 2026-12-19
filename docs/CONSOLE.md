@@ -331,7 +331,8 @@ this flight from readsb's traces.
     path plus 2,000 ft (not one passing high over the line) and not
     climbing faster than 250 ft/min. An arrival not
     heard for up to 30 seconds still counts where it was last heard (low
-    on a final, positions come seldom). It follows the arrival as 2 does;
+    on a final, positions come seldom); the one followed is let go only
+    when it has not been heard for 30 seconds. It follows the arrival as 2 does;
     with none, one picked as SKY picks.
   - **FIXED** keeps the camera where it is when picked and only turns it,
     to the flights 2 would pick, with a narrower view for one far off. A

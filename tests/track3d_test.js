@@ -841,6 +841,11 @@ t('nextList: one seen on a final by ADS-B is an arrival whatever its route says;
     assert.strictEqual(T.onFinal(pt('bbbbb1', '', 15, 0.3, 152, 3000, T.NEXT_CLIMB_FPM), f, ARP), true);
     assert.strictEqual(T.onFinal(pt('bbbbb1', '', 15, 0.3, 152, 3000, T.NEXT_CLIMB_FPM + 1), f, ARP), false);
 });
+t('arrStaleS: TOUR 3 keeps an arrival unheard as long as nextList counts it; the others as before', () => {
+    assert.strictEqual(T.arrStaleS(3), T.NEXT_STALE_S);
+    assert.strictEqual(T.arrStaleS(2), T.AIRPORT_STALE_S);
+    assert.strictEqual(T.arrStaleS(undefined), T.AIRPORT_STALE_S);
+});
 t('replayAim: a recorded sample: its track and flight path angle; level when slow', () => {
     const m = T.COCKPIT_MIN_GS_KT, x = T.COCKPIT_FPA_MAX;
     // -800 ft/min at 140 kt is about -3.2 deg (a final approach)
