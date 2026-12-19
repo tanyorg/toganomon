@@ -687,6 +687,13 @@ t('Pocket.recent: the newest movements first, at most n', () => {
     assert.deepStrictEqual(P.recent(MV, 2).map(m => m.t), [T, T - 60]);
     assert.deepStrictEqual(P.recent({ movements: [] }), []);
 });
+t('Pocket.rowsOf: a whole number from 1 to 50, else 5', () => {
+    assert.strictEqual(P.rowsOf(undefined), 5);
+    assert.strictEqual(P.rowsOf(12), 12);
+    assert.strictEqual(P.rowsOf(1), 1);
+    assert.strictEqual(P.rowsOf(50), 50);
+    for (const bad of [0, -3, 51, 2.5, '12', null, NaN]) assert.strictEqual(P.rowsOf(bad), 5);
+});
 t('Pocket.gaStrip: the newest go-around of the last 30 minutes', () => {
     const g = (t, flight) => ({ t, flight, rwy: '16', hex: '86804e', outcome: { status: 'pending' } });
     assert.strictEqual(P.gaStrip(null, T, 'UTC'), null);

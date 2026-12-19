@@ -16,6 +16,9 @@
 //       chime() {},               // a new go-around (default GoAroundView.chime(); ?chime=0: none)
 //       name: 'toganomon-pocket', // the software and its version at the foot (#pkVer);
 //       version: 'v0.9.0',        //   default version.js's; name null: the page writes it
+//       rows: 5,                  // MOVEMENTS shown, 1 to 50
+//       routes: { base: '/routes/' },  // optional (routes.js loaded): a ROUTE column,
+//       icao: 'RJFF',             //   the whole route; the airport, default go-arounds.json's
 //   });
 // A page of its own can put more cards around these (the element ids below).
 //
@@ -36,6 +39,11 @@
     const H = () => need('Header', './header.js');
 
     // the newest movements of movements.json, newest first
+    // the rows option: a whole number from 1 to 50, else the default
+    function rowsOf(v) {
+        return Number.isInteger(v) && v >= 1 && v <= 50 ? v : ROWS;
+    }
+
     function recent(doc, n = ROWS) {
         return M().view(doc, 'ALL').rows.slice().sort((a, b) => b.t - a.t).slice(0, n);
     }
@@ -102,6 +110,7 @@
                 const a = (await getJson(url.goArounds)).airport;
                 if (a && a.icao) {
                     $('pkIcao').textContent = a.icao;
+                    if (!icao) { icao = a.icao; if (lastDoc) drawMovements(lastDoc); }
                     root.document.title = `${a.icao} · toganomon pocket`;
                     if (stats) stats.setAirport(a.icao);
                 }
@@ -135,13 +144,42 @@
         $('pkWx').addEventListener('click', () => { $('pkRaw').hidden = !$('pkRaw').hidden; });
 
         // MOVEMENTS: the last few, each new one landing or taking off on the dial
+        // with routes: a ROUTE column after FLIGHT, as the console's MOVEMENTS
+        // (the whole route, ' ?' when it does not fit the row)
         let lastDoc = null;
+        let icao = o.icao || null;
+        const rt = o.routes && root.Routes
+            ? root.Routes.create(Object.assign({}, o.routes, { onLoad: () => { if (lastDoc) drawMovements(lastDoc); } })) : null;
+        function routeEl(m) {
+            const s = el('span', 'pk-route');
+            const legs = m.flight ? rt.get(m.flight) : null;
+            const rc = M().routeCell(m, legs, icao, rt.text);
+            if (!rc.text) return s;
+            root.Routes.fill(s, rt.parts(legs, icao), rc.mark === 'odd' ? ' ?' : '');
+            s.title = rt.text(legs);
+            s.classList.toggle('odd', rc.mark === 'odd');
+            s.classList.toggle('unverified', rc.mark === 'unverified');
+            return s;
+        }
         function drawMovements(doc) {
-            const rows = recent(doc);
+            const rows = recent(doc, rowsOf(o.rows));
+            const routes = !!(rt && rt.ready());
+            $('pkMv').classList.toggle('pk-routes', routes);
+            // No day lines (they would cost a row): a line where the day
+            // changes, and the times of earlier days dimmed.
+            const today = M().dayText(Date.now() / 1000, o.timeZone);
+            let prev = null;
             $('pkMv').replaceChildren(...(rows.length ? rows.map(m => {
                 const c = M().cells(m, o.timeZone);
-                const r = el('div', `pk-mv mv-${m.kind}` + (m.src === 'mlat' ? ' pk-mlat' : ''));
-                for (const k of ['time', 'dir', 'rwy', 'flight', 'type', 'reg', 'src']) r.appendChild(el('span', 'pk-' + k, c[k]));
+                const day = M().dayText(m.t, o.timeZone);
+                const r = el('div', `pk-mv mv-${m.kind}` + (m.src === 'mlat' ? ' pk-mlat' : '')
+                    + (day !== today ? ' pk-old' : '') + (prev !== null && day !== prev ? ' pk-newday' : ''));
+                r.title = day;
+                prev = day;
+                for (const k of ['time', 'dir', 'rwy', 'flight', 'type', 'reg', 'src']) {
+                    r.appendChild(el('span', 'pk-' + k, c[k]));
+                    if (k === 'flight' && routes) r.appendChild(routeEl(m));
+                }
                 return r;
             }) : [el('div', 'pk-none', 'NO MOVEMENTS')]));
         }
@@ -183,7 +221,7 @@
         setInterval(loadMovements, POLL_MS);
     }
 
-    const Pocket = { recent, gaStrip, wxRows, start };
+    const Pocket = { recent, rowsOf, gaStrip, wxRows, start };
     if (typeof module !== 'undefined' && module.exports) {
         module.exports = Pocket;
     } else {
