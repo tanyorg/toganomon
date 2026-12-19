@@ -19,11 +19,14 @@
 //       rows: 5,                  // MOVEMENTS shown, 1 to 50
 //       routes: { base: '/routes/' },  // optional (routes.js loaded): a ROUTE column,
 //       icao: 'RJFF',             //   the whole route; the airport, default go-arounds.json's
+//       onStale(s) {},            // movements.json's age, after each read and every 10 s:
+//                                 //   s = Pocket.staleOf(); default: STALE DATA 4m in the header
 //   });
 // A page of its own can put more cards around these (the element ids below).
 //
-// Pocket.recent, Pocket.gaStrip and Pocket.wxRows do not touch the DOM
-// (tests/console_test.js).
+// Pocket.recent, Pocket.gaStrip, Pocket.wxRows, Pocket.staleOf and
+// Pocket.ageText do not touch the DOM (tests/console_test.js).
+// A page may use staleOf/ageText for files of its own (aircraft.json).
 (function (root) {
     'use strict';
 
@@ -32,6 +35,8 @@
     const WX_MS = 300000;
     const ROWS = 5;                  // movements shown
     const GA_SHOW_S = 30 * 60;       // a go-around stays on the strip this long
+    const STALE_S = 180;             // toganomon writes every minute (as stats.js's UPDATED)
+    const STALE_MS = 10000;          // the age is looked at this often
     const need = (name, file) => root[name] || (typeof require === 'function' ? require(file) : null);
     const M = () => need('Movements', './movements.js');
     const G = () => need('GoAroundView', '../web/goaround.js');
@@ -64,6 +69,22 @@
         const m = metarRaw ? W().parseMetar(metarRaw, now) : null;
         const f = tafRaw ? W().parseTaf(tafRaw, now) : null;
         return { metar: H().metarBlocks(m, now), taf: H().tafBlocks(f, now) };
+    }
+
+    // how old a file is: its "now" (seconds) against nowSec. { stale, age }, age in
+    // whole seconds (0 for a clock a little ahead); no now yet: stale, age null
+    function staleOf(nowSec, docNow, limitS = STALE_S) {
+        if (typeof docNow !== 'number') return { stale: true, age: null };
+        const age = Math.max(0, Math.round(nowSec - docNow));
+        return { stale: age > limitS, age };
+    }
+
+    // an age for a mark: "45s", "4m", "2h"; '' for none
+    function ageText(s) {
+        if (typeof s !== 'number') return '';
+        if (s < 120) return `${s}s`;
+        if (s < 7200) return `${Math.floor(s / 60)}m`;
+        return `${Math.floor(s / 3600)}h`;
     }
 
     // ---- the page ----------------------------------------------------------
@@ -183,6 +204,28 @@
                 return r;
             }) : [el('div', 'pk-none', 'NO MOVEMENTS')]));
         }
+        // the data's age: movements.json's now (toganomon writes them all at once);
+        // a read that fails keeps the last one, so the age grows
+        let dataNow = null;
+        function drawStale(s) {
+            let mark = $('pkStale');
+            if (!mark) {
+                const top = root.document.querySelector('.pk-top');
+                const clocks = top ? top.querySelectorAll('.pk-clock') : [];
+                if (!clocks.length) return;
+                mark = el('span', 'pk-stale');
+                mark.id = 'pkStale';
+                mark.title = 'toganomon\'s files have not changed for this long';
+                clocks[clocks.length - 1].after(mark);
+            }
+            mark.hidden = !s.stale;
+            mark.textContent = `STALE DATA ${ageText(s.age)}`.trim();
+        }
+        function checkStale() {
+            const s = staleOf(Date.now() / 1000, dataNow);
+            if (o.onStale) o.onStale(s);
+            else drawStale(s);
+        }
         async function loadMovements() {
             try {
                 const doc = await getJson(url.movements);
@@ -196,8 +239,10 @@
                     }, i * 900));
                 }
                 lastDoc = doc;
+                if (typeof doc.now === 'number') dataNow = doc.now;
                 drawMovements(doc);
             } catch (e) { /* the next round */ }
+            checkStale();
             try {
                 const s = gaStrip(await getJson(url.goArounds), Date.now() / 1000, o.timeZone);
                 $('pkGa').hidden = !s;
@@ -219,9 +264,10 @@
         setInterval(loadWx, WX_MS);
         setInterval(drawWx, 30000);          // the ages
         setInterval(loadMovements, POLL_MS);
+        setInterval(checkStale, STALE_MS);
     }
 
-    const Pocket = { recent, rowsOf, gaStrip, wxRows, start };
+    const Pocket = { recent, rowsOf, gaStrip, wxRows, staleOf, ageText, STALE_S, start };
     if (typeof module !== 'undefined' && module.exports) {
         module.exports = Pocket;
     } else {

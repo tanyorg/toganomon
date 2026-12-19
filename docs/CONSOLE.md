@@ -225,7 +225,7 @@ open, a row also shows that movement there.
 ### TRACKED AIRCRAFT (✈️)
 
 Every aircraft received now, with callsign, squawk, altitude (an arrow
-when climbing or descending) and ground speed, sorted by any of them;
+when climbing or descending beyond 250 ft/min) and ground speed, sorted by any of them;
 MLAT positions in purple, no position (Mode S only) dimmed. A row selects
 the aircraft on the map; its **3D** shows it live in TRACK 3D.
 
@@ -442,7 +442,9 @@ move. From the top:
 - at the foot, toganomon-pocket and its version, and the way to the console.
 
 The same files as the console, read every 30 s (the weather every 5
-minutes). A new go-around chimes as on the console (after the first tap,
+minutes). When they have not changed for over 3 minutes (toganomon or the
+web server stopped, or the phone lost the way to it), a red **STALE DATA**
+with their age (`4m`) follows the clocks until they move again. A new go-around chimes as on the console (after the first tap,
 as browsers require; `?chime=0` turns it off).
 
 **3D** opens `pocket-3d.html`: TRACK 3D alone, its view most of the
@@ -473,8 +475,13 @@ Pocket.start({
     routes: { base: '/routes/' },    // optional, with routes.js loaded: a ROUTE
     icao: 'RJFF',                    //   column (the whole route); default: the
                                      //   airport of go-arounds.json
+    onStale: s => {},                // the data's age instead of STALE DATA:
+                                     //   { stale, age } after each read and every 10 s
 });
 ```
+
+`Pocket.staleOf(nowSec, fileNow, limitS)` and `Pocket.ageText(s)` judge and
+word the age of a file of your own the same way (`limitS` 180 by default).
 
 ## The map is tar1090
 
