@@ -158,6 +158,9 @@ DEP_CONFIRM_FT = 200
 # and one tracked since its arrival may still carry the arriving flight's
 # callsign until the new one is broadcast.
 DEP_IDENT_S = 60
+# a departure this near (s) a missed approach of the same aircraft is its
+# climb come into the gate (ga_movement_keys)
+MISSED_DEP_S = 60
 # No arrival within this after a point on the ground: on the take-off roll
 # the baro rate can read a few hundred ft/min down while the aircraft is
 # already on the runway in the gate, and the climb after it would then
@@ -1564,12 +1567,22 @@ def update_airframes(state, db_dir):
         del known[hx]
 
 
-def ga_movement_keys(gas):
+def ga_movement_keys(gas, moves=()):
     """(hex, kind, t) of the arrival and the climb that make up each
-    go-around through the gate (a missed approach above it has neither)."""
+    go-around through the gate. A missed approach, given up short of the
+    gate, has no arrival; its climb may still come into the gate and make a
+    departure (KAL777 RJFF 2026-12-20: lowest 6.9 km out, a departure 4 s
+    before its go-around): a departure of the same aircraft within
+    MISSED_DEP_S of it is its climb (moves: the movements list)."""
     keys = set()
     for g in gas:
         if g.get("missed"):
+            t = g.get("t")
+            if _isnum(t):
+                for m in moves:
+                    if (isinstance(m, list) and len(m) >= 4 and m[1] == "dep" and m[3] == g.get("hex")
+                            and _isnum(m[0]) and abs(m[0] - t) <= MISSED_DEP_S):
+                        keys.add((m[3], "dep", m[0]))
             continue
         keys.add((g.get("hex"), "dep", g.get("t")))
         if g.get("arr_t") is not None:
@@ -1580,7 +1593,7 @@ def ga_movement_keys(gas):
 def counted_movements(state, cutoff):
     """The movements since cutoff that are real arrivals and departures:
     not the arrival and the climb of a go-around (summary, runways in use)."""
-    keys = ga_movement_keys(state.get("go_arounds", []))
+    keys = ga_movement_keys(state.get("go_arounds", []), state.get("movements", []))
     return [m for m in state.get("movements", []) if m[0] >= cutoff and (m[3], m[1], m[0]) not in keys]
 
 
@@ -1595,7 +1608,7 @@ def public_movements(state, history, now):
     cutoff = now - WINDOW_S
     gas = [h for h in (history if history is not None else state.get("go_arounds", []))
            if isinstance(h.get("t"), (int, float)) and h["t"] >= cutoff]
-    keys = ga_movement_keys(gas)
+    keys = ga_movement_keys(gas, state.get("movements", []))
     frames = state.get("airframes") or {}
     out = []
     for m in state.get("movements", []):
