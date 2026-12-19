@@ -1343,6 +1343,13 @@
         return out;
     }
 
+    // TOUR: the airport views' names in the list (1 AROUND, 2 NEAR, 3
+    // LANDING) with the airport's code (AIRPORT without one)
+    const TOUR_AIRPORT_NAMES = { 1: 'AROUND', 2: 'NEAR', 3: 'LANDING' };
+    function tourLabel(view, code) {
+        return `${TOUR_AIRPORT_NAMES[view] || 'AIRPORT'} ${code || 'AIRPORT'}`;
+    }
+
     // TOUR: an arrival watched is still heard while its position is no older
     // than this (s): view 3 waits as nextList does (NEXT_STALE_S: low on a
     // final, positions come seldom), any other view AIRPORT_STALE_S
@@ -1492,7 +1499,7 @@
     const Track3D = {
         cockpitAim, turnTo, COCKPIT_MIN_GS_KT, COCKPIT_FPA_MAX, COCKPIT_STALE_S, COCKPIT_LOST_S,
         rideMoving, rideKeep, RIDE_MIN_GS_KT, RIDE_SLOW_S, TOUR_S, replayAim,
-        flightKind, nextList, nextRank, onFinal, arrStaleS, AIRPORT_STALE_S, NEXT_STALE_S, NEXT_GP_DEG, NEXT_GP_MARGIN_FT, NEXT_CLIMB_FPM, AIRPORT3_ARR_KM, NEXT_FINAL_DEG, NEXT_FINAL_KM, NEXT_ENTRY_NM, fixedFov, sceneToGeo, geoToScene, mapAirports, inGroup, runwaySeg, eyeAltMin, eyeAltOk, EYE_MAX_M, AIRPORT_ARR_KM, AIRPORT_DEP_KM, AIRPORT_FOV, AIRPORT_FOV_KM,
+        flightKind, nextList, nextRank, onFinal, arrStaleS, tourLabel, AIRPORT_STALE_S, NEXT_STALE_S, NEXT_GP_DEG, NEXT_GP_MARGIN_FT, NEXT_CLIMB_FPM, AIRPORT3_ARR_KM, NEXT_FINAL_DEG, NEXT_FINAL_KM, NEXT_ENTRY_NM, fixedFov, sceneToGeo, geoToScene, mapAirports, inGroup, runwaySeg, eyeAltMin, eyeAltOk, EYE_MAX_M, AIRPORT_ARR_KM, AIRPORT_DEP_KM, AIRPORT_FOV, AIRPORT_FOV_KM,
         airportLines, AIRPORT_EXT_NM, NM_KM,
         tourCandidates, tourWeight, tourChoose, TOUR_LIVELY,
         liveArp, validateRecord, mlatPos, noMlatDoc, noMlatRecord, parseLines, parseFile, saveDoc, saveName, offlineHtml, dayName, dayOptions, localDay, zoneOffset, partnerOf, gaKeys, missedMarks, missedArrival, panelsStep, chainOf, reframe,
@@ -1534,7 +1541,7 @@
   <div class="t3-tools">
     <span class="t3-grp"><button type="button" data-view="3d">3D</button><button type="button" data-view="2d" title="A plan view: one scale over the whole screen">2D</button></span>
     <span class="t3-grp"><button type="button" class="t3-codes" hidden title="Airport codes of the routes: ICAO or IATA (the whole page)"></button></span>
-    <span class="t3-grp"><button type="button" class="t3-follow" aria-pressed="true">FOLLOW</button><label class="t3-box t3-tourbox" hidden title="SKY: an aircraft picked at random, another every 40 s. The airport's code: turns round the airport (1 over to each landing or take-off and back; 2 over to its arrivals and departures by the routes; 3 over to the arrival to land next). FIXED: the camera stays where it is and turns to those arrivals and departures. Each keeps its own HEIGHT. A drag, a click or Esc stops it">TOUR<select class="t3-toursel"><option value="off">OFF</option><option value="sky">SKY</option><option value="airport1" hidden>AIRPORT 1</option><option value="airport2" hidden>AIRPORT 2</option><option value="airport3" hidden>AIRPORT 3</option><option value="fixed" hidden>FIXED</option></select></label></span>
+    <span class="t3-grp"><button type="button" class="t3-follow" aria-pressed="true">FOLLOW</button><label class="t3-box t3-tourbox" hidden title="SKY: an aircraft picked at random, another every 40 s. AROUND, NEAR and LANDING with the airport's code: turn round the airport (AROUND over to each landing or take-off and back; NEAR over to its arrivals and departures by the routes; LANDING over to the arrival to land next). FIXED: the camera stays where it is and turns to those arrivals and departures. Each keeps its own HEIGHT. A drag, a click or Esc stops it">TOUR<select class="t3-toursel"><option value="off">OFF</option><option value="sky">SKY</option><option value="airport1" hidden>AROUND AIRPORT</option><option value="airport2" hidden>NEAR AIRPORT</option><option value="airport3" hidden>LANDING AIRPORT</option><option value="fixed" hidden>FIXED</option></select></label></span>
     <span class="t3-grp"><button type="button" class="t3-labels" aria-pressed="false" hidden title="The other aircraft's callsign and height: always (on) or when pointed at (off)">LABELS</button><button type="button" class="t3-wind" aria-pressed="false" hidden title="A ring beating round each aircraft landing or taking off, faster and wider the harder the METAR wind is on its runway (gust crosswind, tailwind): levels 1-4, none at 0">WIND</button><button type="button" class="t3-mlat" aria-pressed="true" title="The positions from MLAT: on, shown; off, left out (for screenshots to share: MLAT results are the MLAT network's, not to be passed on). Only the view: nothing else changes">MLAT</button></span>
     <span class="t3-grp"><label class="t3-box" title="Heights drawn this many times taller">HEIGHT ×<select class="t3-exag">${EXAGS.map(x => `<option${x === 3 ? ' selected' : ''}>${x}</option>`).join('')}</select></label><label class="t3-box t3-covbox" hidden title="Gaps in the saved ADS-B tracks (where the receiver probably lost aircraft)">COVERAGE<select class="t3-covsel"><option value="off">OFF</option>${COV_HEIGHTS.map((x, i) => `<option value="${x}">${i === COV_HEIGHTS.length - 1 ? 'ALL' : `≤${x.toLocaleString('en-US')} FT`}</option>`).join('')}</select></label></span>
     <span class="t3-grp"><button type="button" class="t3-airports" aria-pressed="false" hidden title="The airports on the map (OurAirports): their runways and codes, to see which are in reach">AIRPORTS</button></span>
@@ -1901,7 +1908,7 @@
             const text = airportCode(), arp = liveArp(o.arp, mapInfo, cov);
             // TOUR's AIRPORT mode goes by the airport's code (ICAO or IATA, as the routes)
             el.querySelectorAll('.t3-toursel option[value^="airport"]').forEach(opt => {
-                opt.textContent = `${text || 'AIRPORT'} ${opt.value.slice(7)}`;
+                opt.textContent = tourLabel(+opt.value.slice(7), text);
                 opt.hidden = !text || !arp || !(o.airport && Array.isArray(o.airport.runways));
             });
             // FIXED picks the airport's flights too
@@ -2891,7 +2898,7 @@
             if (r.watch && r.kind === 'sky' && kind0) { r.kind = kind0; r.done.set(r.watch, ms); }
             const near = nearFlights(doc, r.done).filter(x => rideMoving(x.a));
             let next = near.length ? near[0] : null;
-            if (!next) {                // none: one as SKY picks (TOUR RJFF 2 does the same),
+            if (!next) {                // none: one as SKY picks (TOUR NEAR does the same),
                 // one of the last few again when there are no others
                 const pick = recent => tourChoose(tourCandidates(doc, r.watch, recent).filter(rideMoving));
                 const s = pick(r.recent) || pick([]);

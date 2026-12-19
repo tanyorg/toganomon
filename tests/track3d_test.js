@@ -841,6 +841,11 @@ t('nextList: one seen on a final by ADS-B is an arrival whatever its route says;
     assert.strictEqual(T.onFinal(pt('bbbbb1', '', 15, 0.3, 152, 3000, T.NEXT_CLIMB_FPM), f, ARP), true);
     assert.strictEqual(T.onFinal(pt('bbbbb1', '', 15, 0.3, 152, 3000, T.NEXT_CLIMB_FPM + 1), f, ARP), false);
 });
+t('tourLabel: the airport views by name, with the code', () => {
+    assert.strictEqual(T.tourLabel(1, 'RJFF'), 'AROUND RJFF');
+    assert.strictEqual(T.tourLabel(2, 'FUK'), 'NEAR FUK');
+    assert.strictEqual(T.tourLabel(3, ''), 'LANDING AIRPORT');
+});
 t('arrStaleS: TOUR 3 keeps an arrival unheard as long as nextList counts it; the others as before', () => {
     assert.strictEqual(T.arrStaleS(3), T.NEXT_STALE_S);
     assert.strictEqual(T.arrStaleS(2), T.AIRPORT_STALE_S);
