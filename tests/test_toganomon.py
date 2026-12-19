@@ -725,6 +725,22 @@ class MissedApproach(unittest.TestCase):
         pub = cs.public_history(h, T0 + 300)["go_arounds"][0]
         self.assertEqual(pub["missed"], {"low_ft": 1050, "km": 7.5})
 
+    def test_a_missed_approach_climb_into_the_gate_is_no_departure(self):
+        # KAL777 RJFF 2026-12-20: given up 6.9 km out, its climb came into the
+        # gate and made a departure 4 s before the go-around
+        ga = {"t": T0 + 4, "hex": "71c711", "flight": "KAL777", "rwy": "16", "missed": {"low_ft": 1027, "km": 6.9}}
+        moves = [[T0, "dep", "16", "71c711", "KAL777"],
+                 [T0 + cs.MISSED_DEP_S + 10, "dep", "16", "71c711", "KAL777"],    # later: a departure of its own
+                 [T0 + 1, "dep", "16", "aaaaaa", "ANA1"]]                         # another aircraft
+        self.assertEqual(cs.ga_movement_keys([ga], moves), {("71c711", "dep", T0)})
+        self.assertEqual(cs.ga_movement_keys([ga]), set())
+        st = {"movements": moves, "go_arounds": [ga]}
+        rows = cs.public_movements(st, [ga], T0 + 300)["movements"]
+        self.assertEqual(sorted((r["kind"], r["hex"], r["t"]) for r in rows),
+                         sorted([("ga", "71c711", T0 + 4), ("dep", "71c711", T0 + cs.MISSED_DEP_S + 10),
+                                 ("dep", "aaaaaa", T0 + 1)]))
+        self.assertEqual(len(cs.counted_movements(st, T0 - 1)), 2)
+
     def test_config(self):
         cfg = cs.parse_config({"airport": {"icao": "RJFF"}, "go_around": {"missed_approach": False, "ma_max_ft": 2500}})
         self.assertEqual((cfg["go_around"]["missed_approach"], cfg["go_around"]["ma_max_ft"]), (False, 2500))
