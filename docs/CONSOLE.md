@@ -82,12 +82,12 @@ of the view); that needs the routes (see FLIGHT) and the airport.
 - Out again: Cockpit or 3D MAP pressed, Esc, another view (a saved
   movement, SKY), or the aircraft not heard for a few seconds. It is then
   3D MAP, behind the aircraft, and a TOUR that was on goes on.
-- RIDE picks as TOUR RJFF 2 does (arrivals first, then departures, the
+- RIDE picks as TOUR NEAR RJFF does (arrivals first, then departures, the
   nearest first), only aircraft moving in the air (50 kt or faster). It
   goes over to the next when the one ridden is not heard for 8 seconds,
   reports a ground speed under 50 kt for 10 seconds (landed; a missing
   ground speed does not count as slow), or a departure leaves
-  TOUR RJFF 2's distance; an arrival is ridden while it is heard, a
+  TOUR NEAR RJFF's distance; an arrival is ridden while it is heard, a
   go-around too. With no arrival or departure it rides one picked as
   TOUR SKY picks (moving, not one of the last few unless there is no
   other) for 40 seconds, or
@@ -308,18 +308,35 @@ this flight from readsb's traces.
     another every 40 seconds. One with something going on is four times
     as likely as one cruising level and straight: climbing or descending
     at 500 ft/min or more, below 10,000 ft, or turning at 0.5°/s or more.
-  - **The airport's code** with a number (RJFF 1, or FUK 1 with IATA
-    codes; being tried) turns slowly round the airport from about 50 km.
-    In 1, when an aircraft lands or takes off (as WIND has it: in the air
+  - **AROUND**, **NEAR** and **LANDING** with the airport's code
+    (AROUND RJFF, or AROUND FUK with IATA codes) turn slowly round the
+    airport from about 50 km.
+    In AROUND, when an aircraft lands or takes off (as WIND has it: in the air
     within 10 NM, at most 3,000 ft and along a runway; or rolling at 50 kt
     or more on a runway), the camera glides over to it, the nearest
     first, and follows it; 8 seconds after it has slowed on the runway or
-    climbed away, it goes back to the airport. In 2 it goes over to the
+    climbed away, it goes back to the airport. In NEAR it goes over to the
     airport's flights by their routes: an arrival 5–60 km out, the
     nearest first, followed for as long as it is heard (15 minutes at
     most); else a departure 2–40 km out (3 minutes at most); else one picked as SKY picks. ADS-B positions only.
+    In LANDING it goes over to the arrival to land next: of the arrivals by
+    their routes up to 60 km out (from the runway on), the one with the
+    least way to go. One on a final (its track within 20° of the runway's,
+    within 1.5 km of the extended centreline) is reckoned to the
+    threshold; any other to the final's entry 10 NM out on the centreline
+    and 10 NM on, so one on a downwind abeam the field comes after one on
+    a 10 km final. The runway in use is the one an arrival was last seen
+    on a final for (until then, whichever is shorter). One seen on a
+    final by ADS-B is an arrival whatever its route says (none, one that
+    does not fit, or to elsewhere), if it is no higher than a 3° glide
+    path plus 2,000 ft (not one passing high over the line) and not
+    climbing faster than 250 ft/min. An arrival not
+    heard for up to 30 seconds still counts where it was last heard (low
+    on a final, positions come seldom); the one followed is let go only
+    when it has not been heard for 30 seconds. It follows the arrival as NEAR does;
+    with none, one picked as SKY picks.
   - **FIXED** keeps the camera where it is when picked and only turns it,
-    to the flights 2 would pick, with a narrower view for one far off. A
+    to the flights NEAR would pick, with a narrower view for one far off. A
     box shows the camera's latitude, longitude and height above the sea;
     type others and GO to look from there (a hilltop, say; the ground is
     flat, so the hill itself is not drawn). The height goes from the

@@ -756,6 +756,101 @@ t('flightKind: arrivals 5-60 km, departures 2-40 km, by the route', () => {
     assert.strictEqual(T.flightKind(at(30), ARP, 'RJFF', null, null), null);
     assert.strictEqual(T.flightKind(at(30), ARP, 'RJFF', ['RJFF', 'RKSI', 'RJFF'], true), 'arr');   // a round trip
 });
+t('flightKind: view 3 takes arrivals from the runway on (arrKm)', () => {
+    const at = km => ({ hex: 'abc123', lat: ARP[0] + km / 111.2, lon: ARP[1] });
+    assert.strictEqual(T.flightKind(at(1), ARP, 'RJFF', ['RJTT', 'RJFF'], true, T.AIRPORT3_ARR_KM), 'arr');
+    assert.strictEqual(T.flightKind(at(65), ARP, 'RJFF', ['RJTT', 'RJFF'], true, T.AIRPORT3_ARR_KM), null);
+});
+t('nextRank: the way to go, to the threshold on a final, else by the final entry', () => {
+    const rws = [{ ends: ['16', '34'], true_track: 150, center: ARP, length_m: 2800 }];
+    // s km short of the centre along a landing on track tt, x km to its right
+    const pt = (tt, s, x, track) => {
+        const a = tt * Math.PI / 180, n = -s * Math.cos(a) - x * Math.sin(a), e = -s * Math.sin(a) + x * Math.cos(a);
+        return { lat: ARP[0] + n / 111.2, lon: ARP[1] + e / (111.2 * Math.cos(ARP[0] * Math.PI / 180)), track };
+    };
+    const near = (v, w) => assert.ok(Math.abs(v - w) < 0.1, `${v} vs ${w}`);
+    const entry = T.NEXT_ENTRY_NM * T.NM_KM;
+    let r = T.nextRank(pt(150, 11.4, 0.3, 152), rws, null);            // on the final of 16, 10 km to go
+    assert.strictEqual(r.final, true); assert.strictEqual(r.track, 150); near(r.km, 10);
+    r = T.nextRank(pt(330, 6.4, -0.5, 328), rws, null);                 // on the final of 34
+    assert.strictEqual(r.track, 330); near(r.km, 5);
+    r = T.nextRank(pt(150, 0, 0, 150), rws, null);                      // over the runway: none to go
+    assert.strictEqual(r.final, true); near(r.km, 0);
+    // abeam the field on a downwind (track 330, 4 km to the side): by the entry of 16
+    r = T.nextRank(pt(150, 0, 4, 330), rws, 150);
+    assert.strictEqual(r.final, false); near(r.km, Math.hypot(1.4 + entry, 4) + entry);
+    // it comes after one on the final 10 km out, though nearer the field
+    assert.ok(r.km > T.nextRank(pt(150, 11.4, 0.3, 152), rws, 150).km);
+    // in use: only that direction counts
+    assert.strictEqual(T.nextRank(pt(330, 6.4, -0.5, 328), rws, 150).final, false);
+    assert.strictEqual(T.nextRank({ lat: 'x' }, rws, null), null);
+    assert.strictEqual(T.nextRank(pt(150, 5, 0, 150), [], null), null);
+});
+t('nextList: the arrivals by the routes, the next first; one on a final sets the direction in use', () => {
+    const rws = [{ ends: ['16', '34'], true_track: 150, center: ARP, length_m: 2800 }];
+    const pt = (hex, flight, tt, s, x, track) => {
+        const a = tt * Math.PI / 180, n = -s * Math.cos(a) - x * Math.sin(a), e = -s * Math.sin(a) + x * Math.cos(a);
+        return { hex, flight, lat: ARP[0] + n / 111.2, lon: ARP[1] + e / (111.2 * Math.cos(ARP[0] * Math.PI / 180)),
+            track, alt_baro: 3000, seen_pos: 1 };
+    };
+    const legs = { 'ARR1': ['RJTT', 'RJFF'], 'ARR2': ['RJCC', 'RJFF'], 'DEP1': ['RJFF', 'RJTT'] };
+    const routes = { get: f => legs[f.trim()] || null, check: () => true };
+    const doc = { aircraft: [
+        pt('aaaaa1', 'ARR1', 150, 0, 4, 330),        // downwind abeam the field
+        pt('aaaaa2', 'ARR2', 150, 11.4, 0.2, 150),   // final of 16, 10 km to go
+        pt('aaaaa3', 'DEP1', 150, 3, 0, 150),        // a departure: left out
+    ] };
+    const o = { arp: ARP, icao: 'RJFF', runways: rws, routes, use: null };
+    const n = T.nextList(doc, o);
+    assert.deepStrictEqual(n.list.map(x => x.a.hex), ['aaaaa2', 'aaaaa1']);
+    assert.strictEqual(n.use, 150);
+    assert.strictEqual(n.list[0].final, true);
+    assert.deepStrictEqual(T.nextList(doc, Object.assign({}, o, { done: new Map([['aaaaa2', 1]]) })).list.map(x => x.a.hex), ['aaaaa1']);
+    // no routes: only the one seen on a final (onFinal) is left
+    assert.deepStrictEqual(T.nextList(doc, Object.assign({}, o, { routes: null })).list.map(x => x.a.hex), ['aaaaa2']);
+    // one not heard for a while (low on a final) stays, up to NEXT_STALE_S
+    doc.aircraft[1].seen_pos = T.NEXT_STALE_S - 1;
+    assert.strictEqual(T.nextList(doc, o).list[0].a.hex, 'aaaaa2');
+    doc.aircraft[1].seen_pos = T.NEXT_STALE_S + 1;
+    assert.deepStrictEqual(T.nextList(doc, o).list.map(x => x.a.hex), ['aaaaa1']);
+});
+t('nextList: one seen on a final by ADS-B is an arrival whatever its route says; not one high over the line or climbing', () => {
+    const rws = [{ ends: ['16', '34'], true_track: 150, center: ARP, length_m: 2800 }];
+    const pt = (hex, flight, s, x, track, alt, rate) => {
+        const a = 150 * Math.PI / 180, n = -s * Math.cos(a) - x * Math.sin(a), e = -s * Math.sin(a) + x * Math.cos(a);
+        const p = { hex, flight, lat: ARP[0] + n / 111.2, lon: ARP[1] + e / (111.2 * Math.cos(ARP[0] * Math.PI / 180)),
+            track, alt_baro: alt, seen_pos: 1 };
+        if (rate !== undefined) p.baro_rate = rate;
+        return p;
+    };
+    const legs = { 'BAD1': ['RJTT', 'RJFF'], 'OTH1': ['RJTT', 'RJBB'] };
+    const routes = { get: f => legs[f.trim()] || null, check: l => l !== legs.BAD1 };
+    const o = { arp: ARP, icao: 'RJFF', runways: rws, routes, use: null };
+    const hexes = (ac) => T.nextList({ aircraft: ac }, o).list.map(x => x.a.hex);
+    // 15 km short of the centre (13.6 km to go): the glide path about 2,340 ft, the cap about 4,340 ft
+    assert.deepStrictEqual(hexes([pt('bbbbb1', 'NONE1', 15, 0.3, 152, 4000, -700)]), ['bbbbb1']);     // no route
+    assert.deepStrictEqual(hexes([pt('bbbbb2', 'BAD1', 15, 0.3, 152, 4000, -700)]), ['bbbbb2']);      // a route that does not fit
+    assert.deepStrictEqual(hexes([pt('bbbbb3', 'OTH1', 15, 0.3, 152, 4000)]), ['bbbbb3']);           // to elsewhere, no rate
+    assert.deepStrictEqual(hexes([pt('bbbbb4', 'NONE1', 15, 0.3, 152, 25000, 0)]), []);              // high over the line
+    assert.deepStrictEqual(hexes([pt('bbbbb5', 'NONE1', 15, 0.3, 152, 2000, 1500)]), []);            // climbing
+    assert.deepStrictEqual(hexes([pt('bbbbb6', 'NONE1', 15, 4, 330, 3000, -500)]), []);              // off the final, no route
+    const f = T.nextRank(pt('bbbbb1', '', 15, 0.3, 152, 0), rws, null);
+    const cap = f.km * Math.tan(T.NEXT_GP_DEG * Math.PI / 180) / 0.0003048 + T.NEXT_GP_MARGIN_FT;
+    assert.strictEqual(T.onFinal(pt('bbbbb1', '', 15, 0.3, 152, cap - 10), f, ARP), true);
+    assert.strictEqual(T.onFinal(pt('bbbbb1', '', 15, 0.3, 152, cap + 10), f, ARP), false);
+    assert.strictEqual(T.onFinal(pt('bbbbb1', '', 15, 0.3, 152, 3000, T.NEXT_CLIMB_FPM), f, ARP), true);
+    assert.strictEqual(T.onFinal(pt('bbbbb1', '', 15, 0.3, 152, 3000, T.NEXT_CLIMB_FPM + 1), f, ARP), false);
+});
+t('tourLabel: the airport views by name, with the code', () => {
+    assert.strictEqual(T.tourLabel(1, 'RJFF'), 'AROUND RJFF');
+    assert.strictEqual(T.tourLabel(2, 'FUK'), 'NEAR FUK');
+    assert.strictEqual(T.tourLabel(3, ''), 'LANDING AIRPORT');
+});
+t('arrStaleS: TOUR 3 keeps an arrival unheard as long as nextList counts it; the others as before', () => {
+    assert.strictEqual(T.arrStaleS(3), T.NEXT_STALE_S);
+    assert.strictEqual(T.arrStaleS(2), T.AIRPORT_STALE_S);
+    assert.strictEqual(T.arrStaleS(undefined), T.AIRPORT_STALE_S);
+});
 t('replayAim: a recorded sample: its track and flight path angle; level when slow', () => {
     const m = T.COCKPIT_MIN_GS_KT, x = T.COCKPIT_FPA_MAX;
     // -800 ft/min at 140 kt is about -3.2 deg (a final approach)
