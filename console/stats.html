@@ -7,16 +7,18 @@
     <link rel="icon" type="image/svg+xml" href="favicon.svg">
     <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
     <link rel="apple-touch-icon" href="apple-touch-icon.png">
-    <link rel="stylesheet" href="statsview.css?v=1a8057f4">
+    <link rel="stylesheet" href="statsview.css?v=f9407929">
 </head>
 <body class="sv-body">
     <!-- the daily statistics (toganomon.py update_stats); ?tz= another time zone, ?date=YYYY-MM-DD a day -->
     <div id="sv"></div>
-    <script src="statsview.js?v=dc35ace5"></script>
+    <script src="statsview.js?v=fd5b9247"></script>
     <script>
         StatsView.mount(document.getElementById('sv'), {
             base: '/toganomon/stats/',
             timeZone: new URLSearchParams(location.search).get('tz') || undefined,
+            // a go-around opens in the console (index.html, beside this page)
+            gaHref: id => 'index.html?ga=' + encodeURIComponent(id),
         });
     </script>
 </body>

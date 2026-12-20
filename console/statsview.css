@@ -61,6 +61,8 @@
 .sv-table th { text-align: left; color: var(--dim); font-weight: normal; font-size: 0.7rem; letter-spacing: 0.06em; border-bottom: 1px solid var(--line); padding: 2px 4px; }
 .sv-table td { padding: 2px 4px; border-bottom: 1px solid #21262d; white-space: nowrap; }
 .sv-table td:not(:first-child), .sv-table th:not(:first-child) { text-align: right; }
+.sv-link { color: inherit; text-decoration: underline dotted; text-underline-offset: 2px; }
+.sv-link:hover { color: var(--accent); }
 .sv-small { margin-top: 8px; }
 .sv-air td:last-child { width: 35%; }
 .sv-meter { display: block; height: 8px; background: var(--bg); border-radius: 2px; overflow: hidden; }
