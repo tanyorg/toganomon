@@ -170,6 +170,29 @@ class Update(Base):
         self.assertEqual(sum(d["counts"]["adsb"]["arr"]["15"]), 3)
         self.assertEqual(len(d["go_arounds"]), 1)
 
+    def test_a_rebuilt_state_checks_the_log_not_last_run(self):
+        # before the state was lost: a and b counted (and logged) by the run at 300
+        cs.update_stats(self.out, [mv(DAY0 + 100, hx="a"), mv(DAY0 + 200, hx="b")], [], DAY0 + 300)
+        logged = cs.logged_index(["2026-12-01T00:01:40Z\tarr\t15\ta\t-\t-\t-\tadsb\n",
+                                  "2026-12-01T00:03:20Z\tarr\t15\tb\t-\t-\t-\tadsb\n"])
+        # rebuilt: a and b again (b's time a few seconds off), c at 250, which
+        # the run at 300 had not detected yet, and d, new
+        moves = [mv(DAY0 + 100, hx="a"), mv(DAY0 + 203, hx="b"), mv(DAY0 + 250, hx="c"),
+                 mv(DAY0 + 400, hx="d")]
+        cs.update_stats(self.out, moves, [], DAY0 + 500, rebuilt=True, logged=logged)
+        self.assertEqual(sum(self.doc("2026-12-01")["counts"]["adsb"]["arr"]["15"]), 4)
+
+    def test_logged_has(self):
+        idx = cs.logged_index(["2026-12-01T00:10:00Z\tarr\t15\tabc\t-\t-\t-\tadsb\n",
+                               "2026-11-30T00:10:00Z\tdep\t33\tabc\t-\t-\t-\tadsb\n", "garbage\n"],
+                              since=DAY0)
+        self.assertEqual(idx, {("abc", "arr"): [DAY0 + 600]})
+        self.assertTrue(cs.logged_has(idx, DAY0 + 600 + cs.LOG_MATCH_S, "arr", "abc"))
+        self.assertFalse(cs.logged_has(idx, DAY0 + 601 + cs.LOG_MATCH_S, "arr", "abc"))
+        self.assertFalse(cs.logged_has(idx, DAY0 + 600, "dep", "abc"))
+        self.assertFalse(cs.logged_has(idx, DAY0 + 600, "arr", "def"))
+        self.assertIsNone(cs.read_logged(os.path.join(self.tmp.name, "none.log"), DAY0))
+
     def test_a_day_file_not_readable_starts_again(self):
         os.makedirs(self.out)
         with open(cs.stats_path(self.out, "2026-12-01"), "w") as f:
@@ -270,6 +293,13 @@ class Backfill(Base):
         self.assertEqual((sorted(d["airlines"]), d["last_run"]), (["JAL"], DAY1 + 7500))
         with open(os.path.join(out, "days.json")) as f:
             self.assertEqual(json.load(f)["days"], ["2026-12-01", "2026-12-02"])
+
+    def test_the_rebuilt_24_hours_in_the_log_count_once(self):
+        with open(self.log, "a") as f:      # logged again by a rebuilt state, a second off
+            f.write("2026-12-01T00:02:01Z\tarr\t15\tabc123\tANA1\t140\tA3\tadsb\n"
+                    "2026-12-01T00:30:00Z\tarr\t15\tabc123\tANA1\t140\tA3\tadsb\n")   # its next arrival
+        docs = cs.stats_from_log(open(self.log).readlines(), [])
+        self.assertEqual(sum(docs["2026-12-01"]["counts"]["adsb"]["arr"]["15"]), 2)
 
     def test_types_with_aircraft_db(self):
         d = self.tmp.name

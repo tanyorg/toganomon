@@ -1204,6 +1204,21 @@ class HistoryFile(unittest.TestCase):
             cs.configure(RJFF)
         return rc, paths
 
+    def test_a_rebuilt_state_gives_the_stats_the_log_before_the_run(self):
+        with tempfile.TemporaryDirectory() as d:
+            t = int(time.time()) - 600
+            with open(os.path.join(d, "movements.log"), "w") as f:
+                f.write(time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(t)) + "\tarr\t34\tbbbbbb\t-\t-\t-\tadsb\n")
+            seen = []
+            real = cs.update_stats
+            cs.update_stats = lambda *a, **k: seen.append((k["rebuilt"], k["logged"])) or []
+            try:
+                self.run_main(d, "[]")          # no state: rebuilt
+                self.run_main(d, "[]")          # its own state
+            finally:
+                cs.update_stats = real
+            self.assertEqual(seen, [(True, {("bbbbbb", "arr"): [t]}), (False, None)])
+
     def test_state_copy_kept_and_used(self):
         with tempfile.TemporaryDirectory() as d:
             sp = os.path.join(d, "state.json")
