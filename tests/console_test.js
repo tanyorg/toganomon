@@ -440,7 +440,7 @@ t('Wx.tafLines: one line per change group, PROB with its TEMPO', () => {
     assert.deepStrictEqual(X.tafLines(null), []);
 });
 
-// METAR / TAF decoding (moved from soranomon's tests/parse_test.js)
+// METAR / TAF decoding
 const wxNow = new Date('2026-10-28T09:45:00Z');
 const plain = o => JSON.parse(JSON.stringify(o));
 

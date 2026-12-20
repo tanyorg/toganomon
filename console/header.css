@@ -1,5 +1,5 @@
 /* toganomon header (header.js), shared by the toganomon console and
-   soranomon: one row, never wrapped. The airport large over two lines,
+   other pages that use it: one row, never wrapped. The airport large over two lines,
    the software and its version, the page's own parts, the clocks, then the
    decoded METAR / TAF taking what width is left (cut at the right when
    there is not enough). A page sets --hd-accent for the airport's colour. */

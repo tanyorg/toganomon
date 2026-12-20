@@ -92,7 +92,7 @@
         return lines.map(l => l.join(' '));
     }
 
-    // ---------- decoding (moved from soranomon's metar.js / taf.js) ----------
+    // ---------- decoding ----------
     function windToken(t) {
         const W = root.Wind || (typeof require === 'function' ? require('./wind.js') : null);
         return W ? W.parseWindToken(t) : null;
