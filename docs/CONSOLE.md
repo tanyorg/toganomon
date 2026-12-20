@@ -180,7 +180,10 @@ written, a few minutes after midnight, or when `--stats-backfill` made it).
   airline's (a registration such as `JA123A`) and movements without a
   callsign are listed apart at the end.
 - **GO-AROUNDS**: time, flight and runway; the flight opens that
-  go-around in the console (a new tab; not in a SAVE file).
+  go-around in the console: in the console the page was opened from (by
+  DETAIL ↗) while it is open, its GO-AROUNDS window, without reloading it
+  (whether its tab comes to the front is the browser's choice); else in a
+  new tab. Not in a SAVE file.
 
 **SAVE** writes the day shown as one HTML file that opens without the
 server (the numbers only: no positions). It shows the day and **SAVED**

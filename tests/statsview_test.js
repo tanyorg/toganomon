@@ -89,6 +89,23 @@ t('aggregate: the bins of a local day from two files, MLAT apart', () => {
     assert.strictEqual(g.last, D2 + 2000);
 });
 
+t('askOpener: the console that opened the page, else false', () => {
+    const asked = [];
+    let focused = 0;
+    const opener = { closed: false, toganomonShowGa: id => asked.push(id), focus: () => { focused++; } };
+    assert.strictEqual(S.askOpener({ opener }, 'abc123-5'), true);
+    assert.deepStrictEqual([asked, focused], [['abc123-5'], 1]);
+    assert.strictEqual(S.askOpener({ opener: null }, 'x'), false);
+    assert.strictEqual(S.askOpener({ opener: Object.assign({}, opener, { closed: true }) }, 'x'), false);
+    assert.strictEqual(S.askOpener({ opener: { closed: false } }, 'x'), false);       // not a console
+    assert.strictEqual(S.askOpener(null, 'x'), false);
+    // another origin: reading the opener throws
+    assert.strictEqual(S.askOpener({ get opener() { return { get closed() { throw new Error('origin'); } }; } }, 'x'), false);
+    // a focus the browser refuses is still asked
+    assert.strictEqual(S.askOpener({ opener: Object.assign({}, opener, { focus() { throw new Error('no'); } }) }, 'y'), true);
+    assert.deepStrictEqual(asked, ['abc123-5', 'y']);
+});
+
 t('gaId: hex-seconds from a day file\'s go-around', () => {
     assert.strictEqual(S.gaId({ t: 1766123456.9, hex: 'ABC123', flight: 'ANA1' }), 'abc123-1766123456');
     assert.strictEqual(S.gaId({ t: 5, hex: '~0a0b0c' }), '~0a0b0c-5');
