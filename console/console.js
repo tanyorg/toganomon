@@ -161,6 +161,11 @@
         onOpen: () => view.fit(),
         onResize: () => view.fit(),
     });
+    // ?ga=<id> (a go-around on the STATS page): its window with that one open
+    if (q.get('ga')) {
+        ga.open();
+        view.show(q.get('ga'));
+    }
     // TRACK 3D: built when first opened (WebGL); opens today's list, or the
     // movement a MOVEMENTS row asked for. The ground map is named after the
     // airport, which may come after the window opened (it can open with the
