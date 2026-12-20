@@ -1,5 +1,5 @@
 // toganomon console: the header, shared by the toganomon console and
-// soranomon. In one row, never wrapped: the airport large over two lines,
+// other pages that use it. In one row, never wrapped: the airport large over two lines,
 // the software and its version over two small ones, the page's own parts
 // (the ground switch, its window buttons: whatever the page put in the
 // header), the clocks, then the METAR and the TAF decoded, taking what
