@@ -89,21 +89,18 @@ t('aggregate: the bins of a local day from two files, MLAT apart', () => {
     assert.strictEqual(g.last, D2 + 2000);
 });
 
-t('askOpener: the console that opened the page, else false', () => {
-    const asked = [];
-    let focused = 0;
-    const opener = { closed: false, toganomonShowGa: id => asked.push(id), focus: () => { focused++; } };
-    assert.strictEqual(S.askOpener({ opener }, 'abc123-5'), true);
-    assert.deepStrictEqual([asked, focused], [['abc123-5'], 1]);
-    assert.strictEqual(S.askOpener({ opener: null }, 'x'), false);
-    assert.strictEqual(S.askOpener({ opener: Object.assign({}, opener, { closed: true }) }, 'x'), false);
-    assert.strictEqual(S.askOpener({ opener: { closed: false } }, 'x'), false);       // not a console
-    assert.strictEqual(S.askOpener(null, 'x'), false);
+t('consoleLink: the opener console\'s own URL with #ga=, its tab as the target', () => {
+    const opener = { closed: false, name: 'soranomon-console', toganomonShowGa() {},
+        location: { href: 'http://example.net/rjff-console.html?x=1#old' } };
+    assert.deepStrictEqual(S.consoleLink({ opener }, '~0a0b0c-5'),
+        { href: 'http://example.net/rjff-console.html?x=1#ga=~0a0b0c-5', target: 'soranomon-console' });
+    assert.strictEqual(S.consoleLink({ opener: null }, 'x'), null);
+    assert.strictEqual(S.consoleLink({ opener: Object.assign({}, opener, { closed: true }) }, 'x'), null);
+    assert.strictEqual(S.consoleLink({ opener: Object.assign({}, opener, { name: '' }) }, 'x'), null);
+    assert.strictEqual(S.consoleLink({ opener: { closed: false, name: 'n', location: opener.location } }, 'x'), null);
+    assert.strictEqual(S.consoleLink(null, 'x'), null);
     // another origin: reading the opener throws
-    assert.strictEqual(S.askOpener({ get opener() { return { get closed() { throw new Error('origin'); } }; } }, 'x'), false);
-    // a focus the browser refuses is still asked
-    assert.strictEqual(S.askOpener({ opener: Object.assign({}, opener, { focus() { throw new Error('no'); } }) }, 'y'), true);
-    assert.deepStrictEqual(asked, ['abc123-5', 'y']);
+    assert.strictEqual(S.consoleLink({ get opener() { return { get closed() { throw new Error('origin'); } }; } }, 'x'), null);
 });
 
 t('gaId: hex-seconds from a day file\'s go-around', () => {

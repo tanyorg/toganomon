@@ -11,9 +11,10 @@
 // gaHref(id) -> URL (optional): each go-around's flight links there (a new
 // tab), id as gaId makes it ("hex-seconds", toganomon.py's go-around id,
 // give or take a second: GoAroundView.findGa finds it). Never in a saved file.
-// A page opened from the console (DETAIL ↗) asks that console to open the
-// go-around instead (askOpener: its window.toganomonShowGa(id)) and opens
-// the link only when it cannot.
+// A page opened from the console (DETAIL ↗) moves that console's own tab
+// to "#ga=<id>" instead (consoleLink: by the tab's name, so the browser
+// brings it to the front; only the fragment changes, so it is not reloaded)
+// and opens a new tab only when it cannot.
 //
 // Counts are the ADS-B movements, as LAST 24H; MLAT ones are shown apart.
 // Everything but mount() is DOM-free (tests/statsview_test.js).
@@ -232,19 +233,18 @@
         return g && typeof g.hex === 'string' && g.hex && isNum(g.t) ? `${g.hex.toLowerCase()}-${Math.floor(g.t)}` : null;
     }
 
-    // Ask the page that opened w (the console, by DETAIL ↗) to open go-around
-    // id: its toganomonShowGa(id), then bring it to the front if the browser
-    // lets us. False when there is no such page (opened some other way, closed,
-    // another origin) and the caller opens the link itself.
-    function askOpener(w, id) {
+    // A link to go-around id in the console that opened w (DETAIL ↗): its own
+    // URL with "#ga=<id>" (a fragment: the page is not reloaded) and its tab
+    // name as the target (the browser shows that tab). Null when there is
+    // none to use (opened some other way, closed, another origin, a page that
+    // does not name its tab and watch the fragment: toganomonShowGa).
+    function consoleLink(w, id) {
         try {
             const o = w && w.opener;
-            if (!o || o.closed || typeof o.toganomonShowGa !== 'function') return false;
-            o.toganomonShowGa(id);
-            try { o.focus(); } catch (e) { /* the browser decides */ }
-            return true;
+            if (!o || o.closed || !o.name || typeof o.toganomonShowGa !== 'function') return null;
+            return { href: String(o.location.href).split('#')[0] + '#ga=' + encodeURIComponent(id), target: o.name };
         } catch (e) {
-            return false;       // another origin
+            return null;        // another origin
         }
     }
 
@@ -290,7 +290,7 @@
 
     const StatsView = {
         zoneOffset, localDate, addDays, dayLabel, dayStart, dayRange, utcDays, localDates, aggregate, runwayChanges,
-        stampOf, fullTime, airlineLabel, gaId, askOpener, gaRate, saveData, validSaved, offlineHtml, saveName,
+        stampOf, fullTime, airlineLabel, gaId, consoleLink, gaRate, saveData, validSaved, offlineHtml, saveName,
     };
     if (typeof module !== 'undefined' && module.exports) {
         module.exports = StatsView;
@@ -476,7 +476,14 @@
             link.target = '_blank';
             link.rel = 'noopener';
             link.title = 'this go-around in the console';
-            link.addEventListener('click', e => { if (askOpener(window, id)) e.preventDefault(); });
+            // the console that opened this page, if it is still there: set when
+            // clicked (it may have been closed or reloaded since)
+            link.addEventListener('click', () => {
+                const c = consoleLink(window, id);
+                link.href = c ? c.href : o.gaHref(id);
+                link.target = c ? c.target : '_blank';
+                link.rel = c ? '' : 'noopener';
+            });
             return link;
         }
 

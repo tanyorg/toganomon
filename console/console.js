@@ -162,12 +162,22 @@
         onResize: () => view.fit(),
     });
     // a go-around on the STATS page: its window with that one open, from
-    // ?ga=<id> (a new tab) or toganomonShowGa(id) (the STATS page this one
-    // opened: StatsView.askOpener)
+    // ?ga=<id> (a new tab) or "#ga=<id>" (the STATS page this one opened
+    // moves this tab there by its name: StatsView.consoleLink); the fragment
+    // is taken away again, so the same one can be asked twice
     window.toganomonShowGa = id => {
         ga.open();
         view.show(id);
     };
+    window.name = 'toganomon-console';
+    const gaHash = () => {
+        const id = GoAroundView.gaFromHash(location.hash);
+        if (!id) return;
+        history.replaceState(null, '', location.pathname + location.search);
+        window.toganomonShowGa(id);
+    };
+    window.addEventListener('hashchange', gaHash);
+    gaHash();
     if (q.get('ga')) window.toganomonShowGa(q.get('ga'));
     // TRACK 3D: built when first opened (WebGL); opens today's list, or the
     // movement a MOVEMENTS row asked for. The ground map is named after the

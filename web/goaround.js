@@ -555,6 +555,14 @@
         return best;
     }
 
+    // The go-around id in a URL fragment "#ga=<id>" (the STATS page moving
+    // the console that opened it there), or null.
+    function gaFromHash(hash) {
+        const m = /^#?ga=([^&]+)$/.exec(String(hash || ''));
+        if (!m) return null;
+        try { return decodeURIComponent(m[1]) || null; } catch (e) { return null; }
+    }
+
     function mount(list, options) {
         const o = Object.assign({
             url: 'go-arounds.json', pollMs: 60000, timeZone: 'UTC', flightLink: null,
@@ -762,7 +770,7 @@
     const api = {
         mount, unlockChime, chime, clock, ordinal, whereText, title, typeText, climbText, outcomeText, windText, infoLines, legend,
         runwayOf, trackGeometry, trackAt, openIds, plotInset, flightAware,
-        dayNumber, groupOf, groupItems, groupSummary, attachTracks, movementOf, linksFor, findGa,
+        dayNumber, groupOf, groupItems, groupSummary, attachTracks, movementOf, linksFor, findGa, gaFromHash,
     };
     if (typeof module === 'object' && module.exports) module.exports = api;
     else root.GoAroundView = api;
