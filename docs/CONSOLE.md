@@ -185,7 +185,11 @@ written, a few minutes after midnight, or when `--stats-backfill` made it).
   know are UNKNOWN TYPE at the end. Days written without `aircraft_db`
   say *no type data*; a day of which only part was counted by type (the
   day `aircraft_db` was set) says so under the table.
-- **GO-AROUNDS**: time, flight and runway.
+- **GO-AROUNDS**: time, flight and runway; the flight opens that
+  go-around in the console: in the console the page was opened from (by
+  DETAIL ↗) while it is open, its GO-AROUNDS window (that tab, moved to
+  `#ga=<id>` by its name: shown, not reloaded); else in a new tab. Not in
+  a SAVE file.
 
 **SAVE** writes the day shown as one HTML file that opens without the
 server (the numbers only: no positions). It shows the day and **SAVED**
@@ -204,6 +208,9 @@ approach of the same aircraft in the 45 minutes before it), and buttons to fligh
 default; `[web] flight_links`, see [INSTALL.md](INSTALL.md)). Older ones
 are grouped by age (TODAY, YESTERDAY, 2-7 and 8-30 DAYS AGO, then by
 month), each group headed by its count, runways and outcomes.
+`index.html?ga=<id>` (or `#ga=<id>` on the page already open) opens this
+window on that go-around (`<id>` is `hex-seconds`, the `id` in go-arounds.json; a second
+or so off still finds it), as the STATS page links to it.
 
 ### MOVEMENTS
 

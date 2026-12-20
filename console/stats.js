@@ -154,7 +154,9 @@
             const a = node('a', 'st-detail', 'DETAIL ↗');
             a.href = o.detailUrl;
             a.target = '_blank';
-            a.rel = 'noopener';
+            // opener: the STATS page asks this page to open a go-around it links
+            // (StatsView.askOpener) rather than open the console again
+            a.rel = 'opener';
             a.title = 'STATS: the day in 5-minute bins, runways, airlines, go-arounds (a new tab)';
             capA.append(a);
         }

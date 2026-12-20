@@ -23,8 +23,10 @@
 // (see below).
 //   groups (true)             group older go-arounds by age (below)
 // Returns { refresh(), stop(), fit(), show(id) }; fit() re-lays out the open
-// figures after the container was resized; show(id) opens that go-around and
-// scrolls it into view.
+// figures after the container was resized; show(id) opens that go-around,
+// scrolls it into view and returns its id (findGa: an id "hex-seconds" a
+// second or so off finds it too), false if there is none; called before the
+// file is read, it returns false and does so once it is.
 //
 // Tracks: an old settled go-around comes without its track ("track": null)
 // and names the file that has it ("track_file", next to url, as
@@ -534,6 +536,33 @@
         s.style.width = inset ? `calc(100% - ${inset}px)` : '';
     }
 
+    // The go-around of id ("hex-seconds", as toganomon.py makes them): that
+    // one, else the nearest of the same aircraft within 60 s of the time in
+    // the id (an id made from a rounded time, e.g. on the STATS page); null
+    // if none.
+    function findGa(items, id) {
+        const exact = (items || []).find(x => x.id === id);
+        if (exact || typeof id !== 'string') return exact || null;
+        const m = /^([0-9a-f~]+)-(\d+)$/i.exec(id);
+        if (!m) return null;
+        const hex = m[1].toLowerCase(), t = Number(m[2]);
+        let best = null;
+        for (const g of items || []) {
+            if (!g || String(g.hex).toLowerCase() !== hex || typeof g.t !== 'number') continue;
+            const d = Math.abs(g.t - t);
+            if (d <= 60 && (!best || d < Math.abs(best.t - t))) best = g;
+        }
+        return best;
+    }
+
+    // The go-around id in a URL fragment "#ga=<id>" (the STATS page moving
+    // the console that opened it there), or null.
+    function gaFromHash(hash) {
+        const m = /^#?ga=([^&]+)$/.exec(String(hash || ''));
+        if (!m) return null;
+        try { return decodeURIComponent(m[1]) || null; } catch (e) { return null; }
+    }
+
     function mount(list, options) {
         const o = Object.assign({
             url: 'go-arounds.json', pollMs: 60000, timeZone: 'UTC', flightLink: null,
@@ -542,6 +571,8 @@
         const store = o.storage || localStore('toganomon');
         list.classList.add('ga-view');
         let items = [], airport = null, open = new Set(), timer = null, docLinks = null;
+        // show(id) before the file was read: shown once it is
+        let loaded = false, pending = null;
         // the links of an entry: your flightLink, else the file's, else FlightAware
         o.linksOf = g => (o.flightLink ? [o.flightLink(g)].filter(Boolean)
             : docLinks ? linksFor(g, docLinks) : [flightAware(g)].filter(Boolean));
@@ -669,8 +700,14 @@
                     const sel = openIds(items, store.load());
                     open = new Set(sel.open);
                     save(sel.seen);
+                    loaded = true;
                 }
                 render();
+                if (loaded && pending !== null) {
+                    const id = pending;
+                    pending = null;
+                    show(id);
+                }
             } catch (e) {
                 // try again on the next poll
             }
@@ -682,15 +719,20 @@
         }
 
         function show(id) {
-            const g = items.find(x => x.id === id);
+            if (!loaded) {
+                pending = id;
+                return false;
+            }
+            const g = findGa(items, id);
             if (!g) return false;
+            id = g.id;
             open.add(id);
             groupOpen[groupOf(g.t, Date.now() / 1000, o.timeZone).key] = true;
             save(items.map(x => x.id));
             render();
             const item = [...list.querySelectorAll('.ga-item')].find(x => x.dataset.id === id);
             if (item) item.scrollIntoView({ block: 'start' });
-            return true;
+            return id;
         }
 
         refresh();
@@ -728,7 +770,7 @@
     const api = {
         mount, unlockChime, chime, clock, ordinal, whereText, title, typeText, climbText, outcomeText, windText, infoLines, legend,
         runwayOf, trackGeometry, trackAt, openIds, plotInset, flightAware,
-        dayNumber, groupOf, groupItems, groupSummary, attachTracks, movementOf, linksFor,
+        dayNumber, groupOf, groupItems, groupSummary, attachTracks, movementOf, linksFor, findGa, gaFromHash,
     };
     if (typeof module === 'object' && module.exports) module.exports = api;
     else root.GoAroundView = api;

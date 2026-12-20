@@ -27,6 +27,31 @@ const base = {
 const RJFF = { icao: 'RJFF', arp: [33.585, 130.451],
     runways: [{ ends: ['16', '34'], true_track: 157, center: [33.585, 130.451], length_m: 2800 }] };
 
+t('gaFromHash', () => {
+    assert.strictEqual(v.gaFromHash('#ga=abc123-1000'), 'abc123-1000');
+    assert.strictEqual(v.gaFromHash('#ga=%7E0a0b0c-5'), '~0a0b0c-5');
+    assert.strictEqual(v.gaFromHash('ga=abc123-1'), 'abc123-1');
+    for (const h of ['', '#', '#ga=', '#x=1', '#ga=a&b=1', '#ga=%E0%A4%A', null]) assert.strictEqual(v.gaFromHash(h), null, String(h));
+});
+
+t('findGa: the id, else the same aircraft within 60 s of its time', () => {
+    const items = [
+        { id: 'abc123-1000', hex: 'abc123', t: 1000.96 },
+        { id: 'abc123-1100', hex: 'abc123', t: 1100.2 },
+        { id: 'def456-1001', hex: 'def456', t: 1001.4 },
+        { id: '~0a0b0c-5000', hex: '~0a0b0c', t: 5000 },
+    ];
+    assert.strictEqual(v.findGa(items, 'abc123-1100').t, 1100.2);
+    assert.strictEqual(v.findGa(items, 'abc123-1001').id, 'abc123-1000');   // rounded t, a second off
+    assert.strictEqual(v.findGa(items, 'ABC123-1060').id, 'abc123-1100');   // the nearest
+    assert.strictEqual(v.findGa(items, '~0A0B0C-5030').id, '~0a0b0c-5000');
+    assert.strictEqual(v.findGa(items, 'abc123-1200'), null);               // 99.8 s: too far
+    assert.strictEqual(v.findGa(items, 'zzz-1000'), null);
+    assert.strictEqual(v.findGa(items, 'abc123'), null);
+    assert.strictEqual(v.findGa(null, 'abc123-1000'), null);
+    assert.strictEqual(v.findGa(items, 42), null);
+});
+
 t('title: date, time, callsign, runway in the given zone', () => {
     assert.strictEqual(v.title(base, JST), '11/13 13:02  HGB308  RWY34  OVER RWY');
     assert.strictEqual(v.title(base, 'UTC'), '11/13 04:02  HGB308  RWY34  OVER RWY');

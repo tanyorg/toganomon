@@ -112,6 +112,28 @@ t('aggregate: types like airlines; typesFrom tells how many files count them', (
     assert.deepStrictEqual([S.typeLabel('?'), S.typeLabel('B78X')], ['UNKNOWN TYPE', 'B78X']);
 });
 
+t('consoleLink: the opener console\'s own URL with #ga=, its tab as the target', () => {
+    const opener = { closed: false, name: 'soranomon-console', toganomonShowGa() {},
+        location: { href: 'http://example.net/rjff-console.html?x=1#old' } };
+    assert.deepStrictEqual(S.consoleLink({ opener }, '~0a0b0c-5'),
+        { href: 'http://example.net/rjff-console.html?x=1#ga=~0a0b0c-5', target: 'soranomon-console' });
+    assert.strictEqual(S.consoleLink({ opener: null }, 'x'), null);
+    assert.strictEqual(S.consoleLink({ opener: Object.assign({}, opener, { closed: true }) }, 'x'), null);
+    assert.strictEqual(S.consoleLink({ opener: Object.assign({}, opener, { name: '' }) }, 'x'), null);
+    assert.strictEqual(S.consoleLink({ opener: { closed: false, name: 'n', location: opener.location } }, 'x'), null);
+    assert.strictEqual(S.consoleLink(null, 'x'), null);
+    // another origin: reading the opener throws
+    assert.strictEqual(S.consoleLink({ get opener() { return { get closed() { throw new Error('origin'); } }; } }, 'x'), null);
+});
+
+t('gaId: hex-seconds from a day file\'s go-around', () => {
+    assert.strictEqual(S.gaId({ t: 1766123456.9, hex: 'ABC123', flight: 'ANA1' }), 'abc123-1766123456');
+    assert.strictEqual(S.gaId({ t: 5, hex: '~0a0b0c' }), '~0a0b0c-5');
+    assert.strictEqual(S.gaId({ t: 5 }), null);
+    assert.strictEqual(S.gaId({ hex: 'abc123' }), null);
+    assert.strictEqual(S.gaId(null), null);
+});
+
 t('aggregate: bad files are left out, nothing is an empty day', () => {
     const r = S.dayRange('2026-12-01', 'UTC');
     const g = S.aggregate([null, { v: 9 }, { v: 1, t0: D1 }], r.start, r.end);

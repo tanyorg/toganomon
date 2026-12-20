@@ -8,6 +8,14 @@
 //   StatsView.mount(element, { base: '/toganomon/stats/', timeZone })
 //   StatsView.mount(element, { offline: data })   // a saved file: no picker, no SAVE
 //
+// gaHref(id) -> URL (optional): each go-around's flight links there (a new
+// tab), id as gaId makes it ("hex-seconds", toganomon.py's go-around id,
+// give or take a second: GoAroundView.findGa finds it). Never in a saved file.
+// A page opened from the console (DETAIL ↗) moves that console's own tab
+// to "#ga=<id>" instead (consoleLink: by the tab's name, so the browser
+// brings it to the front; only the fragment changes, so it is not reloaded)
+// and opens a new tab only when it cannot.
+//
 // Counts are the ADS-B movements, as LAST 24H; MLAT ones are shown apart.
 // Everything but mount() is DOM-free (tests/statsview_test.js).
 (function (root) {
@@ -242,6 +250,27 @@
     }
 
     // go-arounds per 100 ADS-B arrivals, one decimal; null with no arrivals
+    // a go-around's id from a day file's {t, hex}: toganomon.py's "hex-seconds"
+    // (t is rounded to 0.1 s there: may be a second off), or null
+    function gaId(g) {
+        return g && typeof g.hex === 'string' && g.hex && isNum(g.t) ? `${g.hex.toLowerCase()}-${Math.floor(g.t)}` : null;
+    }
+
+    // A link to go-around id in the console that opened w (DETAIL ↗): its own
+    // URL with "#ga=<id>" (a fragment: the page is not reloaded) and its tab
+    // name as the target (the browser shows that tab). Null when there is
+    // none to use (opened some other way, closed, another origin, a page that
+    // does not name its tab and watch the fragment: toganomonShowGa).
+    function consoleLink(w, id) {
+        try {
+            const o = w && w.opener;
+            if (!o || o.closed || !o.name || typeof o.toganomonShowGa !== 'function') return null;
+            return { href: String(o.location.href).split('#')[0] + '#ga=' + encodeURIComponent(id), target: o.name };
+        } catch (e) {
+            return null;        // another origin
+        }
+    }
+
     function gaRate(gas, arrivals) {
         return arrivals > 0 ? Math.round(gas * 1000 / arrivals) / 10 : null;
     }
@@ -284,7 +313,7 @@
 
     const StatsView = {
         zoneOffset, localDate, addDays, dayLabel, dayStart, dayRange, utcDays, localDates, aggregate, runwayChanges,
-        stampOf, fullTime, airlineLabel, typeLabel, gaRate, saveData, validSaved, offlineHtml, saveName,
+        stampOf, fullTime, airlineLabel, typeLabel, gaId, consoleLink, gaRate, saveData, validSaved, offlineHtml, saveName,
     };
     if (typeof module !== 'undefined' && module.exports) {
         module.exports = StatsView;
@@ -321,7 +350,7 @@
     const RWY_COLOURS = ['#58a6ff', '#f0b72f', '#3fb950', '#bc8cff', '#f778ba', '#79c0ff'];
 
     StatsView.mount = function (container, options) {
-        const o = Object.assign({ base: '/toganomon/stats/', timeZone: null, offline: null }, options || {});
+        const o = Object.assign({ base: '/toganomon/stats/', timeZone: null, offline: null, gaHref: null }, options || {});
         const saved = o.offline ? validSaved(o.offline) : null;
         const timeZone = saved ? saved.timeZone
             : (o.timeZone || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
@@ -479,6 +508,27 @@
             return rows;
         }
 
+        // a go-around's flight, linked to its details when the page says where
+        function gaCell(g) {
+            const text = g.flight || g.hex;
+            const id = gaId(g);
+            if (saved || typeof o.gaHref !== 'function' || !id) return text;
+            const link = node('a', 'sv-link', text);
+            link.href = o.gaHref(id);
+            link.target = '_blank';
+            link.rel = 'noopener';
+            link.title = 'this go-around in the console';
+            // the console that opened this page, if it is still there: set when
+            // clicked (it may have been closed or reloaded since)
+            link.addEventListener('click', () => {
+                const c = consoleLink(window, id);
+                link.href = c ? c.href : o.gaHref(id);
+                link.target = c ? c.target : '_blank';
+                link.rel = c ? '' : 'noopener';
+            });
+            return link;
+        }
+
         function render() {
             lastW = chartWidth();
             const range = dayRange(date, timeZone);
@@ -542,7 +592,7 @@
             node('p', 'sv-note', 'by the first three letters of the callsign; MLAT movements included'));
 
             const gaSec = section('GO-AROUNDS', a.goArounds.length
-                ? table(['TIME', 'FLIGHT', 'RWY'], a.goArounds.map(g => [hhmm(g.t, timeZone), g.flight || g.hex, g.rwy || '--']))
+                ? table(['TIME', 'FLIGHT', 'RWY'], a.goArounds.map(g => [hhmm(g.t, timeZone), gaCell(g), g.rwy || '--']))
                 : node('p', 'sv-none', 'no go-around'));
 
             body.replaceChildren(chart, rwySec, airSec, typeSec, gaSec);
