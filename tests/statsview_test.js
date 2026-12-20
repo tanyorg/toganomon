@@ -113,10 +113,10 @@ t('aggregate: types like airlines; typesFrom tells how many files count them', (
 });
 
 t('consoleLink: the opener console\'s own URL with #ga=, its tab as the target', () => {
-    const opener = { closed: false, name: 'soranomon-console', toganomonShowGa() {},
-        location: { href: 'http://example.net/rjff-console.html?x=1#old' } };
+    const opener = { closed: false, name: 'toganomon-console', toganomonShowGa() {},
+        location: { href: 'http://example.net/index.html?x=1#old' } };
     assert.deepStrictEqual(S.consoleLink({ opener }, '~0a0b0c-5'),
-        { href: 'http://example.net/rjff-console.html?x=1#ga=~0a0b0c-5', target: 'soranomon-console' });
+        { href: 'http://example.net/index.html?x=1#ga=~0a0b0c-5', target: 'toganomon-console' });
     assert.strictEqual(S.consoleLink({ opener: null }, 'x'), null);
     assert.strictEqual(S.consoleLink({ opener: Object.assign({}, opener, { closed: true }) }, 'x'), null);
     assert.strictEqual(S.consoleLink({ opener: Object.assign({}, opener, { name: '' }) }, 'x'), null);
