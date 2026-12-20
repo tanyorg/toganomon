@@ -2295,12 +2295,15 @@ def stats_path(out_dir, day):
     return os.path.join(out_dir, f"stats-{day}.json")
 
 
-def update_stats(out_dir, moves, gas, now, rebuilt=False, type_of=None):
+def update_stats(out_dir, moves, gas, now, rebuilt=False, type_of=None, logged=None):
     """Add the new movements (movements-list entries) and go-arounds to
     their day files and stamp the files written with last_run = now.
-    rebuilt: a rebuilt state, whose movements are all "new": only those
-    after the day file's last_run are added (a file without one gets
-    them all). type_of (aircraft_types): a new day file counts the types.
+    rebuilt: a rebuilt state, whose movements are all "new". With logged
+    (logged_index of the movements log before this run) one already in
+    the log is not added again, so one detected late, after the last run
+    before the state was lost, still counts. Without it only those after
+    the day file's last_run are added (a file without one gets them all).
+    type_of (aircraft_types): a new day file counts the types.
     Returns the days written."""
     by_day = {}
     for m in moves:
@@ -2312,10 +2315,12 @@ def update_stats(out_dir, moves, gas, now, rebuilt=False, type_of=None):
     for day, (ms, gs) in sorted(by_day.items()):
         path = stats_path(out_dir, day)
         doc = stats_read(path) or stats_new(day, types=type_of is not None)
-        after = doc.get("last_run") if rebuilt else None
+        after = doc.get("last_run") if rebuilt and logged is None else None
         changed = False
         for m in sorted(ms, key=lambda m: m[0]):
             if _isnum(after) and m[0] <= after:
+                continue
+            if rebuilt and logged is not None and logged_has(logged, m[0], m[1], m[3]):
                 continue
             typ = type_of(m[3]) if type_of and len(m) > 3 else None
             stats_add_movement(doc, m[0], m[1], m[2], m[4] if len(m) > 4 else None, move_src(m), now, typ)
@@ -2390,17 +2395,52 @@ def parse_movement_line(line):
     return (t, f[1], f[2], f[3], None if f[4] == "-" else f[4], "mlat" if len(f) > 7 and f[7] == "mlat" else "adsb")
 
 
+# A movement rebuilt from the traces may not have the time the live run
+# gave it: the same aircraft and kind this close is the same movement.
+LOG_MATCH_S = CANDIDATE_KEEP_S
+
+
+def logged_index(lines, since=None):
+    """{(hex, kind): [times]} of the movements log lines (from since on)."""
+    idx = {}
+    for line in lines:
+        mv = parse_movement_line(line)
+        if mv is not None and (since is None or mv[0] >= since):
+            idx.setdefault((mv[3], mv[1]), []).append(mv[0])
+    return idx
+
+
+def logged_has(idx, t, kind, hx):
+    """True if idx (logged_index) has this movement (LOG_MATCH_S)."""
+    return any(abs(u - t) <= LOG_MATCH_S for u in idx.get((hx, kind), ()))
+
+
+def read_logged(path, since):
+    """logged_index of the movements log at path, or None if it cannot be
+    read (a missing log too: the day files may still have its movements)."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            return logged_index(f, since)
+    except OSError:
+        return None
+
+
 def stats_from_log(lines, history, stamp=None, type_of=None):
     """Day files built from the movements log lines and the go-around
     history (on the days the log has): {day: doc}, last_run unset; the
     hours with something written at stamp. type_of (aircraft_types): the
-    files count the types too (as the database has them now)."""
+    files count the types too (as the database has them now). The 24
+    hours a rebuilt state logs again are counted once."""
     docs = {}
+    seen = {}
     for line in lines:
         mv = parse_movement_line(line)
         if mv is None:
             continue
         t, kind, rwy, hx, flight, src = mv
+        if logged_has(seen, t, kind, hx):
+            continue
+        seen.setdefault((hx, kind), []).append(t)
         day = stats_day(t)
         doc = docs.get(day) or docs.setdefault(day, stats_new(day, types=type_of is not None))
         stats_add_movement(doc, t, kind, rwy, flight, src, stamp, type_of(hx) if type_of else None)
@@ -2520,6 +2560,9 @@ def main(argv=None):
     state = update(load_state(STATE_PATH, now, found), snapshot)
     # A rebuilt state (first run, or the state was lost) logs the rebuilt
     # 24 hours again: a reader may see a movement twice after that.
+    rebuilt = found["path"] != STATE_PATH
+    # what the log had before this run, for the statistics of a rebuilt state
+    logged = read_logged(MOVES_LOG, now - WINDOW_S - 3600) if rebuilt and STATS_DIR and MOVES_LOG else None
     known = {movement_key(m) for m in state.get("movements", []) if isinstance(m, list) and len(m) >= 4}
     # The gates and the candidate altitude are heights above the airport.
     update_movements(state, snapshot, qnh_offset_ft(qnh) - ELEVATION_FT)
@@ -2565,8 +2608,8 @@ def main(argv=None):
         try:
             new_moves = [m for m in state.get("movements", [])
                          if isinstance(m, list) and len(m) >= 4 and movement_key(m) not in known]
-            update_stats(STATS_DIR, new_moves, new_gas, now, rebuilt=found["path"] != STATE_PATH,
-                         type_of=aircraft_types(AIRCRAFT_DB))
+            update_stats(STATS_DIR, new_moves, new_gas, now, rebuilt=rebuilt,
+                         type_of=aircraft_types(AIRCRAFT_DB), logged=logged)
             prune_stats(STATS_DIR, now, STATS_KEEP_DAYS)
             write_stats_days(STATS_DIR, STATS_KEEP_DAYS)
         except OSError as e:

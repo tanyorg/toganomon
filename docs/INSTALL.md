@@ -335,7 +335,8 @@ state may be too: [RASPBERRY-PI.md](RASPBERRY-PI.md#6-keeping-writes-off-the-sd-
   category, position source `adsb`/`mlat`; lines from before 2026-12 end
   at the category: read them as `adsb`). It is the long-term record of traffic, e.g. for go-arounds per
   100 arrivals. It is only ever appended to; after the state is lost the
-  rebuilt 24 hours are appended again, so dedupe by time, kind and hex.
+  rebuilt 24 hours are appended again, so dedupe by kind and hex within a
+  few minutes (the rebuilt time may differ), as `--stats-backfill` does.
 - `movements`: the arrivals, departures and go-arounds of the last 24
   hours, newest first, as JSON for the console's MOVEMENTS window
   (registration and type with `aircraft_db`; a go-around is one row of
@@ -402,6 +403,9 @@ own way.
   hours are rebuilt from `trace_full_*`. If readsb does not hold 24 hours
   of traces, fewer are found. The same happens if both the state and its
   copy one run back (`state.json.1`) are lost or broken.
+  The statistics still count each movement once: a rebuilt one already in
+  `movements_log` (the same hex and kind within 5 minutes) is not added
+  again, and one detected after the last run before the loss is.
 - Only one run works at a time (a lock on `state.json.lock`): if cron starts
   one while the last is still going, as the first run may take more than a
   minute, it exits at once with `the last run is still going, skipped`.
