@@ -3,6 +3,7 @@
 friends, --stats-backfill; stdlib only), on a made-up airport configured in
 this module's own copy of toganomon.py."""
 import calendar
+import gzip
 import importlib.util
 import io
 import json
@@ -97,6 +98,37 @@ class DayFile(Base):
         cs.stats_add_movement(d, DAY0 + 7200, "taxi", "15", "ANA1", "adsb", stamp=DAY0 + 9999)   # not counted
         self.assertEqual(d["written"][2], DAY0 + 7300)
         self.assertEqual(sum(x is not None for x in d["written"]), 1)
+
+    def test_types_counted_only_in_a_file_that_counts_them(self):
+        d = cs.stats_new("2026-12-01", types=True)
+        cs.stats_add_movement(d, DAY0 + 10, "arr", "15", "ANA1", "adsb", typ="B738")
+        cs.stats_add_movement(d, DAY0 + 20, "dep", "33", "ANA2", "mlat", typ="B738")
+        cs.stats_add_movement(d, DAY0 + 400, "arr", "15", "JAL1", "adsb")
+        self.assertEqual(d["types"], {"B738": [[0, 1, 0, 0, 1]], "?": [[1, 1, 0, 0, 0]]})
+        old = cs.stats_new("2026-12-01")
+        self.assertNotIn("types", old)
+        cs.stats_add_movement(old, DAY0 + 10, "arr", "15", "ANA1", "adsb", typ="B738")
+        self.assertNotIn("types", old)
+
+    def test_update_stats_types_in_new_files_only(self):
+        type_of = {"abc123": "A21N"}.get
+        cs.update_stats(self.out, [mv(DAY0 + 100)], [], DAY0 + 200)          # no aircraft_db
+        cs.update_stats(self.out, [mv(DAY0 + 300), mv(DAY1 + 100, hx="zzz")], [], DAY1 + 200, type_of=type_of)
+        self.assertNotIn("types", self.doc("2026-12-01"))                   # started without them
+        self.assertEqual(self.doc("2026-12-02")["types"], {"?": [[0, 1, 0, 0, 0]]})
+        cs.update_stats(self.out, [mv(DAY1 + 400)], [], DAY1 + 500, type_of=type_of)
+        self.assertEqual(self.doc("2026-12-02")["types"]["A21N"], [[1, 1, 0, 0, 0]])
+
+    def test_aircraft_types(self):
+        self.assertIsNone(cs.aircraft_types(None))
+        db = os.path.join(self.tmp.name, "db")
+        os.mkdir(db)
+        with open(os.path.join(db, "A.js"), "wb") as f:
+            f.write(gzip.compress(json.dumps({"BC123": ["JA01AA", " b738 "], "BC124": ["JA02AA", ""]}).encode()))
+        type_of = cs.aircraft_types(db)
+        self.assertEqual([type_of("abc123"), type_of("abc124"), type_of("abc999"), type_of("")],
+                         ["B738", None, None, None])
+        self.assertIsNone(cs.aircraft_types(os.path.join(self.tmp.name, "none"))("abc123"))
 
     def test_go_arounds_once(self):
         d = cs.stats_new("2026-12-01")
@@ -238,6 +270,19 @@ class Backfill(Base):
         self.assertEqual((sorted(d["airlines"]), d["last_run"]), (["JAL"], DAY1 + 7500))
         with open(os.path.join(out, "days.json")) as f:
             self.assertEqual(json.load(f)["days"], ["2026-12-01", "2026-12-02"])
+
+    def test_types_with_aircraft_db(self):
+        d = self.tmp.name
+        db = os.path.join(d, "db")
+        os.mkdir(db)
+        with open(os.path.join(db, "A.js"), "wb") as f:
+            f.write(gzip.compress(json.dumps({"BC123": ["JA01AA", "B738"]}).encode()))
+        self.write_config(f'[paths]\nsummary = "{d}/summary.json"\nstate = "{d}/state.json"\n'
+                          f'movements_log = "{self.log}"\nhistory = "{self.hist}"\naircraft_db = "{db}"\n'
+                          '[stats]\nkeep_days = 0\n')
+        self.assertEqual(self.backfill(False, DAY1 + 3600), 0)
+        with open(cs.stats_path(cs.STATS_DIR, "2026-12-01")) as f:
+            self.assertEqual(json.load(f)["types"], {"B738": [[0, 1, 0, 0, 0]], "?": [[1, 0, 0, 0, 1]]})
 
     def test_needs_the_movements_log(self):
         self.write_config("")

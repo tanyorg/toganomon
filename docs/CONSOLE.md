@@ -167,7 +167,8 @@ written, a few minutes after midnight, or when `--stats-backfill` made it).
 
 - **Tiles**: arrivals and departures (ADS-B; the MLAT ones as `+n MLAT`
   under them, as in LAST 24H), their total, go-arounds with the rate per
-  100 arrivals, the airlines seen and the runway changes.
+  100 arrivals, the airlines and aircraft types seen and the runway
+  changes.
 - **MOVEMENTS**: arrivals and departures in 5-minute bins, stacked; a
   dashed line at the time now.
 - **RUNWAYS**: a band coloured by the runway used through the day, the
@@ -179,6 +180,11 @@ written, a few minutes after midnight, or when `--stats-backfill` made it).
   (MLAT ones included), the most first. Callsigns that are not an
   airline's (a registration such as `JA123A`) and movements without a
   callsign are listed apart at the end.
+- **TYPES**: the same by ICAO type designator (`B738`, `A21N`, `B78X`),
+  as tar1090-db has the aircraft (`aircraft_db`); aircraft it does not
+  know are UNKNOWN TYPE at the end. Days written without `aircraft_db`
+  say *no type data*; a day of which only part was counted by type (the
+  day `aircraft_db` was set) says so under the table.
 - **GO-AROUNDS**: time, flight and runway.
 
 **SAVE** writes the day shown as one HTML file that opens without the

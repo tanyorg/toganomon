@@ -258,7 +258,8 @@ The console's STATS page reads one file per UTC day,
 kept on disk) unless `[paths] stats` says otherwise. Each run adds the
 movements and go-arounds that are new since the last run: arrivals and
 departures in 5-minute bins by runway (MLAT ones apart), the movements
-of each airline in the same bins, and the go-arounds. A day file is
+of each airline in the same bins, with `aircraft_db` set those of each
+aircraft type too, and the go-arounds. A day file is
 written through its day and left alone after it, about 12 KB at an
 airport of some 400 movements a day. Older day files than `keep_days`
 are deleted (0 keeps them all) and `stats/days.json` lists the days.
@@ -345,7 +346,10 @@ state may be too: [RASPBERRY-PI.md](RASPBERRY-PI.md#6-keeping-writes-off-the-sd-
   `/usr/local/share/tar1090/git-db/db` and keeps it up to date. Each
   go-around gets `reg` and `type` looked up once; while the directory
   cannot be read the lookup is retried on later runs. Without it they are
-  null.
+  null. The STATS day files count the movements by type only with it: a
+  day file started without it stays without types (`--stats-backfill
+  --force` makes them again with types, as the database has the aircraft
+  now).
 
 ### Checking the configuration
 
