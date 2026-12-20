@@ -23,9 +23,10 @@
 // (see below).
 //   groups (true)             group older go-arounds by age (below)
 // Returns { refresh(), stop(), fit(), show(id) }; fit() re-lays out the open
-// figures after the container was resized; show(id) opens that go-around and
-// scrolls it into view (findGa: an id "hex-seconds" a second or so off
-// finds it too); called before the file is read, it does so once it is.
+// figures after the container was resized; show(id) opens that go-around,
+// scrolls it into view and returns its id (findGa: an id "hex-seconds" a
+// second or so off finds it too), false if there is none; called before the
+// file is read, it returns false and does so once it is.
 //
 // Tracks: an old settled go-around comes without its track ("track": null)
 // and names the file that has it ("track_file", next to url, as
@@ -723,7 +724,7 @@
             render();
             const item = [...list.querySelectorAll('.ga-item')].find(x => x.dataset.id === id);
             if (item) item.scrollIntoView({ block: 'start' });
-            return true;
+            return id;
         }
 
         refresh();
