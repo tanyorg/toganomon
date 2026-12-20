@@ -89,6 +89,29 @@ t('aggregate: the bins of a local day from two files, MLAT apart', () => {
     assert.strictEqual(g.last, D2 + 2000);
 });
 
+t('aggregate: types like airlines; typesFrom tells how many files count them', () => {
+    const a = doc('2026-12-01', D1, {}, {}, [], D1 + 1000);
+    a.types = { B738: [[179, 5, 0, 0, 0], [180, 2, 0, 0, 0]], '?': [[181, 0, 0, 1, 0]] };
+    const b = doc('2026-12-02', D2, {}, {}, [], D2 + 2000);
+    b.types = { A21N: [[0, 1, 2, 0, 0]], B738: [[10, 0, 3, 0, 0]] };
+    const r = S.dayRange('2026-12-02', JST);
+    let g = S.aggregate([a, b], r.start, r.end);
+    assert.deepStrictEqual(g.types.map(x => [x.code, x.arr, x.dep, x.arrMlat, x.total]),
+        [['B738', 2, 3, 0, 5], ['A21N', 1, 2, 0, 3], ['?', 0, 0, 1, 1]]);
+    assert.strictEqual(g.typesFrom, 'all');
+    delete b.types;
+    g = S.aggregate([a, b], r.start, r.end);
+    assert.strictEqual(g.typesFrom, 'some');
+    delete a.types;
+    g = S.aggregate([a, b], r.start, r.end);
+    assert.deepStrictEqual([g.typesFrom, g.types], ['none', []]);
+    // a file outside the range does not count
+    const c = doc('2026-11-29', D1 - 2 * 86400, {}, {}, [], D1);
+    c.types = {};
+    assert.strictEqual(S.aggregate([a, b, c], r.start, r.end).typesFrom, 'none');
+    assert.deepStrictEqual([S.typeLabel('?'), S.typeLabel('B78X')], ['UNKNOWN TYPE', 'B78X']);
+});
+
 t('aggregate: bad files are left out, nothing is an empty day', () => {
     const r = S.dayRange('2026-12-01', 'UTC');
     const g = S.aggregate([null, { v: 9 }, { v: 1, t0: D1 }], r.start, r.end);

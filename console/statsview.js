@@ -18,6 +18,7 @@
     const DAY_S = 86400;
     const REFRESH_MS = 60000;         // today's day files read again
     const TOP_AIRLINES = 15;          // airlines listed by name; the rest summed
+    const TOP_TYPES = 15;             // aircraft types listed by name; the rest summed
     const SELF = typeof document !== 'undefined' && document.currentScript ? document.currentScript.src : '';
 
     const isNum = v => typeof v === 'number' && Number.isFinite(v);
@@ -104,7 +105,9 @@
     // Sum the day files over [start, end): { bin_s, times (bin starts),
     // arr / dep (ADS-B, per bin), rwyBins {rwy: per bin}, runways [{rwy,
     // arr, dep}], arr, dep, mlatArr, mlatDep, airlines [{code, arr, dep,
-    // arrMlat, depMlat, total}] most first, goArounds [{t, hex, flight,
+    // arrMlat, depMlat, total}] most first, types (the same by aircraft
+    // type), typesFrom ('all' / 'some' / 'none': how many of the day files
+    // in the range count types), goArounds [{t, hex, flight,
     // rwy}], changes [{t, from, to}], last (the latest last_run), written
     // (the latest time an hour of this day was written: the day files'
     // "written", null in files without it) }.
@@ -114,7 +117,8 @@
         const n = Math.max(0, Math.round((end - start) / binS));
         const times = Array.from({ length: n }, (_, i) => start + i * binS);
         const arr = new Array(n).fill(0), dep = new Array(n).fill(0);
-        const rwyBins = {}, byRwy = {}, air = {};
+        const rwyBins = {}, byRwy = {}, air = {}, typ = {};
+        let withTypes = 0, withoutTypes = 0;
         let mlatArr = 0, mlatDep = 0, last = null, written = null;
         const gas = [];
         // the bin of the page for bin i of a day file, or -1 outside the day
@@ -152,28 +156,43 @@
                     }
                 }
             }
-            for (const code of Object.keys(doc.airlines || {})) {
-                for (const row of doc.airlines[code] || []) {
-                    if (!Array.isArray(row) || at(doc, row[0]) < 0) continue;
-                    const a = air[code] || (air[code] = { code, arr: 0, dep: 0, arrMlat: 0, depMlat: 0 });
-                    a.arr += row[1] || 0; a.dep += row[2] || 0; a.arrMlat += row[3] || 0; a.depMlat += row[4] || 0;
-                }
+            addRows(doc, doc.airlines, air, at);
+            if (doc.t0 < end && doc.t0 + 86400 > start) {
+                if (doc.types && typeof doc.types === 'object') { withTypes++; addRows(doc, doc.types, typ, at); } else withoutTypes++;
             }
             for (const g of doc.go_arounds || []) {
                 if (g && isNum(g.t) && g.t >= start && g.t < end) gas.push(g);
             }
         }
         gas.sort((a, b) => a.t - b.t);
-        const airlines = Object.values(air).map(a => Object.assign(a, { total: a.arr + a.dep + a.arrMlat + a.depMlat }))
-            .filter(a => a.total > 0)
-            .sort((a, b) => b.total - a.total || a.code.localeCompare(b.code));
+        const airlines = ranked(air), types = ranked(typ);
         const runways = Object.values(byRwy).sort((a, b) => (b.arr + b.dep) - (a.arr + a.dep) || a.rwy.localeCompare(b.rwy));
         const sum = v => v.reduce((x, y) => x + y, 0);
         return {
-            bin_s: binS, times, arr, dep, rwyBins, runways, airlines, goArounds: gas,
+            bin_s: binS, times, arr, dep, rwyBins, runways, airlines, types, goArounds: gas,
+            typesFrom: !withTypes ? 'none' : withoutTypes ? 'some' : 'all',
             arrTotal: sum(arr), depTotal: sum(dep), mlatArr, mlatDep, last, written,
             changes: runwayChanges(rwyBins, times),
         };
+    }
+
+    // Sum a day file's rows {code: [[bin, arr, dep, arr MLAT, dep MLAT]]}
+    // (airlines or types) in the range into {code: {code, arr, ...}}.
+    function addRows(doc, table, into, at) {
+        for (const code of Object.keys(table || {})) {
+            for (const row of table[code] || []) {
+                if (!Array.isArray(row) || at(doc, row[0]) < 0) continue;
+                const a = into[code] || (into[code] = { code, arr: 0, dep: 0, arrMlat: 0, depMlat: 0 });
+                a.arr += row[1] || 0; a.dep += row[2] || 0; a.arrMlat += row[3] || 0; a.depMlat += row[4] || 0;
+            }
+        }
+    }
+
+    // {code: sums} -> [{code, arr, dep, arrMlat, depMlat, total}], most first
+    function ranked(sums) {
+        return Object.values(sums).map(a => Object.assign(a, { total: a.arr + a.dep + a.arrMlat + a.depMlat }))
+            .filter(a => a.total > 0)
+            .sort((a, b) => b.total - a.total || a.code.localeCompare(b.code));
     }
 
     // The runway in use through the day: each bin with movements goes to the
@@ -216,6 +235,10 @@
     // the airline label: "?" no callsign, "*" a callsign that is not an airline's
     function airlineLabel(code) {
         return code === '?' ? 'NO CALLSIGN' : code === '*' ? 'OTHER CALLSIGN' : code;
+    }
+
+    function typeLabel(code) {
+        return code === '?' ? 'UNKNOWN TYPE' : code;
     }
 
     // go-arounds per 100 ADS-B arrivals, one decimal; null with no arrivals
@@ -261,7 +284,7 @@
 
     const StatsView = {
         zoneOffset, localDate, addDays, dayLabel, dayStart, dayRange, utcDays, localDates, aggregate, runwayChanges,
-        stampOf, fullTime, airlineLabel, gaRate, saveData, validSaved, offlineHtml, saveName,
+        stampOf, fullTime, airlineLabel, typeLabel, gaRate, saveData, validSaved, offlineHtml, saveName,
     };
     if (typeof module !== 'undefined' && module.exports) {
         module.exports = StatsView;
@@ -437,6 +460,25 @@
             return m;
         }
 
+        // Table rows for the most first: the top by name with a meter, the
+        // rest summed in one row, then the special ones (unknown) apart
+        function rankRows(named, special, topN, label) {
+            const top = named.slice(0, topN);
+            const rest = named.slice(topN);
+            const most = top.length ? top[0].total : 0;
+            const rows = top.map(x => [label(x.code), String(x.arr + x.arrMlat), String(x.dep + x.depMlat),
+                String(x.total), meter(x.total, most)]);
+            if (rest.length) {
+                const s = k => String(rest.reduce((v, x) => v + x[k], 0));
+                rows.push([`${rest.length} MORE`, String(rest.reduce((v, x) => v + x.arr + x.arrMlat, 0)),
+                    String(rest.reduce((v, x) => v + x.dep + x.depMlat, 0)), s('total'), '']);
+            }
+            for (const x of special) {
+                rows.push([label(x.code), String(x.arr + x.arrMlat), String(x.dep + x.depMlat), String(x.total), '']);
+            }
+            return rows;
+        }
+
         function render() {
             lastW = chartWidth();
             const range = dayRange(date, timeZone);
@@ -450,12 +492,15 @@
                 : st ? 'when the numbers were last added to' : '';
             const rate = gaRate(a.goArounds.length, a.arrTotal);
             const named = a.airlines.filter(x => x.code !== '?' && x.code !== '*');
+            const namedTypes = a.types.filter(x => x.code !== '?');
             tiles.replaceChildren(
                 tile('ARR', String(a.arrTotal), a.mlatArr ? `+${a.mlatArr} MLAT` : '', 'sv-t-arr'),
                 tile('DEP', String(a.depTotal), a.mlatDep ? `+${a.mlatDep} MLAT` : '', 'sv-t-dep'),
                 tile('TOTAL', String(a.arrTotal + a.depTotal)),
                 tile('G/A', String(a.goArounds.length), rate === null ? '' : `${rate} / 100 ARR`, a.goArounds.length ? 'sv-t-ga' : ''),
                 tile('AIRLINES', String(named.length)),
+                tile('TYPES', a.typesFrom === 'none' ? '--' : String(namedTypes.length),
+                    a.typesFrom === 'some' ? 'part of the day' : ''),
                 tile('RWY CHANGES', String(a.changes.length)));
 
             const order = a.runways.map(r => r.rwy);
@@ -481,20 +526,16 @@
                 rwyRows.length ? table(['RWY', 'ARR', 'DEP', 'SHARE'], rwyRows) : node('p', 'sv-none', 'no movements'),
                 changes);
 
-            const special = a.airlines.filter(x => x.code === '?' || x.code === '*');
-            const top = named.slice(0, TOP_AIRLINES);
-            const rest = named.slice(TOP_AIRLINES);
-            const most = top.length ? top[0].total : 0;
-            const airRows = top.map(x => [airlineLabel(x.code), String(x.arr + x.arrMlat), String(x.dep + x.depMlat),
-                String(x.total), meter(x.total, most)]);
-            if (rest.length) {
-                const s = k => String(rest.reduce((v, x) => v + x[k], 0));
-                airRows.push([`${rest.length} MORE`, String(rest.reduce((v, x) => v + x.arr + x.arrMlat, 0)),
-                    String(rest.reduce((v, x) => v + x.dep + x.depMlat, 0)), s('total'), '']);
-            }
-            for (const x of special) {
-                airRows.push([airlineLabel(x.code), String(x.arr + x.arrMlat), String(x.dep + x.depMlat), String(x.total), '']);
-            }
+            const airRows = rankRows(named, a.airlines.filter(x => x.code === '?' || x.code === '*'), TOP_AIRLINES, airlineLabel);
+            const typeRows = rankRows(namedTypes, a.types.filter(x => x.code === '?'), TOP_TYPES, typeLabel);
+            const typeSec = section('TYPES', a.typesFrom === 'none'
+                ? node('p', 'sv-none', 'no type data')
+                : typeRows.length ? table(['TYPE', 'ARR', 'DEP', 'TOTAL', ''], typeRows, 'sv-air')
+                    : node('p', 'sv-none', 'no movements'),
+            node('p', 'sv-note', a.typesFrom === 'none'
+                ? 'counted by ICAO type designator when aircraft_db is set'
+                : 'by ICAO type designator from aircraft_db; MLAT movements included'
+                    + (a.typesFrom === 'some' ? '; only part of this day has them' : '')));
             const airSec = section('AIRLINES', airRows.length
                 ? table(['CALLSIGN', 'ARR', 'DEP', 'TOTAL', ''], airRows, 'sv-air')
                 : node('p', 'sv-none', 'no movements'),
@@ -504,7 +545,7 @@
                 ? table(['TIME', 'FLIGHT', 'RWY'], a.goArounds.map(g => [hhmm(g.t, timeZone), g.flight || g.hex, g.rwy || '--']))
                 : node('p', 'sv-none', 'no go-around'));
 
-            body.replaceChildren(chart, rwySec, airSec, gaSec);
+            body.replaceChildren(chart, rwySec, airSec, typeSec, gaSec);
             prev.disabled = !dates.length || dates.indexOf(date) <= 0;
             next.disabled = !dates.length || dates.indexOf(date) >= dates.length - 1;
         }
