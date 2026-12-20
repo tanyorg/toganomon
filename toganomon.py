@@ -2190,12 +2190,17 @@ def stats_day(t):
     return time.strftime("%Y-%m-%d", time.gmtime(t))
 
 
-def stats_new(day):
-    """An empty day file for "YYYY-MM-DD"."""
+def stats_new(day, types=False):
+    """An empty day file for "YYYY-MM-DD"; with types (aircraft_db is set)
+    it counts the aircraft types too. A file started without them never
+    gets them: a day counted by type from its middle would mislead."""
     y, m, d = (int(x) for x in day.split("-"))
-    return {"v": STATS_VERSION, "icao": ICAO, "day": day, "t0": calendar.timegm((y, m, d, 0, 0, 0)),
-            "bin_s": STATS_BIN_S, "last_run": None, "written": [None] * 24,
-            "counts": {"adsb": {}, "mlat": {}}, "airlines": {}, "go_arounds": []}
+    doc = {"v": STATS_VERSION, "icao": ICAO, "day": day, "t0": calendar.timegm((y, m, d, 0, 0, 0)),
+           "bin_s": STATS_BIN_S, "last_run": None, "written": [None] * 24,
+           "counts": {"adsb": {}, "mlat": {}}, "airlines": {}, "go_arounds": []}
+    if types:
+        doc["types"] = {}
+    return doc
 
 
 def stats_stamp(doc, t, stamp):
@@ -2211,11 +2216,25 @@ def stats_stamp(doc, t, stamp):
         w[h] = stamp
 
 
-def stats_add_movement(doc, t, kind, rwy, flight, src, stamp=None):
+def _stats_row(table, key, i, kind, src):
+    """Count one movement in table[key]: the row of bin i [bin, arr, dep,
+    arr MLAT, dep MLAT] (bins with none have no row)."""
+    rows = table.setdefault(key, [])
+    row = next((r for r in reversed(rows) if r[0] == i), None)
+    if row is None:
+        row = [i, 0, 0, 0, 0]
+        rows.append(row)
+        rows.sort(key=lambda r: r[0])
+    row[(1 if kind == "arr" else 2) + (2 if src == "mlat" else 0)] += 1
+
+
+def stats_add_movement(doc, t, kind, rwy, flight, src, stamp=None, typ=None):
     """Count one movement in its day file: its bin, under its source,
     kind and runway; under its airline, the row of its bin [bin, arr, dep,
     arr MLAT, dep MLAT] (bins with none have no row), so a page can sum
-    the airlines of any part of the day (a day in another time zone)."""
+    the airlines of any part of the day (a day in another time zone); and
+    the same under its aircraft type (typ, "?" when unknown) in a file that
+    counts types."""
     if kind not in ("arr", "dep") or not rwy:
         return
     i = int((t - doc["t0"]) // doc["bin_s"])
@@ -2225,14 +2244,24 @@ def stats_add_movement(doc, t, kind, rwy, flight, src, stamp=None):
     src = "mlat" if src == "mlat" else "adsb"
     bins = doc["counts"].setdefault(src, {}).setdefault(kind, {}).setdefault(str(rwy), [0] * n)
     bins[i] += 1
-    rows = doc["airlines"].setdefault(airline_of(flight), [])
-    row = next((r for r in reversed(rows) if r[0] == i), None)
-    if row is None:
-        row = [i, 0, 0, 0, 0]
-        rows.append(row)
-        rows.sort(key=lambda r: r[0])
-    row[(1 if kind == "arr" else 2) + (2 if src == "mlat" else 0)] += 1
+    _stats_row(doc["airlines"], airline_of(flight), i, kind, src)
+    if isinstance(doc.get("types"), dict):
+        _stats_row(doc["types"], typ or "?", i, kind, src)
     stats_stamp(doc, t, stamp)
+
+
+def aircraft_types(db_dir):
+    """hex -> ICAO type designator (or None) from the tar1090-db directory,
+    each file read once; None when there is no aircraft_db (no types)."""
+    if not db_dir:
+        return None
+    cache = {}
+
+    def type_of(hx):
+        info = aircraft_info(hx, db_dir, cache) if hx else None
+        typ = info and info.get("type")
+        return typ.strip().upper() if isinstance(typ, str) and typ.strip() else None
+    return type_of
 
 
 def stats_add_go_around(doc, ga, stamp=None):
@@ -2266,12 +2295,13 @@ def stats_path(out_dir, day):
     return os.path.join(out_dir, f"stats-{day}.json")
 
 
-def update_stats(out_dir, moves, gas, now, rebuilt=False):
+def update_stats(out_dir, moves, gas, now, rebuilt=False, type_of=None):
     """Add the new movements (movements-list entries) and go-arounds to
     their day files and stamp the files written with last_run = now.
     rebuilt: a rebuilt state, whose movements are all "new": only those
     after the day file's last_run are added (a file without one gets
-    them all). Returns the days written."""
+    them all). type_of (aircraft_types): a new day file counts the types.
+    Returns the days written."""
     by_day = {}
     for m in moves:
         by_day.setdefault(stats_day(m[0]), [[], []])[0].append(m)
@@ -2281,13 +2311,14 @@ def update_stats(out_dir, moves, gas, now, rebuilt=False):
     written = []
     for day, (ms, gs) in sorted(by_day.items()):
         path = stats_path(out_dir, day)
-        doc = stats_read(path) or stats_new(day)
+        doc = stats_read(path) or stats_new(day, types=type_of is not None)
         after = doc.get("last_run") if rebuilt else None
         changed = False
         for m in sorted(ms, key=lambda m: m[0]):
             if _isnum(after) and m[0] <= after:
                 continue
-            stats_add_movement(doc, m[0], m[1], m[2], m[4] if len(m) > 4 else None, move_src(m), now)
+            typ = type_of(m[3]) if type_of and len(m) > 3 else None
+            stats_add_movement(doc, m[0], m[1], m[2], m[4] if len(m) > 4 else None, move_src(m), now, typ)
             changed = True
         for g in gs:
             changed = stats_add_go_around(doc, g, now) or changed
@@ -2359,19 +2390,20 @@ def parse_movement_line(line):
     return (t, f[1], f[2], f[3], None if f[4] == "-" else f[4], "mlat" if len(f) > 7 and f[7] == "mlat" else "adsb")
 
 
-def stats_from_log(lines, history, stamp=None):
+def stats_from_log(lines, history, stamp=None, type_of=None):
     """Day files built from the movements log lines and the go-around
     history (on the days the log has): {day: doc}, last_run unset; the
-    hours with something written at stamp."""
+    hours with something written at stamp. type_of (aircraft_types): the
+    files count the types too (as the database has them now)."""
     docs = {}
     for line in lines:
         mv = parse_movement_line(line)
         if mv is None:
             continue
-        t, kind, rwy, _hx, flight, src = mv
+        t, kind, rwy, hx, flight, src = mv
         day = stats_day(t)
-        doc = docs.get(day) or docs.setdefault(day, stats_new(day))
-        stats_add_movement(doc, t, kind, rwy, flight, src, stamp)
+        doc = docs.get(day) or docs.setdefault(day, stats_new(day, types=type_of is not None))
+        stats_add_movement(doc, t, kind, rwy, flight, src, stamp, type_of(hx) if type_of else None)
     # go-arounds only on days the log has: a day before it would show
     # go-arounds without the arrivals they are counted against
     for g in history or []:
@@ -2402,7 +2434,7 @@ def stats_backfill(force, now=None):
     if history is None:
         print(f"cannot read {GA_HISTORY}", file=sys.stderr)
         return 1
-    docs = stats_from_log(lines, history, now)
+    docs = stats_from_log(lines, history, now, aircraft_types(AIRCRAFT_DB))
     have = set(stats_days(STATS_DIR))
     wrote = kept = 0
     for day, doc in sorted(docs.items()):
@@ -2533,7 +2565,8 @@ def main(argv=None):
         try:
             new_moves = [m for m in state.get("movements", [])
                          if isinstance(m, list) and len(m) >= 4 and movement_key(m) not in known]
-            update_stats(STATS_DIR, new_moves, new_gas, now, rebuilt=found["path"] != STATE_PATH)
+            update_stats(STATS_DIR, new_moves, new_gas, now, rebuilt=found["path"] != STATE_PATH,
+                         type_of=aircraft_types(AIRCRAFT_DB))
             prune_stats(STATS_DIR, now, STATS_KEEP_DAYS)
             write_stats_days(STATS_DIR, STATS_KEEP_DAYS)
         except OSError as e:
