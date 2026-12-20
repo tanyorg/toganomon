@@ -179,7 +179,8 @@ written, a few minutes after midnight, or when `--stats-backfill` made it).
   (MLAT ones included), the most first. Callsigns that are not an
   airline's (a registration such as `JA123A`) and movements without a
   callsign are listed apart at the end.
-- **GO-AROUNDS**: time, flight and runway.
+- **GO-AROUNDS**: time, flight and runway; the flight opens that
+  go-around in the console (a new tab; not in a SAVE file).
 
 **SAVE** writes the day shown as one HTML file that opens without the
 server (the numbers only: no positions). It shows the day and **SAVED**
@@ -198,6 +199,9 @@ approach of the same aircraft in the 45 minutes before it), and buttons to fligh
 default; `[web] flight_links`, see [INSTALL.md](INSTALL.md)). Older ones
 are grouped by age (TODAY, YESTERDAY, 2-7 and 8-30 DAYS AGO, then by
 month), each group headed by its count, runways and outcomes.
+`index.html?ga=<id>` opens the page with this window open on that
+go-around (`<id>` is `hex-seconds`, the `id` in go-arounds.json; a second
+or so off still finds it), as the STATS page links to it.
 
 ### MOVEMENTS
 
