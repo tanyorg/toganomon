@@ -308,7 +308,7 @@ itself. Some airports have usual traffic whose callsigns are not of that
 shape, for instance regional flights that send the IATA two-letter code:
 list their beginnings in `ignore` (letters and digits, 1-8 each, at most
 100). `"JL"` leaves out `JL3550` and every other `JL` followed by a
-digit, not `JLXY12`. At RJFF: `ignore = ["JL", "OC"]`. The list is yours
+digit, not `JLXY12`. At RJFF: `ignore = ["JL", "OC", "JC"]`. The list is yours
 to keep: toganomon has no list of its own for any country.
 
 `chime` picks the reasons that sound in the console when an aircraft is
