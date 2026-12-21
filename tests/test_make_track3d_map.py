@@ -9,9 +9,7 @@ import unittest
 
 sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
-try:
-    import PIL  # noqa: F401
-except ImportError:
+if importlib.util.find_spec("PIL") is None:
     raise unittest.SkipTest("Pillow (python3-pil) is not installed")
 spec = importlib.util.spec_from_file_location("mm", os.path.join(HERE, "..", "tools", "make_track3d_map.py"))
 mm = importlib.util.module_from_spec(spec)
