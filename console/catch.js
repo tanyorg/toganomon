@@ -25,8 +25,29 @@
 // military), HELI (ADS-B category A7, rotorcraft), TYPO (a callsign that
 // looks mistyped: what it was probably meant to be after the arrow),
 // CALLSIGN (not an airline's callsign).
-// Everything but create() and mount() is DOM-free (tests/console_test.js):
-// newlyCaught(before, doc) and chimes(list, doc) are onNew's.
+//
+// WATCH: flights or registrations the viewer types in (a friend's flight),
+// kept only in this page: never stored, gone on a reload.
+//
+//   const watch = Catch.watcher({
+//       onFound(entry) {},            // an entry heard for the first time since it was typed in
+//       onChange() {},                // the entries or what they match changed
+//   });
+//   watch.add('ANA1217, JA85AN')     // -> { added, bad, full }
+//   watch.remove('ANA1217')
+//   watch.update(list, regOf)        // each aircraft.json read: list = doc.aircraft,
+//                                    // regOf(ac) its registration (ac.r, or catch.json's)
+//   watch.hit(hex)                   // the entries matching that aircraft now ([] if none)
+//   watch.entries()                  // [{ key, ac, reg, found }]: ac the aircraft now or null,
+//                                    // found: heard at least once
+//   Catch.mountWatch(element, { watch, onPick(ac) {} })  // the input and the entries
+//   -> { render() }
+//
+// A flight matches the callsign exactly, a registration the registration
+// with hyphens ignored (HS-VZE = HSVZE); case is ignored.
+// Everything but create(), mount() and mountWatch() is DOM-free
+// (tests/console_test.js): newlyCaught(before, doc) and chimes(list, doc)
+// are onNew's.
 // Sounding is the page's: GoAroundView.chime(ctx, 'catch') (web/goaround.js).
 (function (root) {
     'use strict';
@@ -127,6 +148,75 @@
         };
     }
 
+    // WATCH: what may be typed in, and how much
+    const WATCH_MAX = 10;
+    const WATCH_RE = /^[A-Z0-9][A-Z0-9-]{0,9}$/;
+    const plain = s => String(s || '').trim().toUpperCase().replace(/-/g, '');
+    // 'ana1217, JA85AN' -> { keys: ['ANA1217', 'JA85AN'], bad: [] }
+    function watchParse(text) {
+        const keys = [], bad = [];
+        for (const w of String(text || '').split(/[\s,]+/)) {
+            if (!w) continue;
+            const k = w.toUpperCase();
+            if (WATCH_RE.test(k) && plain(k)) { if (!keys.includes(k)) keys.push(k); } else bad.push(w);
+        }
+        return { keys, bad };
+    }
+    // the entry is that aircraft: its callsign, or its registration
+    function watchMatch(key, ac, reg) {
+        const k = plain(key);
+        if (!k || !ac) return false;
+        return plain(ac.flight) === k || (!!reg && plain(reg) === k);
+    }
+
+    function watcher(options) {
+        const o = options || {};
+        let list = [];                  // [{ key, ac, reg, found }]
+        const call = (f, ...a) => { if (f) { try { f(...a); } catch (e) { /* the page's */ } } };
+        function add(text) {
+            const { keys, bad } = watchParse(text);
+            const added = [];
+            let full = false;
+            for (const k of keys) {
+                if (list.some(e => plain(e.key) === plain(k))) continue;
+                if (list.length >= WATCH_MAX) { full = true; break; }
+                list.push({ key: k, ac: null, reg: null, found: false });
+                added.push(k);
+            }
+            if (added.length) call(o.onChange);
+            return { added, bad, full };
+        }
+        function remove(key) {
+            const n = list.length;
+            list = list.filter(e => e.key !== key);
+            if (list.length !== n) call(o.onChange);
+        }
+        function update(aircraft, regOf) {
+            const acs = Array.isArray(aircraft) ? aircraft : [];
+            const fresh = [];
+            let changed = false;
+            for (const e of list) {
+                let hit = null, reg = null;
+                for (const ac of acs) {
+                    const r = regOf ? regOf(ac) : (ac && ac.r) || null;
+                    if (watchMatch(e.key, ac, r)) { hit = ac; reg = r; break; }
+                }
+                const was = e.ac ? e.ac.hex : null;
+                if ((hit ? hit.hex : null) !== was || (hit && reg !== e.reg)) changed = true;
+                e.ac = hit;
+                e.reg = hit ? reg : e.reg;
+                if (hit && !e.found) { e.found = true; fresh.push(e); }
+            }
+            if (changed || fresh.length) call(o.onChange);
+            for (const e of fresh) call(o.onFound, e);
+        }
+        return {
+            add, remove, update,
+            hit: hex => list.filter(e => e.ac && hex && e.ac.hex === hex).map(e => e.key),
+            entries: () => list.slice(),
+        };
+    }
+
     function mount(el, options) {
         const o = Object.assign({ timeZone: root.Clock ? root.Clock.browserZone() : 'UTC' }, options || {});
         el.classList.add('catch-view');
@@ -176,7 +266,63 @@
         return { render };
     }
 
-    const Catch = { create, mount, reasonsText, reasonsTitle, infoOf, isNow, rowsOf, newlyCaught, chimes, REASON_TITLE };
+    // the WATCH input and its entries (a tag each: waiting, heard now, or no longer heard)
+    function mountWatch(el, options) {
+        const o = options || {};
+        el.classList.add('catch-watch');
+        const form = document.createElement('form');
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.placeholder = 'WATCH: flight or registration';
+        input.autocomplete = 'off';
+        input.spellcheck = false;
+        input.title = 'A flight (ANA1217) or registration (JA85AN); kept only in this page, gone on a reload';
+        const msg = document.createElement('span');
+        msg.className = 'catch-watch-msg';
+        form.append(input, msg);
+        const tags = document.createElement('div');
+        tags.className = 'catch-watch-tags';
+        el.append(form, tags);
+        form.addEventListener('submit', ev => {
+            ev.preventDefault();
+            if (!o.watch) return;
+            const r = o.watch.add(input.value);
+            msg.textContent = r.bad.length ? `not a flight or registration: ${r.bad.join(' ')}`
+                : (r.full ? `${WATCH_MAX} at most` : '');
+            input.value = r.bad.join(' ');      // what was taken leaves; what was not stays to be fixed
+            render();
+        });
+
+        function render() {
+            const list = o.watch ? o.watch.entries() : [];
+            tags.replaceChildren(...list.map(e => {
+                const tag = document.createElement('span');
+                const ac = e.ac;
+                tag.className = 'catch-watch-tag ' + (ac ? 'is-now' : (e.found ? 'is-gone' : 'is-wait'));
+                const text = document.createElement('span');
+                if (ac) {
+                    const cs = String(ac.flight || '').trim() || String(ac.hex || '').toUpperCase();
+                    text.textContent = [cs, e.reg].filter(Boolean).join(' ');     // no type: kept short
+                    tag.title = `${e.key}: heard now` + (o.onPick ? ' (click: show it)' : '');
+                    if (o.onPick) text.addEventListener('click', () => o.onPick(ac, e));
+                } else {
+                    text.textContent = e.key;
+                    tag.title = e.found ? `${e.key}: no longer heard` : `${e.key}: waiting`;
+                }
+                const x = document.createElement('button');
+                x.type = 'button';
+                x.textContent = '×';
+                x.setAttribute('aria-label', `stop watching ${e.key}`);
+                x.addEventListener('click', () => { o.watch.remove(e.key); render(); });
+                tag.append(text, x);
+                return tag;
+            }));
+        }
+        render();
+        return { render };
+    }
+
+    const Catch = { create, mount, mountWatch, watcher, watchParse, watchMatch, WATCH_MAX, reasonsText, reasonsTitle, infoOf, isNow, rowsOf, newlyCaught, chimes, REASON_TITLE };
     if (typeof module !== 'undefined' && module.exports) {
         module.exports = Catch;
         return;

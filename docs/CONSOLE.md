@@ -136,8 +136,8 @@ and in TRACK 3D's labels: RJTT→RJFF, the stops too.
 ### The chime
 
 A chime when a new go-around appears: two rising tones. Three short
-beeps of one pitch when an aircraft is newly caught for MIL
-(CATCH, below). Both after the first click on the page, as browsers
+beeps of one pitch when an aircraft is newly caught for MIL, or a
+watched flight is first heard (CATCH, below). Both after the first click on the page, as browsers
 require; `?chime=0` turns both off.
 
 ## The windows
@@ -245,8 +245,8 @@ Every aircraft received now, with callsign, squawk, altitude (an arrow
 when climbing or descending beyond 250 ft/min) and ground speed, sorted by any of them;
 MLAT positions in purple, no position (Mode S only) dimmed. A row selects
 the aircraft on the map; its **3D** shows it live in TRACK 3D. An aircraft
-caught now (CATCH) has its callsign in pink and 🕸️ after it (pointed
-at: why; clicked: the CATCH window).
+caught now or watched (CATCH) has its callsign in pink and 🕸️ after it
+(pointed at: why; clicked: the CATCH window).
 
 ### CATCH (🕸️)
 
@@ -273,6 +273,20 @@ An aircraft newly caught for MIL (the configuration's `[catch] chime`)
 sounds three short beeps, unlike a go-around's two rising tones; one
 already caught when the page opened, or caught again within the 24
 hours, does not. `?chime=0` silences both.
+
+**WATCH**, the input at the top of the window: a flight (`ANA1217`) or a
+registration (`JA85AN`) to look out for, such as a friend's flight; several
+at once separated by commas or spaces, ten at most. Each must match
+exactly: the callsign, or the registration with hyphens ignored (`HS-VZE`
+= `HSVZE`); case is ignored. A tag for each: dashed while waiting, pink
+while heard (callsign and registration; clicked: shown as a row is),
+dimmed once no longer heard; × removes it. Heard for the first time, it
+sounds CATCH's three beeps (once; not again when it comes back), and its
+TRACKED AIRCRAFT row is pink with 🕸️. Matched against every aircraft
+received, MLAT and no position included. What is typed in is kept only
+in that page: nothing is written anywhere, another browser does not see
+it, and a reload forgets it. The registration comes from the aircraft
+database (aircraft.json, or catch.json's when readsb has none).
 
 ### FLIGHT (🎯)
 
