@@ -135,8 +135,10 @@ and in TRACK 3D's labels: RJTT→RJFF, the stops too.
 
 ### The chime
 
-A chime when a new go-around appears (after the first click on the page,
-as browsers require; `?chime=0` turns it off).
+A chime when a new go-around appears: two rising tones. Three short
+beeps of one pitch when an aircraft is newly caught for MIL
+(CATCH, below). Both after the first click on the page, as browsers
+require; `?chime=0` turns both off.
 
 ## The windows
 
@@ -266,6 +268,11 @@ in 3D with the 3D ground); one no longer caught is dimmed. The usual
 callsigns of an airport that are not an airline's are set in the
 configuration ([INSTALL.md](INSTALL.md#catch-defaults)). The window is
 closed until its button is first pressed.
+
+An aircraft newly caught for MIL (the configuration's `[catch] chime`)
+sounds three short beeps, unlike a go-around's two rising tones; one
+already caught when the page opened, or caught again within the 24
+hours, does not. `?chime=0` silences both.
 
 ### FLIGHT (🎯)
 

@@ -24,6 +24,25 @@ def catch_list(value):
     return r.returncode, r.stdout.strip()
 
 
+def chime_line(value):
+    """The [catch] chime line the entrypoint writes for TOGANOMON_CATCH_CHIME=value: (status, line)."""
+    with open(ENTRY, encoding="utf-8") as f:
+        text = f.read()
+    fn = re.search(r"\ncatch_list\(\) \{.*?\n\}\n", text, re.S).group(0)
+    blk = re.search(r'    if \[ -n "\$\{TOGANOMON_CATCH_CHIME:-\}" \].*?\n    fi\n', text, re.S).group(0)
+    r = subprocess.run(["sh", "-c", 'log() { echo "$*"; }\n' + fn + blk + 'echo "$CATCH_CHIME"'],
+                       env={"TOGANOMON_CATCH_CHIME": value, "PATH": os.environ.get("PATH", "/usr/bin:/bin")},
+                       capture_output=True, text=True)
+    return r.returncode, r.stdout.strip()
+
+
+class CatchChime(unittest.TestCase):
+    def test_set_or_default(self):
+        self.assertEqual(chime_line("MIL,HELI"), (0, 'chime = ["MIL", "HELI"]'))
+        self.assertTrue(chime_line("")[1].startswith("#"))       # toganomon's default
+        self.assertEqual(chime_line("MIL;")[0], 2)
+
+
 class CatchList(unittest.TestCase):
     def ignore(self, value):
         rc, out = catch_list(value)

@@ -748,6 +748,18 @@ t('Catch.infoOf / isNow: the aircraft heard now, caught or not', () => {
     assert.strictEqual(N.infoOf(doc, 'abcdef'), null);
     assert.strictEqual(N.infoOf(null, '87cc0a'), null);
 });
+t('Catch.newlyCaught / chimes: what is new since the last read, and whether it chimes', () => {
+    const gal = { hex: '87cc0a', reasons: ['MIL', 'CALLSIGN'] }, pj = { hex: '780abc', reasons: ['CALLSIGN'] };
+    const before = { caught: [pj] }, now = { chime: ['MIL'], caught: [gal, pj] };
+    assert.deepStrictEqual(N.newlyCaught(null, now), []);              // the first read learns only
+    assert.deepStrictEqual(N.newlyCaught(before, now), [gal]);
+    assert.deepStrictEqual(N.newlyCaught(now, now), []);               // caught again: not new
+    assert.strictEqual(N.chimes([gal], now), true);
+    assert.strictEqual(N.chimes([pj], now), false);                    // CALLSIGN alone: listed, no chime
+    assert.strictEqual(N.chimes([pj], { chime: ['CALLSIGN'] }), true);
+    assert.strictEqual(N.chimes([gal], { chime: [] }), false);         // [] = never
+    assert.strictEqual(N.chimes([gal], {}), true);                     // an older catch.json: MIL
+});
 t('Catch.rowsOf: time span, callsign or hex, type, why, caught now', () => {
     const t0 = Date.UTC(2026, 11, 21, 6, 33) / 1000;
     const doc = {

@@ -285,6 +285,7 @@ the file it replaces, and the days it makes anew have none.
 ```toml
 [catch]
 ignore = []                 # callsign beginnings that are usual here; e.g. ["JL", "OC"]
+chime = ["MIL"]             # reasons a newly caught aircraft chimes for; [] = none
 ```
 
 toganomon catches aircraft out of the ordinary, for the console's CATCH
@@ -308,8 +309,16 @@ shape, for instance regional flights that send the IATA two-letter code:
 list their beginnings in `ignore` (letters and digits, 1-8 each, at most
 100). `"JL"` leaves out `JL3550` and every other `JL` followed by a
 digit, not `JLXY12`. At RJFF: `ignore = ["JL", "OC"]`. The list is yours
-to keep: toganomon has no list of its own for any country. With Docker,
-set `TOGANOMON_CATCH_IGNORE=JL,OC` in `.env` instead
+to keep: toganomon has no list of its own for any country.
+
+`chime` picks the reasons that sound in the console when an aircraft is
+newly caught (three short beeps, unlike a go-around's two rising tones):
+MIL by default, as TYPO and CALLSIGN are frequent enough to tire of. The
+window lists every reason either way. It goes to the console in
+`catch.json`; `?chime=0` on the console's URL silences both chimes.
+
+With Docker, set `TOGANOMON_CATCH_IGNORE=JL,OC` (and
+`TOGANOMON_CATCH_CHIME`, if not MIL) in `.env` instead
 ([docker/README.md](../docker/README.md)).
 
 `catch.json` has the registration and type of every aircraft heard now
