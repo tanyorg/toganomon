@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Tests for the net of toganomon.py (aircraft out of the ordinary:
-net_reasons, update_net, net.json and the day files' "net" and "seen";
+"""Tests for the catch of toganomon.py (aircraft out of the ordinary:
+catch_reasons, update_catch, catch.json and the day files' "catch" and "seen";
 stdlib only), on a made-up airport configured in this module's own copy of
 toganomon.py."""
 import calendar
@@ -16,7 +16,7 @@ import unittest
 sys.dont_write_bytecode = True
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-spec = importlib.util.spec_from_file_location("toganomon_net", os.path.join(HERE, "..", "toganomon.py"))
+spec = importlib.util.spec_from_file_location("toganomon_catch", os.path.join(HERE, "..", "toganomon.py"))
 cs = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(cs)
 
@@ -60,22 +60,22 @@ class Config(unittest.TestCase):
 
     def test_default_ignore_and_path(self):
         cfg = self.load("")
-        self.assertEqual(cfg["net"]["ignore"], [])
-        self.assertEqual(cfg["paths"]["net"], os.path.join(os.path.dirname(cfg["paths"]["summary"]), "net.json"))
-        self.assertIsNone(self.load('[paths]\nnet = ""\n')["paths"]["net"])
+        self.assertEqual(cfg["catch"]["ignore"], [])
+        self.assertEqual(cfg["paths"]["catch"], os.path.join(os.path.dirname(cfg["paths"]["summary"]), "catch.json"))
+        self.assertIsNone(self.load('[paths]\ncatch = ""\n')["paths"]["catch"])
 
     def test_ignore_upper_cased_once_each(self):
-        self.assertEqual(self.load('[net]\nignore = ["jl", "OC", " JL "]\n')["net"]["ignore"], ["JL", "OC"])
+        self.assertEqual(self.load('[catch]\nignore = ["jl", "OC", " JL "]\n')["catch"]["ignore"], ["JL", "OC"])
 
     def test_bad_ignore(self):
         for bad in ('"JL"', '[""]', '["J-L"]', '["ABCDEFGHI"]', "[1]"):
             with self.assertRaises(cs.ConfigError):
-                self.load(f"[net]\nignore = {bad}\n")
+                self.load(f"[catch]\nignore = {bad}\n")
 
 
 class Reasons(unittest.TestCase):
     def reasons(self, a, info=None, ignore=()):
-        return cs.net_reasons(a, info, ignore, KNOWN)
+        return cs.catch_reasons(a, info, ignore, KNOWN)
 
     def test_an_airline_is_not_caught(self):
         self.assertEqual(self.reasons(ac()), ([], None))
@@ -125,49 +125,49 @@ class Db(unittest.TestCase):
         self.assertIsNone(cs.aircraft_db_lookup(None)("87cc0a"))
 
 
-class UpdateNet(unittest.TestCase):
-    def run_net(self, state, aircraft, now, info=None):
+class UpdateCatch(unittest.TestCase):
+    def run_catch(self, state, aircraft, now, info=None):
         snap = {"now": now, "aircraft": aircraft}
-        return cs.update_net(state, snap, now, info or (lambda hx: None), KNOWN, ["JL"])
+        return cs.update_catch(state, snap, now, info or (lambda hx: None), KNOWN, ["JL"])
 
     def test_caught_kept_a_day_and_aircraft_info(self):
         info = {"87cc0a": {"reg": "07-3604", "type": "B762", "mil": True},
                 "8681b7": {"reg": "JA73NR", "type": "B738", "mil": False}}.get
         state = {}
-        doc, seen, touched = self.run_net(state, [ac("87cc0a", "GALOP62", alt=22700), ac("8681b7", "SKY1"),
+        doc, seen, touched = self.run_catch(state, [ac("87cc0a", "GALOP62", alt=22700), ac("8681b7", "SKY1"),
                                                   ac("aaaaaa", "JL3550"), ac("bbbbbb", "N550DR", src="mlat")],
                                           DAY0 + 100, info)
-        self.assertEqual(doc["aircraft"], {"87cc0a": {"r": "07-3604", "t": "B762", "net": ["MIL", "CALLSIGN"]},
+        self.assertEqual(doc["aircraft"], {"87cc0a": {"r": "07-3604", "t": "B762", "reasons": ["MIL", "CALLSIGN"]},
                                            "8681b7": {"r": "JA73NR", "t": "B738"}})
         self.assertEqual([c["hex"] for c in doc["caught"]], ["87cc0a"])
         self.assertEqual([c["hex"] for c in touched], ["87cc0a"])
         self.assertEqual(sorted(seen, key=str), sorted([("*", "B762"), ("SKY", "B738"), ("*", None)], key=str))
-        # later: higher, then gone; kept NET_KEEP_S after it was last caught
-        doc, seen, _ = self.run_net(state, [ac("87cc0a", "GALOP62", alt=23000)], DAY0 + 700, info)
+        # later: higher, then gone; kept CATCH_KEEP_S after it was last caught
+        doc, seen, _ = self.run_catch(state, [ac("87cc0a", "GALOP62", alt=23000)], DAY0 + 700, info)
         c = doc["caught"][0]
         self.assertEqual((c["t0"], c["t1"], c["alt_max"], c["flight"], c["reg"]), (DAY0 + 100, DAY0 + 700, 23000, "GALOP62", "07-3604"))
         self.assertEqual(seen, [])                                      # once a day
-        doc, _, _ = self.run_net(state, [], DAY0 + 700 + cs.NET_KEEP_S, info)
+        doc, _, _ = self.run_catch(state, [], DAY0 + 700 + cs.CATCH_KEEP_S, info)
         self.assertEqual(len(doc["caught"]), 1)
-        doc, _, _ = self.run_net(state, [], DAY0 + 701 + cs.NET_KEEP_S, info)
+        doc, _, _ = self.run_catch(state, [], DAY0 + 701 + cs.CATCH_KEEP_S, info)
         self.assertEqual(doc["caught"], [])
         self.assertNotIn("lat", json.dumps(doc))                          # no positions
 
     def test_reasons_add_up_and_typo_fix_kept(self):
         state = {}
-        self.run_net(state, [ac("cccccc", "ANAA1142")], DAY0)
-        doc, _, _ = self.run_net(state, [ac("cccccc", "ANAA1142", cat="A7")], DAY0 + 60)
+        self.run_catch(state, [ac("cccccc", "ANAA1142")], DAY0)
+        doc, _, _ = self.run_catch(state, [ac("cccccc", "ANAA1142", cat="A7")], DAY0 + 60)
         c = doc["caught"][0]
         self.assertEqual((c["reasons"], c["fix"]), (["HELI", "TYPO"], "ANA1142"))
-        self.assertEqual(doc["aircraft"]["cccccc"], {"net": ["HELI", "TYPO"], "fix": "ANA1142"})
+        self.assertEqual(doc["aircraft"]["cccccc"], {"reasons": ["HELI", "TYPO"], "fix": "ANA1142"})
 
     def test_seen_starts_again_each_day(self):
         state = {}
-        _, seen, _ = self.run_net(state, [ac()], DAY0 + 10)
+        _, seen, _ = self.run_catch(state, [ac()], DAY0 + 10)
         self.assertEqual(seen, [("ANA", None)])
-        _, seen, _ = self.run_net(state, [ac()], DAY0 + 86400 + 10)
+        _, seen, _ = self.run_catch(state, [ac()], DAY0 + 86400 + 10)
         self.assertEqual(seen, [("ANA", None)])
-        self.assertEqual(state["net"]["seen"], {"day": "2026-12-02", "hex": ["abc123"]})
+        self.assertEqual(state["catch"]["seen"], {"day": "2026-12-02", "hex": ["abc123"]})
 
 
 class DayFiles(unittest.TestCase):
@@ -183,52 +183,52 @@ class DayFiles(unittest.TestCase):
         with open(cs.stats_path(self.out, day)) as f:
             return json.load(f)
 
-    def test_net_and_seen_in_todays_file(self):
+    def test_catch_and_seen_in_todays_file(self):
         c = {"hex": "87cc0a", "t0": DAY0 - 600, "t1": DAY0 + 60, "flight": "GALOP62", "reg": "07-3604",
              "type": "B762", "reasons": ["MIL", "CALLSIGN"], "alt_max": 22700}
-        self.assertTrue(cs.update_stats_net(self.out, DAY0 + 60, [c], [("*", "B762"), ("ANA", None)], types=True))
+        self.assertTrue(cs.update_stats_catch(self.out, DAY0 + 60, [c], [("*", "B762"), ("ANA", None)], types=True))
         d = self.doc("2026-12-01")
-        self.assertEqual(d["net"], [{"hex": "87cc0a", "t0": DAY0, "t1": DAY0 + 60, "flight": "GALOP62",
+        self.assertEqual(d["catch"], [{"hex": "87cc0a", "t0": DAY0, "t1": DAY0 + 60, "flight": "GALOP62",
                                      "reg": "07-3604", "type": "B762", "alt_max": 22700, "reasons": ["MIL", "CALLSIGN"]}])
         self.assertEqual(d["seen"], {"n": 2, "airlines": {"*": 1, "ANA": 1}, "types": {"B762": 1, "?": 1}})
         self.assertEqual((d["last_run"], d["types"]), (None, {}))     # last_run is the movements'
         c = dict(c, t1=DAY0 + 120, reasons=["HELI"], alt_max=23000)
-        cs.update_stats_net(self.out, DAY0 + 120, [c], [])
+        cs.update_stats_catch(self.out, DAY0 + 120, [c], [])
         d = self.doc("2026-12-01")
-        self.assertEqual(len(d["net"]), 1)
-        self.assertEqual((d["net"][0]["t1"], d["net"][0]["reasons"], d["net"][0]["alt_max"]),
+        self.assertEqual(len(d["catch"]), 1)
+        self.assertEqual((d["catch"][0]["t1"], d["catch"][0]["reasons"], d["catch"][0]["alt_max"]),
                          (DAY0 + 120, ["MIL", "HELI", "CALLSIGN"], 23000))
-        self.assertFalse(cs.update_stats_net(self.out, DAY0 + 180, [], []))
+        self.assertFalse(cs.update_stats_catch(self.out, DAY0 + 180, [], []))
 
     def test_a_file_without_them_never_gets_them(self):
         cs.update_stats(self.out, [], [], DAY0)        # nothing: no file
         doc = cs.stats_new("2026-12-01")                # as a backfill writes it
         cs.write_atomic(cs.stats_path(self.out, "2026-12-01"), json.dumps(doc))
         c = {"hex": "87cc0a", "t0": DAY0, "t1": DAY0, "reasons": ["MIL"]}
-        self.assertFalse(cs.update_stats_net(self.out, DAY0 + 60, [c], [("ANA", None)]))
-        self.assertNotIn("net", self.doc("2026-12-01"))
+        self.assertFalse(cs.update_stats_catch(self.out, DAY0 + 60, [c], [("ANA", None)]))
+        self.assertNotIn("catch", self.doc("2026-12-01"))
 
     def test_a_live_movement_starts_the_day_with_them(self):
         cs.update_stats(self.out, [[DAY0 + 60, "arr", "15", "abc123", "ANA1", 140, "A3", True]], [], DAY0 + 70)
         d = self.doc("2026-12-01")
-        self.assertEqual((d["net"], d["seen"]["n"]), ([], 0))
+        self.assertEqual((d["catch"], d["seen"]["n"]), ([], 0))
 
     def test_known_airlines_need_three_days(self):
         for i, names in enumerate((["ANA", "SKY"], ["ANA"], ["ANA", "SKY"])):
             day = cs.stats_day(DAY0 + i * 86400)
-            doc = cs.stats_new(day, net=True)
+            doc = cs.stats_new(day, catch=True)
             doc["airlines"] = {n: [] for n in names[:1]}
             doc["seen"]["airlines"] = {n: 1 for n in names}
             cs.write_atomic(cs.stats_path(self.out, day), json.dumps(doc))
-        self.assertEqual(cs.net_known_airlines(self.out), {"ANA"})
+        self.assertEqual(cs.catch_known_airlines(self.out), {"ANA"})
         state = {}
-        self.assertEqual(cs.net_known(state, DAY0, self.out), {"ANA"})
-        self.assertEqual(state["net"]["known"], {"day": "2026-12-01", "airlines": ["ANA"]})
-        self.assertEqual(cs.net_known_airlines(None), set())
+        self.assertEqual(cs.catch_known(state, DAY0, self.out), {"ANA"})
+        self.assertEqual(state["catch"]["known"], {"day": "2026-12-01", "airlines": ["ANA"]})
+        self.assertEqual(cs.catch_known_airlines(None), set())
 
 
 class Main(unittest.TestCase):
-    def test_a_run_writes_net_json(self):
+    def test_a_run_writes_catch_json(self):
         with tempfile.TemporaryDirectory() as d:
             now = time.time()
             with open(os.path.join(d, "aircraft.json"), "w") as f:
@@ -237,7 +237,7 @@ class Main(unittest.TestCase):
                 f.write("[]")
             cfg = os.path.join(d, "c.toml")
             with open(cfg, "w") as f:
-                f.write(CONFIG + f'[net]\nignore = ["JL"]\n[paths]\naircraft = "{d}/aircraft.json"\n'
+                f.write(CONFIG + f'[catch]\nignore = ["JL"]\n[paths]\naircraft = "{d}/aircraft.json"\n'
                         f'state = "{d}/state.json"\nsummary = "{d}/summary.json"\nhistory = "{d}/go_arounds.json"\n'
                         f'go_arounds = "{d}/go-arounds.json"\ntraces = "{d}/traces"\n')
             err, sys.stderr = sys.stderr, open(os.devnull, "w")
@@ -247,14 +247,14 @@ class Main(unittest.TestCase):
                 sys.stderr.close()
                 sys.stderr = err
             self.assertEqual(rc, 0)
-            with open(os.path.join(d, "net.json")) as f:
+            with open(os.path.join(d, "catch.json")) as f:
                 doc = json.load(f)
             self.assertEqual([c["hex"] for c in doc["caught"]], ["87cc0a"])
             self.assertEqual(doc["caught"][0]["reasons"], ["CALLSIGN"])     # no aircraft_db: no MIL
             day = cs.stats_day(now)
             with open(os.path.join(d, "stats", f"stats-{day}.json")) as f:
                 st = json.load(f)
-            self.assertEqual((st["seen"]["n"], [e["hex"] for e in st["net"]]), (2, ["87cc0a"]))
+            self.assertEqual((st["seen"]["n"], [e["hex"] for e in st["catch"]]), (2, ["87cc0a"]))
 
 
 if __name__ == "__main__":

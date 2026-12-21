@@ -38,8 +38,8 @@
 //                                      // own (given class t3 t3-sidewin: it then
 //                                      // heads with the callsign and route) / back
 //   option info(hex)                   // the page's { reg, type, why } of an aircraft
-//                                      // (net.js): the registration and type when the
-//                                      // live data has none; why (the net's reasons)
+//                                      // (catch.js): the registration and type when the
+//                                      // live data has none; why (CATCH's reasons)
 //                                      // under them while it is shown live
 //   option onShow(rec)                 // what is shown changed: its record
 //                                      // ({ hex, flight, kind, ... }) or null (SKY, nothing)
@@ -2548,7 +2548,7 @@
                     .filter(Boolean).join(' · ');
                 const why = r.kind === 'fly' && inf && inf.why ? inf.why : '';
                 ident.innerHTML = `<b>${esc(r.flight || String(r.hex || '').toUpperCase())}</b>${route ? `<span>${esc(route)}</span>` : ''}`
-                    + (sub ? `<small>${esc(sub)}</small>` : '') + (why ? `<small class="t3-net">🕸️ ${esc(why)}</small>` : '');
+                    + (sub ? `<small>${esc(sub)}</small>` : '') + (why ? `<small class="t3-catch">🕸️ ${esc(why)}</small>` : '');
             }
             // the page hears what is shown when that changes
             const now = r ? `${r.hex}|${r.kind}|${r.t}` : null;

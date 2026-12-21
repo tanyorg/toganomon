@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Tests for the DOM-free parts of console/wind.js, console/stats.js,
-// console/clock.js, console/float.js, console/movements.js, console/wx.js, console/routes.js, console/tracked.js, console/console.js, console/pocket.js and console/net.js. Run: node tests/console_test.js
+// console/clock.js, console/float.js, console/movements.js, console/wx.js, console/routes.js, console/tracked.js, console/console.js, console/pocket.js and console/catch.js. Run: node tests/console_test.js
 'use strict';
 const assert = require('assert');
 const path = require('path');
@@ -15,7 +15,7 @@ const H = require(path.join(__dirname, '..', 'console', 'header.js'));
 const VERSION = require(path.join(__dirname, '..', 'console', 'version.js'));
 const R = require(path.join(__dirname, '..', 'console', 'routes.js'));
 const TK = require(path.join(__dirname, '..', 'console', 'tracked.js'));
-const N = require(path.join(__dirname, '..', 'console', 'net.js'));
+const N = require(path.join(__dirname, '..', 'console', 'catch.js'));
 
 let failed = 0;
 function t(label, fn) {
@@ -733,25 +733,25 @@ t('Pocket.wxRows: the header blocks for METAR and TAF', () => {
     assert.deepStrictEqual(r.taf.map(b => b.k), ['', 'VALID', 'WND', 'NEXT']);
     assert.deepStrictEqual(P.wxRows(null, null, now), { metar: [], taf: [] });
 });
-t('Net.reasonsText / reasonsTitle: the reasons, a TYPO with what was meant', () => {
+t('Catch.reasonsText / reasonsTitle: the reasons, a TYPO with what was meant', () => {
     assert.strictEqual(N.reasonsText(['MIL', 'CALLSIGN']), 'MIL · CALLSIGN');
     assert.strictEqual(N.reasonsText(['TYPO'], 'ANA1142'), 'TYPO → ANA1142');
     assert.strictEqual(N.reasonsText(['TYPO']), 'TYPO');
     assert.strictEqual(N.reasonsText(null), '');
     assert.strictEqual(N.reasonsTitle(['HELI']), 'a helicopter (ADS-B category A7)');
 });
-t('Net.infoOf / isNow: the aircraft heard now, caught or not', () => {
-    const doc = { aircraft: { '87cc0a': { r: '07-3604', t: 'B762', net: ['MIL'] }, '8681b7': { r: 'JA73NR', t: 'B738' } } };
-    assert.deepStrictEqual(N.infoOf(doc, '87CC0A'), { r: '07-3604', t: 'B762', net: ['MIL'] });
+t('Catch.infoOf / isNow: the aircraft heard now, caught or not', () => {
+    const doc = { aircraft: { '87cc0a': { r: '07-3604', t: 'B762', reasons: ['MIL'] }, '8681b7': { r: 'JA73NR', t: 'B738' } } };
+    assert.deepStrictEqual(N.infoOf(doc, '87CC0A'), { r: '07-3604', t: 'B762', reasons: ['MIL'] });
     assert.strictEqual(N.isNow(doc, '87cc0a'), true);
     assert.strictEqual(N.isNow(doc, '8681b7'), false);
     assert.strictEqual(N.infoOf(doc, 'abcdef'), null);
     assert.strictEqual(N.infoOf(null, '87cc0a'), null);
 });
-t('Net.rowsOf: time span, callsign or hex, type, why, caught now', () => {
+t('Catch.rowsOf: time span, callsign or hex, type, why, caught now', () => {
     const t0 = Date.UTC(2026, 11, 21, 6, 33) / 1000;
     const doc = {
-        aircraft: { '87cc0a': { net: ['MIL', 'CALLSIGN'] } },
+        aircraft: { '87cc0a': { reasons: ['MIL', 'CALLSIGN'] } },
         caught: [
             { hex: '87cc0a', t0, t1: t0 + 3480, flight: 'GALOP62', reg: '07-3604', type: 'B762', reasons: ['MIL', 'CALLSIGN'] },
             { hex: 'cccccc', t0, t1: t0, reasons: ['TYPO'], fix: 'ANA1142' },

@@ -1,17 +1,17 @@
-// toganomon console: the net 🕸️, aircraft out of the ordinary, from
-// net.json (toganomon.py update_net: why each one is caught, and the
+// toganomon console: CATCH 🕸️, aircraft out of the ordinary, from
+// catch.json (toganomon.py update_catch: why each one is caught, and the
 // registration and type of every aircraft heard now). No positions.
 //
-//   const net = Net.create({
-//       url: '/toganomon/net.json',   // read every pollMs (30000)
-//       onChange(doc) {},             // each read (doc: net.json, null on an error)
+//   const catcher = Catch.create({
+//       url: '/toganomon/catch.json', // read every pollMs (30000)
+//       onChange(doc) {},             // each read (doc: catch.json, null on an error)
 //   });
-//   net.get(hex)    // the aircraft heard now: { r, t, net, fix } (what there is) or null
-//   net.caught()    // the aircraft caught in the last 24 hours, newest first
-//   net.count()     // how many
+//   catcher.get(hex)    // the aircraft heard now: { r, t, reasons, fix } (what there is) or null
+//   catcher.caught()    // the aircraft caught in the last 24 hours, newest first
+//   catcher.count()     // how many
 //
-//   Net.mount(element, {
-//       net,                          // Net.create's
+//   Catch.mount(element, {
+//       catcher,                      // Catch.create's
 //       timeZone: 'Asia/Tokyo',       // the times (default: the browser's)
 //       onPick(c) {},                 // a row of an aircraft caught now was clicked
 //   });
@@ -52,7 +52,7 @@
     // true while the aircraft is caught now
     function isNow(doc, hex) {
         const e = infoOf(doc, hex);
-        return !!(e && Array.isArray(e.net) && e.net.length);
+        return !!(e && Array.isArray(e.reasons) && e.reasons.length);
     }
 
     function hhmm(t, timeZone) {
@@ -78,7 +78,7 @@
     }
 
     function create(options) {
-        const o = Object.assign({ url: '/toganomon/net.json', pollMs: 30000 }, options || {});
+        const o = Object.assign({ url: '/toganomon/catch.json', pollMs: 30000 }, options || {});
         let doc = null, timer = null;
         async function refresh() {
             try {
@@ -104,9 +104,9 @@
 
     function mount(el, options) {
         const o = Object.assign({ timeZone: root.Clock ? root.Clock.browserZone() : 'UTC' }, options || {});
-        el.classList.add('net-view');
+        el.classList.add('catch-view');
         const table = document.createElement('table');
-        table.className = 'net-table';
+        table.className = 'catch-table';
         table.innerHTML = '<thead><tr><th>Time</th><th>Callsign</th><th>Type</th><th>Why</th></tr></thead>';
         const tbody = document.createElement('tbody');
         table.append(tbody);
@@ -120,10 +120,10 @@
         }
 
         function render() {
-            const doc = o.net ? o.net.doc() : null;
+            const doc = o.catcher ? o.catcher.doc() : null;
             if (!doc) {
                 const tr = document.createElement('tr');
-                const x = td('Awaiting data…', 'net-msg');
+                const x = td('Awaiting data…', 'catch-msg');
                 x.colSpan = 4;
                 tr.append(x);
                 tbody.replaceChildren(tr);
@@ -132,7 +132,7 @@
             const rows = rowsOf(doc, o.timeZone);
             if (!rows.length) {
                 const tr = document.createElement('tr');
-                const x = td('Nothing caught in the last 24 hours', 'net-msg');
+                const x = td('Nothing caught in the last 24 hours', 'catch-msg');
                 x.colSpan = 4;
                 tr.append(x);
                 tbody.replaceChildren(tr);
@@ -141,8 +141,8 @@
             tbody.replaceChildren(...rows.map(r => {
                 const tr = document.createElement('tr');
                 tr.title = r.title + (r.now ? '' : ' · no longer caught');
-                tr.classList.add(r.now ? 'net-now' : 'net-gone');
-                tr.append(td(r.time, 'net-time'), td(r.callsign, 'net-cs'), td(r.type), td(r.why, 'net-why'));
+                tr.classList.add(r.now ? 'catch-now' : 'catch-gone');
+                tr.append(td(r.time, 'catch-time'), td(r.callsign, 'catch-cs'), td(r.type), td(r.why, 'catch-why'));
                 if (r.now && o.onPick) tr.addEventListener('click', () => o.onPick(r.c));
                 return tr;
             }));
@@ -151,10 +151,10 @@
         return { render };
     }
 
-    const Net = { create, mount, reasonsText, reasonsTitle, infoOf, isNow, rowsOf, REASON_TITLE };
+    const Catch = { create, mount, reasonsText, reasonsTitle, infoOf, isNow, rowsOf, REASON_TITLE };
     if (typeof module !== 'undefined' && module.exports) {
-        module.exports = Net;
+        module.exports = Catch;
         return;
     }
-    root.Net = Net;
+    root.Catch = Catch;
 })(typeof window !== 'undefined' ? window : globalThis);

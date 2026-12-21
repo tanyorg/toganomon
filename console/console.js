@@ -1,7 +1,7 @@
 // toganomon console: header (header.js), tar1090 map centred on
 // the airport, LAST 24H (Stats), WIND (Wind), GO-AROUNDS (GoAroundView) and
-// MOVEMENTS (Movements: a row shows that flight's trace on the map), NET
-// (Net: the aircraft out of the ordinary caught in the last 24 hours, their
+// MOVEMENTS (Movements: a row shows that flight's trace on the map), CATCH
+// (Catch: the aircraft out of the ordinary caught in the last 24 hours, their
 // number on its button; a row of one caught now shows it as TRACKED
 // AIRCRAFT would; such a row there is marked 🕸️, and FLIGHT says why),
 // TRACKED AIRCRAFT (Tracked: a row selects that aircraft on the map, its
@@ -12,7 +12,7 @@
 // Data, all from the same origin (docker/nginx.conf):
 //   /toganomon/summary.json, /toganomon/go-arounds.json,
 //   /toganomon/movements.json, /toganomon/tracks/,
-//   /toganomon/net.json                                   (toganomon.py)
+//   /toganomon/catch.json                                 (toganomon.py)
 //   /toganomon/track3d-map-<ICAO>.json and its images      (tools/make_track3d_map.py, optional)
 //   /toganomon/metar.txt, /toganomon/taf.txt              (fetch_wx.py)
 //   /tar1090/, its data/aircraft.json and data/traces/    (ultrafeeder)
@@ -112,21 +112,21 @@
         onMetar: raw => wind.update({ metar: raw }),
     });
     let stats = { setAirport() {} };     // Stats.mount below
-    // NET (net.js): read with the summary; its window and button below
-    let netList = null;
-    const net = Net.create({
-        url: DATA + 'net.json', pollMs: SUMMARY_MS,
+    // CATCH (catch.js): read with the summary; its window and button below
+    let catchList = null;
+    const catcher = Catch.create({
+        url: DATA + 'catch.json', pollMs: SUMMARY_MS,
         onChange: () => {
-            const n = net.count();
-            $('netBadge').textContent = n ? String(n) : '';
-            $('netCount').textContent = n ? String(n) : '';
-            if (netList) netList.render();
+            const n = catcher.count();
+            $('catchBadge').textContent = n ? String(n) : '';
+            $('catchCount').textContent = n ? String(n) : '';
+            if (catchList) catchList.render();
         },
     });
-    // the registration, type and the net's reasons of an aircraft (TRACK 3D's FLIGHT)
-    const netInfo = hex => {
-        const e = net.get(hex);
-        return e ? { reg: e.r || null, type: e.t || null, why: e.net ? Net.reasonsText(e.net, e.fix) : '' } : null;
+    // the registration, type and why an aircraft is caught (TRACK 3D's FLIGHT)
+    const catchInfo = hex => {
+        const e = catcher.get(hex);
+        return e ? { reg: e.r || null, type: e.t || null, why: e.reasons ? Catch.reasonsText(e.reasons, e.fix) : '' } : null;
     };
 
     let mapSet = false, airport = null;
@@ -228,7 +228,7 @@
         }
         // live (TRACKED AIRCRAFT's 3D, the picker's SKY) from tar1090's data
         const ensure = () => v || (v = Track3D.mount($('t3Body'), { base: DATA + 'tracks/', timeZone, map: mapOf(airport), goArounds: DATA + 'go-arounds.json',
-            arp: airport ? airport.arp : null, info: netInfo,
+            arp: airport ? airport.arp : null, info: catchInfo,
             airport: airport ? { icao: airport.icao, runways: airport.runways } : null,
             aircraft: TAR1090_DATA + 'aircraft.json', traces: TAR1090_DATA + 'traces/', routes: ROUTES, metar: DATA + 'metar.txt',
             onShow: rec => { shown = !!rec; fdShow(); },
@@ -374,17 +374,17 @@
         },
         onLive: t3.live ? live3d : null,
         liveHex: () => t3.liveHex(),
-        // caught by the net now: 🕸️ (its window) and the net's colour
+        // caught now: 🕸️ (CATCH's window) and CATCH's colour
         marks: ac => {
-            const e = net.get(ac.hex);
-            return e && e.net ? [{ text: '🕸️', title: Net.reasonsText(e.net, e.fix), onClick: () => netWin.open() }] : [];
+            const e = catcher.get(ac.hex);
+            return e && e.reasons ? [{ text: '🕸️', title: Catch.reasonsText(e.reasons, e.fix), onClick: () => catchWin.open() }] : [];
         },
-        rowClass: ac => (Net.isNow(net.doc(), ac.hex) ? 'tk-net' : null),
+        rowClass: ac => (Catch.isNow(catcher.doc(), ac.hex) ? 'tk-catch' : null),
     });
-    // NET: in the middle at the top (default); a row of one caught now:
+    // CATCH: in the middle at the top (default); a row of one caught now:
     // the aircraft on the map, or live in 3D when TRACK 3D is the ground
-    netList = Net.mount($('netBody'), {
-        net, timeZone,
+    catchList = Catch.mount($('catchBody'), {
+        catcher, timeZone,
         onPick: c => {
             if (t3.isBase()) t3.live({ hex: c.hex, flight: c.flight || null, reg: c.reg || null, type: c.type || null });
             else $('map').src = aircraftUrl(c.hex, airport, zoomOf($('map').src));
@@ -392,10 +392,10 @@
     });
     // (made after the list: a window left open opens as it is made; closed
     // until its button is first pressed)
-    const netWin = Float.make($('netFloat'), {
-        key: 'net', button: $('netBtn'), resizable: true, open: false,
+    const catchWin = Float.make($('catchFloat'), {
+        key: 'catch', button: $('catchBtn'), resizable: true, open: false,
         at: el => ({ left: Math.max(Float.MARGIN, (window.innerWidth - el.offsetWidth) / 2), top: top() }),
-        onOpen: () => netList.render(),
+        onOpen: () => catchList.render(),
     });
     // The ground under the windows: tar1090, TRACK 3D (3D MAP: pinned full
     // size, SKY) or Cockpit (TRACK 3D's COCKPIT: the eye at the aircraft

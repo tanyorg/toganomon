@@ -274,23 +274,23 @@ toganomon.py -c /etc/toganomon.toml --stats-backfill            # the days that 
 toganomon.py -c /etc/toganomon.toml --stats-backfill --force    # all of them again, today's included
 ```
 
-A day file a run starts also gets `net` (the aircraft the net caught that
-day: [`[net]`](#net-defaults)) and `seen` (how many aircraft were heard
+A day file a run starts also gets `catch` (the aircraft caught that
+day: [`[catch]`](#catch-defaults)) and `seen` (how many aircraft were heard
 with an ADS-B position and a callsign, by airline and type, each aircraft
 once a day). The log cannot give these again: a backfill keeps them from
 the file it replaces, and the days it makes anew have none.
 
-### `[net]` (defaults)
+### `[catch]` (defaults)
 
 ```toml
-[net]
+[catch]
 ignore = []                 # callsign beginnings that are usual here; e.g. ["JL", "OC"]
 ```
 
-The net catches aircraft out of the ordinary, for the console's NET
+toganomon catches aircraft out of the ordinary, for the console's CATCH
 window (🕸️). Each run judges every aircraft heard with an ADS-B position
-(never MLAT, never one without a position) and writes `net.json` next to
-`summary` (`[paths] net`; `""` turns the file off):
+(never MLAT, never one without a position) and writes `catch.json` next to
+`summary` (`[paths] catch`; `""` turns the file off):
 
 - `MIL`: the aircraft database flags it as military (needs `aircraft_db`).
 - `HELI`: its ADS-B emitter category is A7 (rotorcraft).
@@ -310,7 +310,7 @@ list their beginnings in `ignore` (letters and digits, 1-8 each, at most
 digit, not `JLXY12`. At RJFF: `ignore = ["JL", "OC"]`. The list is yours
 to keep: toganomon has no list of its own for any country.
 
-`net.json` has the registration and type of every aircraft heard now
+`catch.json` has the registration and type of every aircraft heard now
 (from `aircraft_db`; the console shows them in FLIGHT) and why each is
 caught, and the aircraft caught in the last 24 hours (first and last
 time caught, callsign, registration, type, the reasons, the highest
@@ -366,7 +366,7 @@ go_arounds = "/var/www/html/toganomon/go-arounds.json"
 # airports = "/usr/local/share/toganomon/airports.json"  # default: next to the script, then this
 # tracks = "/var/www/html/toganomon/tracks"             # default: tracks/ next to summary; "" = off
 # stats = "/var/www/html/toganomon/stats"               # default: stats/ next to tracks/ (else summary); "" = off
-# net = "/var/www/html/toganomon/net.json"              # default: next to summary; "" = off
+# catch = "/var/www/html/toganomon/catch.json"          # default: next to summary; "" = off
 ```
 
 Keep `state` and `history` on persistent storage (not `/run` or a tmpfs).

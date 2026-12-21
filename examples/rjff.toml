@@ -54,10 +54,10 @@ max_alt_ft = 6000
 # [stats]
 # keep_days = 35                      # 0 = keep them all
 
-# The net (the console's NET window): callsign beginnings that are usual
+# CATCH (the console's 🕸️ window): callsign beginnings that are usual
 # here though not an airline's ICAO callsign. At RJFF: JAL group regional
 # flights sending "JL" and Oriental Air Bridge sending "OC".
-# [net]
+# [catch]
 # ignore = ["JL", "OC"]
 
 # Buttons on an open go-around (console GO-AROUNDS and the web view), in
