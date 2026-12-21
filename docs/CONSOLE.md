@@ -279,7 +279,7 @@ registration (`JA85AN`) to look out for, such as a friend's flight; several
 at once separated by commas or spaces, ten at most. Each must match
 exactly: the callsign, or the registration with hyphens ignored (`HS-VZE`
 = `HSVZE`); case is ignored. A tag for each: dashed while waiting, pink
-while heard (callsign, registration, type; clicked: shown as a row is),
+while heard (callsign and registration; clicked: shown as a row is),
 dimmed once no longer heard; × removes it. Heard for the first time, it
 sounds CATCH's three beeps (once; not again when it comes back), and its
 TRACKED AIRCRAFT row is pink with 🕸️. Matched against every aircraft

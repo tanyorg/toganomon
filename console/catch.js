@@ -302,7 +302,7 @@
                 const text = document.createElement('span');
                 if (ac) {
                     const cs = String(ac.flight || '').trim() || String(ac.hex || '').toUpperCase();
-                    text.textContent = [cs, e.reg, ac.t].filter(Boolean).join(' ');
+                    text.textContent = [cs, e.reg].filter(Boolean).join(' ');     // no type: kept short
                     tag.title = `${e.key}: heard now` + (o.onPick ? ' (click: show it)' : '');
                     if (o.onPick) text.addEventListener('click', () => o.onPick(ac, e));
                 } else {
