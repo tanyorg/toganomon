@@ -106,7 +106,9 @@ of the view); that needs the routes (see FLIGHT) and the airport.
 
 ### The header
 
-The airport, toganomon's version, UTC and local clocks (each with its date,
+The airport, with 3D MAP or Cockpit as the ground the compass (north as
+seen on the screen, in TRACK 3D's window's top left otherwise), toganomon's
+version, UTC and local clocks (each with its date,
 YYYY-MM-DD, so a screenshot or recording shows its day), and the METAR and
 TAF decoded (wind with its gust, visibility, cloud, temperature/dew point,
 QNH; the TAF's validity, wind and the change group in force or next). The
