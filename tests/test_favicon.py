@@ -4,7 +4,6 @@ Safari from tools/make_favicon_png.sh), linked from both pages.
 Run: python3 tests/test_favicon.py"""
 import os
 import struct
-import re
 import unittest
 import xml.etree.ElementTree as ET
 
