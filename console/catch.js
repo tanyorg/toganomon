@@ -289,7 +289,7 @@
             const r = o.watch.add(input.value);
             msg.textContent = r.bad.length ? `not a flight or registration: ${r.bad.join(' ')}`
                 : (r.full ? `${WATCH_MAX} at most` : '');
-            if (!r.bad.length) input.value = '';
+            input.value = r.bad.join(' ');      // what was taken leaves; what was not stays to be fixed
             render();
         });
 
