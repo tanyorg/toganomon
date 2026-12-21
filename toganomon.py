@@ -254,7 +254,9 @@ DEFAULTS = {
     # ignore: callsign beginnings that are usual here though not an
     # airline's ICAO callsign (three letters, then the number): "JL" leaves
     # out JL3550 and every JL followed by a digit (catch.json, update_catch).
-    "catch": {"ignore": []},
+    # chime: the reasons a newly caught aircraft chimes for in the console
+    # (written to catch.json; the screen lists every reason).
+    "catch": {"ignore": [], "chime": ["MIL"]},
     # flight_links: buttons on an open go-around (go-arounds.json "links"):
     # {label, url}, the url with {flight} {hex} {reg} {date} filled in.
     "web": {"flight_links": [{"label": "FLIGHTAWARE ↗",
@@ -300,7 +302,7 @@ MOVES_LOG = AIRCRAFT_DB = None
 TRACKS_DIR, TRACKS_KEEP_DAYS = None, 0
 STATS_DIR, STATS_KEEP_DAYS = None, 35
 COVERAGE_ON = False
-CATCH_IGNORE, CATCH_PATH = [], None
+CATCH_IGNORE, CATCH_PATH, CATCH_CHIME = [], None, ["MIL"]
 FLIGHT_LINKS = DEFAULTS["web"]["flight_links"]
 
 
@@ -381,6 +383,20 @@ CATCH_IGNORE_MAX = 100
 CATCH_IGNORE_RE = re.compile(r"^[A-Z0-9]{1,8}$")
 
 
+def _catch_chime(items):
+    """[catch] chime: reasons in CATCH_REASONS (upper-cased); [] = none."""
+    if not isinstance(items, list):
+        raise ConfigError(f"[catch] chime must be a list of reasons: {', '.join(CATCH_REASONS)}")
+    out = []
+    for i, x in enumerate(items):
+        v = x.strip().upper() if isinstance(x, str) else None
+        if v not in CATCH_REASONS:
+            raise ConfigError(f"[catch] chime #{i + 1}: one of {', '.join(CATCH_REASONS)}")
+        if v not in out:
+            out.append(v)
+    return out
+
+
 def _catch_ignore(items):
     """[catch] ignore: callsign beginnings (letters and digits, upper-cased)."""
     if not isinstance(items, list) or len(items) > CATCH_IGNORE_MAX:
@@ -427,6 +443,7 @@ def parse_config(doc, airports=None):
         raise ConfigError("[stats] keep_days must be a whole number of days (0 = keep them all)")
     cfg["web"]["flight_links"] = _flight_links(cfg["web"]["flight_links"])
     cfg["catch"]["ignore"] = _catch_ignore(cfg["catch"]["ignore"])
+    cfg["catch"]["chime"] = _catch_chime(cfg["catch"]["chime"])
     runways = doc.get("runway")
     if runways is not None and (not isinstance(runways, list) or not runways):
         raise ConfigError("[[runway]]: give at least one, or none to use airports.json")
@@ -505,7 +522,7 @@ def configure(cfg):
     global MA_ENABLE, MA_MAX_FT, MA_CLIMB_FT, MA_WITHIN_S, MA_FINAL_KM
     global AIRCRAFT_JSON, TRACES_DIR, STATE_PATH, GA_HISTORY, OUT_PATH, GA_OUT, METAR_PATH, GA_LOG
     global MOVES_LOG, MOVES_OUT, AIRCRAFT_DB, MLAT_ON, TRACKS_DIR, TRACKS_KEEP_DAYS, COVERAGE_ON, FLIGHT_LINKS
-    global STATS_DIR, STATS_KEEP_DAYS, CATCH_IGNORE, CATCH_PATH
+    global STATS_DIR, STATS_KEEP_DAYS, CATCH_IGNORE, CATCH_PATH, CATCH_CHIME
     ICAO = cfg["airport"]["icao"]
     ARP_LAT, ARP_LON = cfg["airport"]["arp"]
     ELEVATION_FT = cfg["airport"]["elevation_ft"]
@@ -532,6 +549,7 @@ def configure(cfg):
     STATS_DIR, STATS_KEEP_DAYS = p["stats"], cfg["stats"]["keep_days"]
     FLIGHT_LINKS = cfg["web"]["flight_links"]
     CATCH_IGNORE, CATCH_PATH = cfg["catch"]["ignore"], p["catch"]
+    CATCH_CHIME = cfg["catch"]["chime"]
 
 
 def write_atomic(path, text, mode=0o644):
@@ -2583,12 +2601,12 @@ def catch_known(state, now, out_dir):
     return set(k["airlines"])
 
 
-def update_catch(state, snapshot, now, info_of, known=(), ignore=()):
+def update_catch(state, snapshot, now, info_of, known=(), ignore=(), chime=("MIL",)):
     """Judge every aircraft in the snapshot (catch_reasons). Returns (catch.json
     document, the aircraft seen for the first time today [(airline, type)],
     the caught entries updated now).
 
-    catch.json: {"now", "keep_s", "aircraft": {hex: {"r", "t", "reasons", "fix"}}
+    catch.json: {"now", "keep_s", "chime" (the reasons to chime for), "aircraft": {hex: {"r", "t", "reasons", "fix"}}
     (registration and type from the database, the reasons the aircraft is
     caught now; only what there is), "caught": [...]}: each aircraft caught
     within CATCH_KEEP_S, newest first: {hex, t0, t1 (first and last caught),
@@ -2645,7 +2663,7 @@ def update_catch(state, snapshot, now, info_of, known=(), ignore=()):
             aircraft[hx] = entry
     for hx in [h for h, c in caught.items() if not isinstance(c, dict) or now - c.get("t1", 0) > CATCH_KEEP_S]:
         del caught[hx]
-    doc = {"now": now, "keep_s": CATCH_KEEP_S, "aircraft": aircraft,
+    doc = {"now": now, "keep_s": CATCH_KEEP_S, "chime": list(chime), "aircraft": aircraft,
            "caught": sorted(caught.values(), key=lambda c: c["t0"], reverse=True)}
     return doc, new_seen, touched
 
@@ -2867,7 +2885,7 @@ def main(argv=None):
         update_airframes(state, AIRCRAFT_DB)
     # the catch: aircraft out of the ordinary (catch.json, the day files)
     catch_doc, catch_seen, catch_touched = update_catch(state, snapshot, now, aircraft_db_lookup(AIRCRAFT_DB),
-                                                catch_known(state, now, STATS_DIR), CATCH_IGNORE)
+                                                catch_known(state, now, STATS_DIR), CATCH_IGNORE, CATCH_CHIME)
     pub = None
     if history is not None:
         pub = public_history(history, now)

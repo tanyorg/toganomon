@@ -233,6 +233,9 @@ t('chime: nothing without a running AudioContext', () => {
     const ctx = { state: 'running', currentTime: 0, destination: {}, createOscillator: node, createGain: node };
     assert.strictEqual(v.chime(ctx), true);
     assert.strictEqual(started, 2);                    // two tones
+    started = 0;
+    assert.strictEqual(v.chime(ctx, 'catch'), true);
+    assert.strictEqual(started, 3);                    // CATCH: three beeps
 });
 
 t('trackAt: the track up to s, the last segment ended where the aircraft was', () => {

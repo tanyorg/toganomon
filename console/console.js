@@ -17,7 +17,7 @@
 //   /toganomon/metar.txt, /toganomon/taf.txt              (fetch_wx.py)
 //   /tar1090/, its data/aircraft.json and data/traces/    (ultrafeeder)
 // Query: ?tz=<IANA zone> for the second clock and the list (default: browser);
-//        ?chime=0: no chime for a new go-around.
+//        ?chime=0: no chime for a new go-around or a new CATCH.
 // The header (Header, header.js) shows the airport, the version
 // (version.js), the clocks and the METAR / TAF decoded: the METAR's age in
 // amber after 90 min, red after 180, an expired TAF marked; a click on
@@ -122,6 +122,8 @@
             $('catchCount').textContent = n ? String(n) : '';
             if (catchList) catchList.render();
         },
+        // newly caught for a reason catch.json chimes for (MIL by default): CATCH's beeps
+        onNew: (list, chime) => { if (chime && chimeOn) GoAroundView.chime(null, 'catch'); },
     });
     // the registration, type and why an aircraft is caught (TRACK 3D's FLIGHT)
     const catchInfo = hex => {

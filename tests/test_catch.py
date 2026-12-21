@@ -67,6 +67,16 @@ class Config(unittest.TestCase):
     def test_ignore_upper_cased_once_each(self):
         self.assertEqual(self.load('[catch]\nignore = ["jl", "OC", " JL "]\n')["catch"]["ignore"], ["JL", "OC"])
 
+    def test_chime_default_mil_and_set(self):
+        self.assertEqual(self.load("")["catch"]["chime"], ["MIL"])
+        self.assertEqual(self.load('[catch]\nchime = ["heli", "MIL", "MIL"]\n')["catch"]["chime"], ["HELI", "MIL"])
+        self.assertEqual(self.load("[catch]\nchime = []\n")["catch"]["chime"], [])
+
+    def test_bad_chime(self):
+        for bad in ('"MIL"', '["MILITARY"]', "[1]"):
+            with self.assertRaises(cs.ConfigError):
+                self.load(f"[catch]\nchime = {bad}\n")
+
     def test_bad_ignore(self):
         for bad in ('"JL"', '[""]', '["J-L"]', '["ABCDEFGHI"]', "[1]"):
             with self.assertRaises(cs.ConfigError):
@@ -251,6 +261,7 @@ class Main(unittest.TestCase):
                 doc = json.load(f)
             self.assertEqual([c["hex"] for c in doc["caught"]], ["87cc0a"])
             self.assertEqual(doc["caught"][0]["reasons"], ["CALLSIGN"])     # no aircraft_db: no MIL
+            self.assertEqual(doc["chime"], ["MIL"])                          # the default
             day = cs.stats_day(now)
             with open(os.path.join(d, "stats", f"stats-{day}.json")) as f:
                 st = json.load(f)

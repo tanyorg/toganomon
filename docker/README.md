@@ -15,7 +15,9 @@ written configuration, and `TAR1090_CONFIGJS_APPEND` adds its layers to
 tar1090 (see [Turning on COVERAGE](../docs/INSTALL.md#turning-on-coverage)).
 `TOGANOMON_CATCH_IGNORE=JL,OC` in `.env` writes `[catch] ignore` (the
 callsign beginnings usual at your airport that CATCH leaves out; see
-[`[catch]`](../docs/INSTALL.md#catch-defaults)).
+[`[catch]`](../docs/INSTALL.md#catch-defaults)), and
+`TOGANOMON_CATCH_CHIME=MIL,HELI` the reasons a newly caught aircraft
+chimes for (default MIL).
 `TOGANOMON_ROUTES=0` turns off the flight routes: otherwise the worker
 keeps a sparse clone of Virtual Radar Server's standing data (CC0, about
 35 MB) in the state volume, pulls it at start and once a day, and writes

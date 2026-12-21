@@ -17,6 +17,9 @@
 #   TOGANOMON_CATCH_IGNORE  callsign beginnings usual here, comma separated,
 #                    e.g. JL,OC: [catch] ignore in that configuration
 #                    (CATCH; default none)
+#   TOGANOMON_CATCH_CHIME  the reasons a newly caught aircraft chimes for,
+#                    comma separated (MIL, HELI, TYPO, CALLSIGN): [catch]
+#                    chime in that configuration (default: toganomon's, MIL)
 #   AIRCRAFT_DB      tar1090-db directory (default: ultrafeeder's copy)
 #   FETCH_WX         0 = do not fetch METAR/TAF (default 1)
 #   TOGANOMON_ROUTES 0 = no flight routes (default 1): otherwise a sparse
@@ -60,6 +63,15 @@ else
         log 'TOGANOMON_CATCH_IGNORE: callsign beginnings, letters and digits, separated by commas ("JL,OC")' >&2
         exit 2
     fi
+    if [ -n "${TOGANOMON_CATCH_CHIME:-}" ]; then
+        if ! CATCH_CHIME=$(catch_list "$TOGANOMON_CATCH_CHIME"); then
+            log 'TOGANOMON_CATCH_CHIME: reasons separated by commas ("MIL,HELI")' >&2
+            exit 2
+        fi
+        CATCH_CHIME="chime = [$CATCH_CHIME]"
+    else
+        CATCH_CHIME='# chime: toganomon'"'"'s default (MIL)'
+    fi
     if [ -f /etc/toganomon-airports.json ]; then
         AIRPORTS='airports = "/etc/toganomon-airports.json"'
     else
@@ -76,6 +88,7 @@ coverage = $COVERAGE
 
 [catch]
 ignore = [$CATCH_IGNORE]
+$CATCH_CHIME
 
 [paths]
 $AIRPORTS

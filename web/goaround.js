@@ -19,7 +19,8 @@
 //                             (default: always)
 //   storage: { load() -> object | null, save(object) }   which entries are open
 //            (default: localStorage key 'toganomon')
-// GoAroundView.unlockChime() / chime(ctx): a chime for a new go-around
+// GoAroundView.unlockChime() / chime(ctx): a chime for a new go-around;
+// chime(ctx, 'catch'): CATCH's, three short beeps of one pitch
 // (see below).
 //   groups (true)             group older go-arounds by age (below)
 // Returns { refresh(), stop(), fit(), show(id) }; fit() re-lays out the open
@@ -749,20 +750,26 @@
         if (chimeCtx || typeof AudioContext !== 'function') return;
         try { chimeCtx = new AudioContext(); } catch (e) { chimeCtx = null; }
     }
-    function chime(ctx) {
+    // [frequency Hz, start s, length s]: a go-around rises in two tones; CATCH (an
+    // aircraft out of the ordinary) beeps three times on one pitch, told apart by ear
+    const CHIMES = {
+        goaround: [[880, 0, 0.35], [1320, 0.18, 0.35]],
+        catch: [[660, 0, 0.12], [660, 0.2, 0.12], [660, 0.4, 0.12]],
+    };
+    function chime(ctx, kind) {
         const c = ctx && ctx.state === 'running' ? ctx : chimeCtx;
         if (!c || c.state !== 'running') return false;
         const t = c.currentTime;
-        for (const [f, dt] of [[880, 0], [1320, 0.18]]) {
+        for (const [f, dt, len] of CHIMES[kind] || CHIMES.goaround) {
             const osc = c.createOscillator();
             const gain = c.createGain();
             osc.frequency.value = f;
             gain.gain.setValueAtTime(0.0001, t + dt);
             gain.gain.exponentialRampToValueAtTime(0.25, t + dt + 0.02);
-            gain.gain.exponentialRampToValueAtTime(0.0001, t + dt + 0.35);
+            gain.gain.exponentialRampToValueAtTime(0.0001, t + dt + len);
             osc.connect(gain).connect(c.destination);
             osc.start(t + dt);
-            osc.stop(t + dt + 0.4);
+            osc.stop(t + dt + len + 0.05);
         }
         return true;
     }

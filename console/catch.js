@@ -5,6 +5,10 @@
 //   const catcher = Catch.create({
 //       url: '/toganomon/catch.json', // read every pollMs (30000)
 //       onChange(doc) {},             // each read (doc: catch.json, null on an error)
+//       onNew(list, chime) {},        // aircraft newly caught since the last good read
+//                                     // (never on the first: what was caught before the
+//                                     // page opened); chime: one of them is caught for a
+//                                     // reason in catch.json's "chime" (default MIL)
 //   });
 //   catcher.get(hex)    // the aircraft heard now: { r, t, reasons, fix } (what there is) or null
 //   catcher.caught()    // the aircraft caught in the last 24 hours, newest first
@@ -21,7 +25,9 @@
 // military), HELI (ADS-B category A7, rotorcraft), TYPO (a callsign that
 // looks mistyped: what it was probably meant to be after the arrow),
 // CALLSIGN (not an airline's callsign).
-// Everything but create() and mount() is DOM-free (tests/console_test.js).
+// Everything but create() and mount() is DOM-free (tests/console_test.js):
+// newlyCaught(before, doc) and chimes(list, doc) are onNew's.
+// Sounding is the page's: GoAroundView.chime(ctx, 'catch') (web/goaround.js).
 (function (root) {
     'use strict';
 
@@ -77,9 +83,24 @@
         });
     }
 
+    const CHIME_DEFAULT = ['MIL'];
+    const caughtOf = d => (d && Array.isArray(d.caught) ? d.caught : []);
+    // the entries of doc's caught whose aircraft was not in before's ([] with no before:
+    // the first read only learns what is there)
+    function newlyCaught(before, doc) {
+        if (!before) return [];
+        const was = new Set(caughtOf(before).map(c => c.hex));
+        return caughtOf(doc).filter(c => c && !was.has(c.hex));
+    }
+    // one of the list is caught for a reason the doc chimes for (its "chime", else MIL)
+    function chimes(list, doc) {
+        const want = doc && Array.isArray(doc.chime) ? doc.chime : CHIME_DEFAULT;
+        return (list || []).some(c => Array.isArray(c.reasons) && c.reasons.some(r => want.includes(r)));
+    }
+
     function create(options) {
         const o = Object.assign({ url: '/toganomon/catch.json', pollMs: 30000 }, options || {});
-        let doc = null, timer = null;
+        let doc = null, good = null, timer = null;
         async function refresh() {
             try {
                 const res = await fetch(o.url, { cache: 'no-store' });
@@ -89,6 +110,10 @@
                 doc = null;
             }
             if (o.onChange) { try { o.onChange(doc); } catch (e) { /* the page's */ } }
+            if (!doc) return;           // the last good read stays what is new is told against
+            const fresh = newlyCaught(good, doc);
+            good = doc;
+            if (fresh.length && o.onNew) { try { o.onNew(fresh, chimes(fresh, doc)); } catch (e) { /* the page's */ } }
         }
         refresh();
         if (o.pollMs > 0) timer = setInterval(refresh, o.pollMs);
@@ -151,7 +176,7 @@
         return { render };
     }
 
-    const Catch = { create, mount, reasonsText, reasonsTitle, infoOf, isNow, rowsOf, REASON_TITLE };
+    const Catch = { create, mount, reasonsText, reasonsTitle, infoOf, isNow, rowsOf, newlyCaught, chimes, REASON_TITLE };
     if (typeof module !== 'undefined' && module.exports) {
         module.exports = Catch;
         return;
