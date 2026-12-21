@@ -308,7 +308,9 @@ shape, for instance regional flights that send the IATA two-letter code:
 list their beginnings in `ignore` (letters and digits, 1-8 each, at most
 100). `"JL"` leaves out `JL3550` and every other `JL` followed by a
 digit, not `JLXY12`. At RJFF: `ignore = ["JL", "OC"]`. The list is yours
-to keep: toganomon has no list of its own for any country.
+to keep: toganomon has no list of its own for any country. With Docker,
+set `TOGANOMON_CATCH_IGNORE=JL,OC` in `.env` instead
+([docker/README.md](../docker/README.md)).
 
 `catch.json` has the registration and type of every aircraft heard now
 (from `aircraft_db`; the console shows them in FLIGHT) and why each is

@@ -14,6 +14,9 @@
 #   TOGANOMON_ICAO   airport, e.g. RJFF (needed without /etc/toganomon.toml)
 #   TOGANOMON_COVERAGE  1 = [tracks] coverage = true in that configuration
 #                    (TRACK 3D COVERAGE; default 0)
+#   TOGANOMON_CATCH_IGNORE  callsign beginnings usual here, comma separated,
+#                    e.g. JL,OC: [catch] ignore in that configuration
+#                    (CATCH; default none)
 #   AIRCRAFT_DB      tar1090-db directory (default: ultrafeeder's copy)
 #   FETCH_WX         0 = do not fetch METAR/TAF (default 1)
 #   TOGANOMON_ROUTES 0 = no flight routes (default 1): otherwise a sparse
@@ -32,6 +35,16 @@ SD_URL=https://github.com/vradarserver/standing-data.git
 
 log() { echo "$(date '+%Y-%m-%d %H:%M:%S') $*"; }
 
+# TOGANOMON_CATCH_IGNORE ("JL, OC") as a TOML list's insides ("JL", "OC");
+# fails on anything but letters, digits, commas and spaces (toganomon.py
+# checks each entry when it reads the configuration)
+catch_list() {
+    case $1 in
+        *[!A-Za-z0-9,\ ]*) return 1 ;;
+    esac
+    printf '%s\n' "$1" | tr ',' '\n' | sed -e 's/^ *//' -e 's/ *$//' -e '/^$/d' -e 's/.*/"&"/' | paste -s -d, - | sed 's/,/, /g'
+}
+
 if [ -f /etc/toganomon.toml ]; then
     CONFIG=/etc/toganomon.toml
     ICAO=$(sed -n 's/^[[:space:]]*icao[[:space:]]*=[[:space:]]*"\([A-Za-z0-9]*\)".*/\1/p' "$CONFIG" | head -n 1)
@@ -43,6 +56,10 @@ else
     fi
     CONFIG=$STATE/toganomon.toml
     if [ "${TOGANOMON_COVERAGE:-0}" = 1 ]; then COVERAGE=true; else COVERAGE=false; fi
+    if ! CATCH_IGNORE=$(catch_list "${TOGANOMON_CATCH_IGNORE:-}"); then
+        log 'TOGANOMON_CATCH_IGNORE: callsign beginnings, letters and digits, separated by commas ("JL,OC")' >&2
+        exit 2
+    fi
     if [ -f /etc/toganomon-airports.json ]; then
         AIRPORTS='airports = "/etc/toganomon-airports.json"'
     else
@@ -56,6 +73,9 @@ icao = "$ICAO"
 
 [tracks]
 coverage = $COVERAGE
+
+[catch]
+ignore = [$CATCH_IGNORE]
 
 [paths]
 $AIRPORTS
