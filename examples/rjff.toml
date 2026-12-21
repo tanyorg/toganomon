@@ -56,9 +56,10 @@ max_alt_ft = 6000
 
 # CATCH (the console's 🕸️ window): callsign beginnings that are usual
 # here though not an airline's ICAO callsign. At RJFF: JAL group regional
-# flights sending "JL" and Oriental Air Bridge sending "OC".
+# flights sending "JL", Oriental Air Bridge sending "OC" and Japan Air
+# Commuter sending "JC".
 # [catch]
-# ignore = ["JL", "OC"]
+# ignore = ["JL", "OC", "JC"]
 
 # Buttons on an open go-around (console GO-AROUNDS and the web view), in
 # this order after 3D. {flight} (callsign), {hex} (ICAO address), {reg}
