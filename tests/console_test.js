@@ -760,6 +760,53 @@ t('Catch.newlyCaught / chimes: what is new since the last read, and whether it c
     assert.strictEqual(N.chimes([gal], { chime: [] }), false);         // [] = never
     assert.strictEqual(N.chimes([gal], {}), true);                     // an older catch.json: MIL
 });
+t('Catch.watchParse / watchMatch: flights and registrations typed in', () => {
+    assert.deepStrictEqual(N.watchParse(' ana1217, JA85AN  hs-vze ana1217 x/1 '),
+        { keys: ['ANA1217', 'JA85AN', 'HS-VZE'], bad: ['x/1'] });
+    assert.deepStrictEqual(N.watchParse('-  ---'), { keys: [], bad: ['-', '---'] });
+    assert.deepStrictEqual(N.watchParse('ABCDEFGHIJK'), { keys: [], bad: ['ABCDEFGHIJK'] });   // 11: too long
+    const ac = { hex: '885b45', flight: 'TVJ810  ' };
+    assert.strictEqual(N.watchMatch('TVJ810', ac, null), true);         // the callsign, padded
+    assert.strictEqual(N.watchMatch('TVJ81', ac, null), false);         // exactly, not a beginning
+    assert.strictEqual(N.watchMatch('HSVZE', ac, 'HS-VZE'), true);      // hyphens ignored
+    assert.strictEqual(N.watchMatch('hs-vze', ac, 'HS-VZE'), true);
+    assert.strictEqual(N.watchMatch('HS-VZE', ac, null), false);        // no registration known
+    assert.strictEqual(N.watchMatch('', ac, null), false);
+});
+
+t('Catch.watcher: found once, followed, no longer heard, limits', () => {
+    const found = [];
+    let changes = 0;
+    const w = N.watcher({ onFound: e => found.push(e.key), onChange: () => { changes++; } });
+    assert.deepStrictEqual(w.add('ANA1217, JA85AN, ana1217'), { added: ['ANA1217', 'JA85AN'], bad: [], full: false });
+    assert.deepStrictEqual(w.add('ja-85an').added, []);                 // the same registration
+    const a = { hex: '86e4d1', flight: 'ANA1217 ' }, b = { hex: '84a1f0', flight: 'ANA268', r: 'JA85AN', t: 'B738' };
+    const regOf = ac => ac.r || null;
+    w.update([b], regOf);
+    assert.deepStrictEqual(found, ['JA85AN']);
+    assert.deepStrictEqual(w.hit('84a1f0'), ['JA85AN']);
+    assert.deepStrictEqual(w.hit('86e4d1'), []);
+    w.update([a, b], regOf);
+    assert.deepStrictEqual(found, ['JA85AN', 'ANA1217']);
+    w.update([], regOf);                                                 // gone
+    const e = w.entries().find(x => x.key === 'JA85AN');
+    assert.strictEqual(e.ac, null);
+    assert.strictEqual(e.found, true);
+    assert.strictEqual(e.reg, 'JA85AN');                                 // what it was, kept
+    w.update([a, b], regOf);                                             // back: no second chime
+    assert.deepStrictEqual(found, ['JA85AN', 'ANA1217']);
+    const n = changes;
+    w.update([a, b], regOf);                                             // nothing new: no change
+    assert.strictEqual(changes, n);
+    w.remove('ANA1217');
+    assert.deepStrictEqual(w.entries().map(x => x.key), ['JA85AN']);
+    assert.deepStrictEqual(w.hit('86e4d1'), []);
+    const many = N.watcher();
+    const r = many.add('A1 A2 A3 A4 A5 A6 A7 A8 A9 A10 A11');
+    assert.strictEqual(r.added.length, N.WATCH_MAX);
+    assert.strictEqual(r.full, true);
+});
+
 t('Catch.rowsOf: time span, callsign or hex, type, why, caught now', () => {
     const t0 = Date.UTC(2026, 11, 21, 6, 33) / 1000;
     const doc = {

@@ -130,6 +130,16 @@
         const e = catcher.get(hex);
         return e ? { reg: e.r || null, type: e.t || null, why: e.reasons ? Catch.reasonsText(e.reasons, e.fix) : '' } : null;
     };
+    // WATCH (catch.js): flights or registrations typed into CATCH's window, kept
+    // only in this page; matched on each aircraft.json read (TRACKED below).
+    // Heard for the first time: CATCH's beeps
+    let watchView = null;
+    const watch = Catch.watcher({
+        onChange: () => { if (watchView) watchView.render(); },
+        onFound: () => { if (chimeOn) GoAroundView.chime(null, 'catch'); },
+    });
+    // the registration: aircraft.json's, else catch.json's (readsb without the database)
+    const regOf = ac => ac.r || (catcher.get(ac.hex) || {}).r || null;
 
     let mapSet = false, airport = null;
     let t3 = null;                       // TRACK 3D, below
@@ -378,11 +388,15 @@
         onLive: t3.live ? live3d : null,
         liveHex: () => t3.liveHex(),
         // caught now: 🕸️ (CATCH's window) and CATCH's colour
+        // caught now or watched: one 🕸️ (CATCH's window) and CATCH's colour
         marks: ac => {
             const e = catcher.get(ac.hex);
-            return e && e.reasons ? [{ text: '🕸️', title: Catch.reasonsText(e.reasons, e.fix), onClick: () => catchWin.open() }] : [];
+            const why = [e && e.reasons ? Catch.reasonsText(e.reasons, e.fix) : '']
+                .concat(watch.hit(ac.hex).map(k => `WATCH ${k}`)).filter(Boolean);
+            return why.length ? [{ text: '🕸️', title: why.join(' · '), onClick: () => catchWin.open() }] : [];
         },
-        rowClass: ac => (Catch.isNow(catcher.doc(), ac.hex) ? 'tk-catch' : null),
+        rowClass: ac => (Catch.isNow(catcher.doc(), ac.hex) || watch.hit(ac.hex).length ? 'tk-catch' : null),
+        onData: list => watch.update(list, regOf),
     });
     // CATCH: in the middle at the top (default); a row of one caught now:
     // the aircraft on the map, or live in 3D when TRACK 3D is the ground
@@ -391,6 +405,17 @@
         onPick: c => {
             if (t3.isBase()) t3.live({ hex: c.hex, flight: c.flight || null, reg: c.reg || null, type: c.type || null });
             else $('map').src = aircraftUrl(c.hex, airport, zoomOf($('map').src));
+        },
+    });
+    // WATCH's input, above the list; an entry heard now: shown as a row of the list is
+    watchView = Catch.mountWatch($('catchWatch'), {
+        watch,
+        onPick: ac => {
+            if (t3.isBase() && Tracked.srcOf(ac) !== 'nopos') {
+                t3.live({ hex: ac.hex, flight: Tracked.callsignOf(ac), reg: regOf(ac), type: ac.t || (catcher.get(ac.hex) || {}).t || null });
+            } else {
+                $('map').src = aircraftUrl(ac.hex, airport, zoomOf($('map').src));
+            }
         },
     });
     // (made after the list: a window left open opens as it is made; closed
