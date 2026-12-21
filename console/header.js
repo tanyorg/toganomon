@@ -1,5 +1,6 @@
 // toganomon console: the header, shared by the toganomon console and
 // other pages that use it. In one row, never wrapped: the airport large over two lines,
+// a place for a compass (compassSlot: empty, it takes no room),
 // the software and its version over two small ones, the page's own parts
 // (the ground switch, its window buttons: whatever the page put in the
 // header), the clocks, then the METAR and the TAF decoded, taking what
@@ -15,7 +16,9 @@
 //       timeZone: 'Asia/Tokyo',         // the second clock (default: the browser's)
 //       onMetar(raw) {},                // each METAR read (the RWY/WIND window)
 //   });
-//   -> { setIcao(icao), setVersion(text, title), refresh() }
+//   -> { setIcao(icao), setVersion(text, title), refresh(), compassSlot }
+//   (compassSlot: an element for the page to put a compass in, e.g.
+//   TRACK 3D's v.compassTo(hd.compassSlot))
 //
 // The airport is the METAR's station until setIcao() names it. Needs
 // clock.js, wind.js and wx.js (in any order); header.css.
@@ -78,8 +81,9 @@
         if (o.versionTitle) version.title = o.versionTitle;
         const soft = el('div', 'hd-soft');
         soft.append(name, version);
+        const compass = el('span', 'hd-compass');
         const ident = el('div', 'hd-ident');
-        ident.append(icao, soft);
+        ident.append(icao, compass, soft);
         // the clocks
         const clocks = el('div', 'hd-clocks');
         const clock = label => {
@@ -196,6 +200,7 @@
             setIcao(c) { fixedIcao = c || null; icao.textContent = c || '----'; draw(); },
             setVersion(text, title) { version.textContent = text || ''; version.title = title || ''; },
             refresh,
+            compassSlot: compass,
         };
     }
 

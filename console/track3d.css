@@ -123,6 +123,12 @@
 .t3-compass .t3-n, .t3-compass .t3-nt { fill: var(--t3-north); }
 .t3-compass .t3-s { fill: var(--t3-dim); }
 .t3-compass text { font: 700 7px var(--t3-mono); }
+/* the compass in the page's own element (compassTo: the header), outside
+   .t3: its colours here, as large as that element; a heavier N */
+.t3-compass.t3-compass-out { --t3-bg: #0a0e13; --t3-line: #30363d; --t3-north: #f85149; --t3-dim: #8b949e;
+    --t3-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+    position: static; display: block; width: 100%; height: 100%; }
+.t3-compass.t3-compass-out text { font-size: 9px; }
 /* TOUR FIXED: the camera's place, to read and to set */
 .t3-eye { position: absolute; top: 8px; right: 8px; display: grid; grid-template-columns: auto auto; gap: 3px 6px; align-items: center;
     padding: 6px 8px; border: 1px solid var(--t3-line); border-radius: 4px; font: 11px var(--t3-mono); color: var(--t3-dim);

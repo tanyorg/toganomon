@@ -301,12 +301,13 @@
                     else if (!this.liveHex()) { ensure(); v.openSky(); }
                     if (v && v.mapOnly) v.mapOnly(true);
                     if (fd) ensure().sideTo($('fdBody'));
+                    ensure().compassTo(header.compassSlot);     // the header's, between the airport and the name
                     fdShow();
                     return;
                 }
                 if (!win.isPinned()) return;
                 win.pin(false);
-                if (v) v.sideTo(null);
+                if (v) { v.sideTo(null); v.compassTo(null); }
                 fdShow();
                 if (baseWas && v && v.mapOnly) v.mapOnly(baseWas.max);
                 if (baseWas && !baseWas.open) win.close();

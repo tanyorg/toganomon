@@ -41,6 +41,9 @@
 //                                      // (catch.js): the registration and type when the
 //                                      // live data has none; why (CATCH's reasons)
 //                                      // under them while it is shown live
+//   v.compassTo(element) / v.compassTo(null) // the compass in an element of
+//                                      // the page's own (the header's compassSlot),
+//                                      // sized by it / back to the view's top left
 //   option onShow(rec)                 // what is shown changed: its record
 //                                      // ({ hex, flight, kind, ... }) or null (SKY, nothing)
 //   v.cockpit(true) / v.cockpit(false) // COCKPIT: the eye at the live aircraft, or at
@@ -4101,6 +4104,13 @@
 
         // compass: north projected on the screen from the view's centre
         const needle = $('.t3-needle'), compass = $('.t3-compass');
+        const compassHome = compass.parentNode, compassNext = compass.nextSibling;
+        // in an element of the page's own (the header), or back here
+        function compassTo(host) {
+            if (host) host.appendChild(compass);
+            else if (compass.parentNode !== compassHome) compassHome.insertBefore(compass, compassNext);
+            compass.classList.toggle('t3-compass-out', !!host);
+        }
         const vA = new THREE.Vector3(), vB = new THREE.Vector3();
         function turnCompass(frame) {
             const tt = frame.true_track * Math.PI / 180;
@@ -4236,7 +4246,7 @@
         const api = { openMovement: byPage(openMovement), openDay: byPage(openDay), openLive: byPage(pageLive), openSky: byPage(openSky),
             cockpit: (on, opt) => (on ? cockpitStart(opt) : (cockpitStop(false), false)), inCockpit: () => !!cockpit,
             canRide, canReplay, riding: () => !!(cockpit && cockpit.ride),
-            append, stopLive, liveHex, resize, setT, setMap, setArp, setAirport, mapOnly, sideTo, play: (from, sp) => { if (sp) setSpeed(sp); if (isNum(from)) setT(from); setPlaying(true); } };
+            append, stopLive, liveHex, resize, setT, setMap, setArp, setAirport, mapOnly, sideTo, compassTo, play: (from, sp) => { if (sp) setSpeed(sp); if (isNum(from)) setT(from); setPlaying(true); } };
         return api;
     };
 })(typeof window !== 'undefined' ? window : globalThis);
