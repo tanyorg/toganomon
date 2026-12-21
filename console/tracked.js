@@ -13,7 +13,7 @@
 //       onLive(ac) {},      // its 3D was clicked: the aircraft live in TRACK 3D;
 //                           // without onLive there is no 3D
 //       liveHex() {},       // the aircraft shown live (its row is marked), or null
-//       marks(ac) {},       // more marks after the callsign: [{ text, title, className, onClick }]
+//       marks(ac) {},       // more marks after the callsign, on its line: [{ text, title, className, onClick }]
 //       rowClass(ac) {},    // a class for the row (a page's own colour), or null
 //       onData(list, doc) {},   // each aircraft.json read (list: doc.aircraft)
 //   });
@@ -196,6 +196,15 @@
                     first.append(b);
                     if (r.src === 'nopos') tr.classList.add('tk-nopos');
                 }
+                // the page's own marks, on the callsign's line (the route is the second)
+                for (const m of (o.marks ? o.marks(ac) || [] : [])) {
+                    const s = document.createElement('span');
+                    s.className = 'tk-mark' + (m.className ? ' ' + m.className : '');
+                    s.textContent = m.text;
+                    if (m.title) s.title = m.title;
+                    if (m.onClick) s.addEventListener('click', e => { e.stopPropagation(); m.onClick(ac); });
+                    first.append(s);
+                }
                 // the route (routes.js), checked against the position
                 const cs = callsignOf(ac);
                 const legs = rt && rt.ready() && cs ? rt.get(cs) : null;
@@ -208,15 +217,6 @@
                     root.Routes.fill(s, rt.parts(legs, icao || null), root.Routes.SUFFIX[mark]);
                     if (mark === 'odd') s.title = 'the position or heading does not fit this route (timetable data: it may be another flight)';
                     if (mark === 'unverified') s.title = 'not checked: no position (timetable data)';
-                    first.append(s);
-                }
-                // the page's own marks
-                for (const m of (o.marks ? o.marks(ac) || [] : [])) {
-                    const s = document.createElement('span');
-                    s.className = 'tk-mark' + (m.className ? ' ' + m.className : '');
-                    s.textContent = m.text;
-                    if (m.title) s.title = m.title;
-                    if (m.onClick) s.addEventListener('click', e => { e.stopPropagation(); m.onClick(ac); });
                     first.append(s);
                 }
                 // 3D: the aircraft live in TRACK 3D (a blank keeps the callsigns in line)
