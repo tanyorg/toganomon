@@ -251,6 +251,10 @@ DEFAULTS = {
     "tracks": {"keep_days": 7, "coverage": False},
     # keep_days: days of daily statistics (update_stats) kept; 0 keeps them all.
     "stats": {"keep_days": 35},
+    # ignore: callsign beginnings that are usual here though not an
+    # airline's ICAO callsign (three letters, then the number): "JL" leaves
+    # out JL3550 and every JL followed by a digit (catch.json, update_catch).
+    "catch": {"ignore": []},
     # flight_links: buttons on an open go-around (go-arounds.json "links"):
     # {label, url}, the url with {flight} {hex} {reg} {date} filled in.
     "web": {"flight_links": [{"label": "FLIGHTAWARE ↗",
@@ -270,6 +274,7 @@ DEFAULTS = {
         "airports": None,
         "tracks": None,             # default: tracks/ next to the summary
         "stats": None,              # default: stats/ next to tracks/ (else next to the summary)
+        "catch": None,              # default: catch.json next to the summary
     },
 }
 RUNWAY_DEFAULTS = {"gate_along_km": 6.0, "gate_cross_km": 1.0, "length_m": None}
@@ -295,6 +300,7 @@ MOVES_LOG = AIRCRAFT_DB = None
 TRACKS_DIR, TRACKS_KEEP_DAYS = None, 0
 STATS_DIR, STATS_KEEP_DAYS = None, 35
 COVERAGE_ON = False
+CATCH_IGNORE, CATCH_PATH = [], None
 FLIGHT_LINKS = DEFAULTS["web"]["flight_links"]
 
 
@@ -371,6 +377,24 @@ def _flight_links(links):
     return out
 
 
+CATCH_IGNORE_MAX = 100
+CATCH_IGNORE_RE = re.compile(r"^[A-Z0-9]{1,8}$")
+
+
+def _catch_ignore(items):
+    """[catch] ignore: callsign beginnings (letters and digits, upper-cased)."""
+    if not isinstance(items, list) or len(items) > CATCH_IGNORE_MAX:
+        raise ConfigError(f"[catch] ignore must be a list of at most {CATCH_IGNORE_MAX} callsign beginnings")
+    out = []
+    for i, x in enumerate(items):
+        v = x.strip().upper() if isinstance(x, str) else None
+        if not v or not CATCH_IGNORE_RE.match(v):
+            raise ConfigError(f'[catch] ignore #{i + 1}: give the beginning of a callsign, 1-8 letters or digits ("JL")')
+        if v not in out:
+            out.append(v)
+    return out
+
+
 def parse_config(doc, airports=None):
     """TOML document (dict) -> complete configuration; raises ConfigError.
 
@@ -402,6 +426,7 @@ def parse_config(doc, airports=None):
     if not isinstance(kd, int) or isinstance(kd, bool) or not 0 <= kd <= 36600:
         raise ConfigError("[stats] keep_days must be a whole number of days (0 = keep them all)")
     cfg["web"]["flight_links"] = _flight_links(cfg["web"]["flight_links"])
+    cfg["catch"]["ignore"] = _catch_ignore(cfg["catch"]["ignore"])
     runways = doc.get("runway")
     if runways is not None and (not isinstance(runways, list) or not runways):
         raise ConfigError("[[runway]]: give at least one, or none to use airports.json")
@@ -458,6 +483,10 @@ def parse_config(doc, airports=None):
         p["stats"] = os.path.join(os.path.dirname(p["tracks"] or p["summary"]), "stats")
     elif p["stats"] == "":
         p["stats"] = None
+    if p["catch"] is None:
+        p["catch"] = os.path.join(os.path.dirname(p["summary"]), "catch.json")
+    elif p["catch"] == "":
+        p["catch"] = None
     return cfg
 
 
@@ -476,7 +505,7 @@ def configure(cfg):
     global MA_ENABLE, MA_MAX_FT, MA_CLIMB_FT, MA_WITHIN_S, MA_FINAL_KM
     global AIRCRAFT_JSON, TRACES_DIR, STATE_PATH, GA_HISTORY, OUT_PATH, GA_OUT, METAR_PATH, GA_LOG
     global MOVES_LOG, MOVES_OUT, AIRCRAFT_DB, MLAT_ON, TRACKS_DIR, TRACKS_KEEP_DAYS, COVERAGE_ON, FLIGHT_LINKS
-    global STATS_DIR, STATS_KEEP_DAYS
+    global STATS_DIR, STATS_KEEP_DAYS, CATCH_IGNORE, CATCH_PATH
     ICAO = cfg["airport"]["icao"]
     ARP_LAT, ARP_LON = cfg["airport"]["arp"]
     ELEVATION_FT = cfg["airport"]["elevation_ft"]
@@ -502,6 +531,7 @@ def configure(cfg):
     COVERAGE_ON = cfg["tracks"]["coverage"]
     STATS_DIR, STATS_KEEP_DAYS = p["stats"], cfg["stats"]["keep_days"]
     FLIGHT_LINKS = cfg["web"]["flight_links"]
+    CATCH_IGNORE, CATCH_PATH = cfg["catch"]["ignore"], p["catch"]
 
 
 def write_atomic(path, text, mode=0o644):
@@ -1446,6 +1476,13 @@ def aircraft_info(hx, db_dir, cache=None):
     "children" naming the longer prefixes split off into files of their own);
     None when the directory cannot be read, {"reg": None, "type": None} when
     the aircraft is not in it."""
+    info = aircraft_db_info(hx, db_dir, cache)
+    return None if info is None else {"reg": info["reg"], "type": info["type"]}
+
+
+def aircraft_db_info(hx, db_dir, cache=None):
+    """aircraft_info with "mil" too: True when the database flags the
+    aircraft as military (the first character of its flags is "1")."""
     cache = {} if cache is None else cache
     hx = hx.upper()
     level = 1
@@ -1458,8 +1495,10 @@ def aircraft_info(hx, db_dir, cache=None):
     e = doc.get(hx[level:])
     str_or_none = lambda v: v if isinstance(v, str) and v else None
     if not isinstance(e, list):
-        return {"reg": None, "type": None}
-    return {"reg": str_or_none(e[0] if e else None), "type": str_or_none(e[1] if len(e) > 1 else None)}
+        return {"reg": None, "type": None, "mil": False}
+    flags = e[2] if len(e) > 2 and isinstance(e[2], str) else ""
+    return {"reg": str_or_none(e[0] if e else None), "type": str_or_none(e[1] if len(e) > 1 else None),
+            "mil": flags[:1] == "1"}
 
 
 def add_aircraft(history, db_dir):
@@ -2190,16 +2229,22 @@ def stats_day(t):
     return time.strftime("%Y-%m-%d", time.gmtime(t))
 
 
-def stats_new(day, types=False):
+def stats_new(day, types=False, catch=False):
     """An empty day file for "YYYY-MM-DD"; with types (aircraft_db is set)
     it counts the aircraft types too. A file started without them never
-    gets them: a day counted by type from its middle would mislead."""
+    gets them: a day counted by type from its middle would mislead. With
+    catch (a live run) it also has "catch", the aircraft caught that
+    day, and "seen", the aircraft heard (update_stats_catch); the same
+    holds for those."""
     y, m, d = (int(x) for x in day.split("-"))
     doc = {"v": STATS_VERSION, "icao": ICAO, "day": day, "t0": calendar.timegm((y, m, d, 0, 0, 0)),
            "bin_s": STATS_BIN_S, "last_run": None, "written": [None] * 24,
            "counts": {"adsb": {}, "mlat": {}}, "airlines": {}, "go_arounds": []}
     if types:
         doc["types"] = {}
+    if catch:
+        doc["catch"] = []
+        doc["seen"] = {"n": 0, "airlines": {}, "types": {}}
     return doc
 
 
@@ -2314,7 +2359,7 @@ def update_stats(out_dir, moves, gas, now, rebuilt=False, type_of=None, logged=N
     written = []
     for day, (ms, gs) in sorted(by_day.items()):
         path = stats_path(out_dir, day)
-        doc = stats_read(path) or stats_new(day, types=type_of is not None)
+        doc = stats_read(path) or stats_new(day, types=type_of is not None, catch=True)
         after = doc.get("last_run") if rebuilt and logged is None else None
         changed = False
         for m in sorted(ms, key=lambda m: m[0]):
@@ -2425,6 +2470,233 @@ def read_logged(path, since):
         return None
 
 
+# ---------- the catch: aircraft out of the ordinary ----------
+# What is caught, and why (catch_reasons), for the aircraft heard with an
+# ADS-B position: MLAT and aircraft without a position are never judged.
+#   MIL       the aircraft database flags it as military
+#   HELI      ADS-B emitter category A7 (rotorcraft)
+#   TYPO      a callsign that looks mistyped: one letter too many in a
+#             usual airline's callsign (ANAA1142 for ANA1142), or that
+#             airline's three letters without a number (IBX)
+#   CALLSIGN  any other callsign that is not an airline's ICAO callsign
+#             (three letters, then the number), unless [catch] ignore has
+#             its beginning
+# A missing callsign (blank, only "@" or only "0") is never a reason.
+CATCH_REASONS = ("MIL", "HELI", "TYPO", "CALLSIGN")
+CATCH_KEEP_S = 86400              # a caught aircraft is listed this long after it was last caught
+CATCH_HELI_CATEGORY = "A7"
+CATCH_KNOWN_DAYS = 3              # an airline in this many day files is a usual one (TYPO)
+
+
+def catch_callsign(flight):
+    """The callsign, upper-cased, without spaces; None for none or a blank
+    one (only "@" or only "0")."""
+    f = flight.strip().upper() if isinstance(flight, str) else ""
+    if not f or set(f) <= {"@"} or set(f) <= {"0"}:
+        return None
+    return f
+
+
+def catch_ignored(cs, ignore):
+    """True when cs begins with one of ignore followed by a digit (or ends
+    there): "JL" ignores JL3550, not JLX123."""
+    return any(cs.startswith(p) and (len(cs) == len(p) or cs[len(p)].isdigit()) for p in ignore)
+
+
+def catch_typo(cs, known):
+    """Whether cs (not an airline's callsign) looks mistyped, and what it
+    was probably meant to be: (True, "ANA1142") for ANAA1142, (True, None)
+    for a usual airline's three letters alone (IBX), (False, None) else.
+    known: the usual airlines (three letters)."""
+    if len(cs) == 3 and cs in known:
+        return True, None
+    for i in range(len(cs)):
+        d = cs[:i] + cs[i + 1:]
+        m = AIRLINE_CALLSIGN_RE.match(d)
+        if m and m[1] in known:
+            return True, d
+    return False, None
+
+
+def catch_adsb(a):
+    """True for an aircraft.json entry with an ADS-B position (not MLAT)."""
+    return _isnum(a.get("lat")) and _isnum(a.get("lon")) and a.get("type") != "mlat"
+
+
+def catch_reasons(a, info, ignore=(), known=()):
+    """Why an aircraft.json entry is caught: (reasons in CATCH_REASONS
+    order, the TYPO's probable callsign or None). info: aircraft_db_info
+    or None. Nothing for one without an ADS-B position."""
+    if not catch_adsb(a):
+        return [], None
+    reasons, fix = [], None
+    if info and info.get("mil"):
+        reasons.append("MIL")
+    if a.get("category") == CATCH_HELI_CATEGORY:
+        reasons.append("HELI")
+    cs = catch_callsign(a.get("flight"))
+    if cs and not AIRLINE_CALLSIGN_RE.match(cs) and not catch_ignored(cs, ignore):
+        typo, fix = catch_typo(cs, known)
+        reasons.append("TYPO" if typo else "CALLSIGN")
+    return reasons, fix
+
+
+def aircraft_db_lookup(db_dir):
+    """hex -> aircraft_db_info (None without one), each file read once; a
+    function that always gives None when there is no aircraft_db."""
+    if not db_dir:
+        return lambda hx: None
+    cache = {}
+
+    def info_of(hx):
+        if not isinstance(hx, str) or not HEX_RE.fullmatch(hx.lower()) or hx.startswith("~"):
+            return None
+        return aircraft_db_info(hx, db_dir, cache)
+    return info_of
+
+
+def catch_known_airlines(out_dir):
+    """The usual airlines: those in the day files (movements' airlines or
+    the aircraft seen) on CATCH_KNOWN_DAYS days or more."""
+    days = {}
+    for day in stats_days(out_dir) if out_dir else []:
+        doc = stats_read(stats_path(out_dir, day))
+        if doc is None:
+            continue
+        names = set(doc.get("airlines") or {})
+        seen = doc.get("seen")
+        if isinstance(seen, dict) and isinstance(seen.get("airlines"), dict):
+            names |= set(seen["airlines"])
+        for a in names:
+            if isinstance(a, str) and len(a) == 3 and a.isalpha():
+                days[a] = days.get(a, 0) + 1
+    return {a for a, n in days.items() if n >= CATCH_KNOWN_DAYS}
+
+
+def catch_known(state, now, out_dir):
+    """catch_known_airlines, worked out once a day (kept in the state)."""
+    st = state.setdefault("catch", {})
+    k = st.get("known")
+    day = stats_day(now)
+    if not isinstance(k, dict) or k.get("day") != day or not isinstance(k.get("airlines"), list):
+        k = st["known"] = {"day": day, "airlines": sorted(catch_known_airlines(out_dir))}
+    return set(k["airlines"])
+
+
+def update_catch(state, snapshot, now, info_of, known=(), ignore=()):
+    """Judge every aircraft in the snapshot (catch_reasons). Returns (catch.json
+    document, the aircraft seen for the first time today [(airline, type)],
+    the caught entries updated now).
+
+    catch.json: {"now", "keep_s", "aircraft": {hex: {"r", "t", "reasons", "fix"}}
+    (registration and type from the database, the reasons the aircraft is
+    caught now; only what there is), "caught": [...]}: each aircraft caught
+    within CATCH_KEEP_S, newest first: {hex, t0, t1 (first and last caught),
+    flight, reg, type, reasons (every one it was caught for), fix, alt_max}.
+    No positions. state["catch"] keeps the caught ones and today's heard."""
+    st = state.setdefault("catch", {})
+    caught = st.get("caught")
+    if not isinstance(caught, dict):
+        caught = st["caught"] = {}
+    day = stats_day(now)
+    seen = st.get("seen")
+    if not isinstance(seen, dict) or seen.get("day") != day or not isinstance(seen.get("hex"), list):
+        seen = st["seen"] = {"day": day, "hex": []}
+    heard = set(seen["hex"])
+    aircraft, new_seen, touched = {}, [], []
+    for a in snapshot.get("aircraft", []):
+        hx = a.get("hex") if isinstance(a, dict) else None
+        if not isinstance(hx, str) or not hx:
+            continue
+        hx = hx.lower()
+        info = info_of(hx)
+        reasons, fix = catch_reasons(a, info, ignore, known)
+        cs = catch_callsign(a.get("flight"))
+        if catch_adsb(a) and cs and hx not in heard:
+            heard.add(hx)
+            seen["hex"].append(hx)
+            new_seen.append((airline_of(cs), (info or {}).get("type")))
+        entry = {}
+        if info and info.get("reg"):
+            entry["r"] = info["reg"]
+        if info and info.get("type"):
+            entry["t"] = info["type"]
+        if reasons:
+            entry["reasons"] = reasons
+            if fix:
+                entry["fix"] = fix
+            c = caught.get(hx)
+            if not isinstance(c, dict) or now - c.get("t1", 0) > CATCH_KEEP_S:
+                c = caught[hx] = {"hex": hx, "t0": round(now, 1), "reasons": []}
+            c["t1"] = round(now, 1)
+            had = set(c.get("reasons") or [])
+            c["reasons"] = [r for r in CATCH_REASONS if r in had or r in reasons]
+            if cs:
+                c["flight"] = cs
+            if fix:
+                c["fix"] = fix
+            if info:
+                c["reg"], c["type"] = info.get("reg"), info.get("type")
+            alt = a.get("alt_baro")
+            if _isnum(alt):
+                c["alt_max"] = max(alt, c["alt_max"]) if _isnum(c.get("alt_max")) else alt
+            touched.append(c)
+        if entry:
+            aircraft[hx] = entry
+    for hx in [h for h, c in caught.items() if not isinstance(c, dict) or now - c.get("t1", 0) > CATCH_KEEP_S]:
+        del caught[hx]
+    doc = {"now": now, "keep_s": CATCH_KEEP_S, "aircraft": aircraft,
+           "caught": sorted(caught.values(), key=lambda c: c["t0"], reverse=True)}
+    return doc, new_seen, touched
+
+
+def stats_add_catch(doc, touched, new_seen):
+    """Add to a day file what was caught (one entry per aircraft, its
+    times within the day) and the aircraft seen; only in a file that has
+    "catch" and "seen" (stats_new). True if anything changed."""
+    changed = False
+    seen = doc.get("seen")
+    if isinstance(seen, dict) and new_seen:
+        for airline, typ in new_seen:
+            seen["n"] = seen.get("n", 0) + 1
+            seen.setdefault("airlines", {})
+            seen["airlines"][airline] = seen["airlines"].get(airline, 0) + 1
+            seen.setdefault("types", {})
+            seen["types"][typ or "?"] = seen["types"].get(typ or "?", 0) + 1
+        changed = True
+    got = doc.get("catch")
+    if isinstance(got, list):
+        for c in touched:
+            e = next((x for x in got if x.get("hex") == c["hex"]), None)
+            if e is None:
+                e = {"hex": c["hex"], "t0": max(c["t0"], doc["t0"])}
+                got.append(e)
+            e["t1"] = c["t1"]
+            for k in ("flight", "reg", "type", "fix", "alt_max"):
+                if c.get(k) is not None:
+                    e[k] = c[k]
+            had = set(e.get("reasons") or [])
+            e["reasons"] = [r for r in CATCH_REASONS if r in had or r in c["reasons"]]
+            changed = True
+        got.sort(key=lambda x: x["t0"])
+    return changed
+
+
+def update_stats_catch(out_dir, now, touched, new_seen, types=False):
+    """stats_add_catch to today's day file (made if there is none, counting
+    the types with types). last_run is left alone: it tells how far the
+    movements are counted. True if the file was written."""
+    if not touched and not new_seen:
+        return False
+    day = stats_day(now)
+    path = stats_path(out_dir, day)
+    doc = stats_read(path) or stats_new(day, types=types, catch=True)
+    if not stats_add_catch(doc, touched, new_seen):
+        return False
+    write_atomic(path, json.dumps(doc, separators=(",", ":")))
+    return True
+
+
 def stats_from_log(lines, history, stamp=None, type_of=None):
     """Day files built from the movements log lines and the go-around
     history (on the days the log has): {day: doc}, last_run unset; the
@@ -2481,6 +2753,11 @@ def stats_backfill(force, now=None):
         if day in have and not force:
             kept += 1
             continue
+        # what the movements log cannot give again: the catch and the aircraft seen
+        old = stats_read(stats_path(STATS_DIR, day)) if day in have else None
+        for k in ("catch", "seen"):
+            if old is not None and k in old:
+                doc[k] = old[k]
         doc["last_run"] = now
         write_atomic(stats_path(STATS_DIR, day), json.dumps(doc, separators=(",", ":")))
         wrote += 1
@@ -2588,6 +2865,9 @@ def main(argv=None):
             add_aircraft(history, AIRCRAFT_DB)
     if MOVES_OUT and AIRCRAFT_DB:
         update_airframes(state, AIRCRAFT_DB)
+    # the catch: aircraft out of the ordinary (catch.json, the day files)
+    catch_doc, catch_seen, catch_touched = update_catch(state, snapshot, now, aircraft_db_lookup(AIRCRAFT_DB),
+                                                catch_known(state, now, STATS_DIR), CATCH_IGNORE)
     pub = None
     if history is not None:
         pub = public_history(history, now)
@@ -2610,6 +2890,7 @@ def main(argv=None):
                          if isinstance(m, list) and len(m) >= 4 and movement_key(m) not in known]
             update_stats(STATS_DIR, new_moves, new_gas, now, rebuilt=rebuilt,
                          type_of=aircraft_types(AIRCRAFT_DB), logged=logged)
+            update_stats_catch(STATS_DIR, now, catch_touched, catch_seen, types=bool(AIRCRAFT_DB))
             prune_stats(STATS_DIR, now, STATS_KEEP_DAYS)
             write_stats_days(STATS_DIR, STATS_KEEP_DAYS)
         except OSError as e:
@@ -2629,6 +2910,12 @@ def main(argv=None):
             write_atomic(GA_HISTORY, text, 0o600)
         write_atomic(GA_OUT, json.dumps(pub, separators=(",", ":"), ensure_ascii=False))
     write_atomic(OUT_PATH, json.dumps(summary(state, now)))
+    if CATCH_PATH:
+        try:
+            write_atomic(CATCH_PATH, json.dumps(catch_doc, separators=(",", ":"), ensure_ascii=False))
+        except OSError as e:
+            print(f"[{stamp}] cannot write {CATCH_PATH}: {e}", file=sys.stderr)
+            rc = 1
     if MOVES_OUT:
         try:
             write_atomic(MOVES_OUT, json.dumps(public_movements(state, history, now), separators=(",", ":")))

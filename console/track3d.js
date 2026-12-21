@@ -37,6 +37,10 @@
 //                                      // the list) in a window of the page's
 //                                      // own (given class t3 t3-sidewin: it then
 //                                      // heads with the callsign and route) / back
+//   option info(hex)                   // the page's { reg, type, why } of an aircraft
+//                                      // (catch.js): the registration and type when the
+//                                      // live data has none; why (CATCH's reasons)
+//                                      // under them while it is shown live
 //   option onShow(rec)                 // what is shown changed: its record
 //                                      // ({ hex, flight, kind, ... }) or null (SKY, nothing)
 //   v.cockpit(true) / v.cockpit(false) // COCKPIT: the eye at the live aircraft, or at
@@ -2538,9 +2542,13 @@
             else {
                 const legs = rt && r.flight ? rt.get(r.flight) : null;
                 const route = Array.isArray(legs) ? rt.text(legs) + root.Routes.SUFFIX[rt.mark(rt.check(legs, livePos(r.hex)))] : '';
-                const sub = [r.reg, r.type, String(r.hex || '').toUpperCase()].filter(Boolean).join(' · ');
+                let inf = null;
+                if (o.info && r.hex) { try { inf = o.info(r.hex); } catch (e) { /* the page's */ } }
+                const sub = [r.reg || (inf && inf.reg), r.type || (inf && inf.type), String(r.hex || '').toUpperCase()]
+                    .filter(Boolean).join(' · ');
+                const why = r.kind === 'fly' && inf && inf.why ? inf.why : '';
                 ident.innerHTML = `<b>${esc(r.flight || String(r.hex || '').toUpperCase())}</b>${route ? `<span>${esc(route)}</span>` : ''}`
-                    + (sub ? `<small>${esc(sub)}</small>` : '');
+                    + (sub ? `<small>${esc(sub)}</small>` : '') + (why ? `<small class="t3-catch">🕸️ ${esc(why)}</small>` : '');
             }
             // the page hears what is shown when that changes
             const now = r ? `${r.hex}|${r.kind}|${r.t}` : null;

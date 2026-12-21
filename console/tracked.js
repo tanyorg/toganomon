@@ -14,6 +14,7 @@
 //                           // without onLive there is no 3D
 //       liveHex() {},       // the aircraft shown live (its row is marked), or null
 //       marks(ac) {},       // more marks after the callsign: [{ text, title, className, onClick }]
+//       rowClass(ac) {},    // a class for the row (a page's own colour), or null
 //       onData(list, doc) {},   // each aircraft.json read (list: doc.aircraft)
 //   });
 //   -> { refresh(), render(), stop(), aircraft() }
@@ -237,6 +238,8 @@
                     first.prepend(b);
                     if (live && ac.hex && ac.hex.toLowerCase() === live) tr.classList.add('tk-live');
                 }
+                const rc = o.rowClass ? o.rowClass(ac) : null;
+                if (rc) tr.classList.add(rc);
                 if (o.onSelect && ac.hex) tr.addEventListener('click', () => o.onSelect(ac));
                 rows.push(tr);
             }
