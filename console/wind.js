@@ -21,7 +21,7 @@
     // One wind group ("29015G25KT", "VRB03KT", "05010MPS") as
     // {dir, spd, gust, unit, vrb, calm, varFrom, varTo}, or null.
     // dir is as reported (360 stays 360; null for VRB); calm when the speed is 0.
-    // Also used by airband's METAR / TAF decoders (one parser for both).
+    // Also used by other pages' METAR / TAF decoders (one parser for both).
     function parseWindToken(token) {
         const m = typeof token === 'string' && token.match(/^(\d{3}|VRB)(\d{2,3})(?:G(\d{2,3}))?(KT|MPS)$/);
         if (!m) return null;
