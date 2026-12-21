@@ -13,6 +13,7 @@
     <link rel="stylesheet" href="wind.css?v=d99efe32">
     <link rel="stylesheet" href="movements.css?v=8176d8f7">
     <link rel="stylesheet" href="tracked.css?v=9489c893">
+    <link rel="stylesheet" href="net.css?v=dea35f21">
     <link rel="stylesheet" href="track3d.css?v=16dc671f">
     <link rel="stylesheet" href="header.css?v=6ac209dc">
     <link rel="stylesheet" href="console.css?v=1f048510">
@@ -29,6 +30,7 @@
             <button class="win-btn" id="statsBtn" title="LAST 24H" aria-label="LAST 24H">📊</button>
             <button class="win-btn" id="gaBtn" title="GO-AROUNDS" aria-label="GO-AROUNDS">🛫</button>
             <button class="win-btn" id="mvBtn" title="MOVEMENTS" aria-label="MOVEMENTS">📋</button>
+            <button class="win-btn net-btn" id="netBtn" title="NET: aircraft out of the ordinary, the last 24 hours" aria-label="NET">🕸️<span class="net-badge" id="netBadge"></span></button>
             <button class="win-btn" id="t3Btn" title="TRACK 3D" aria-label="TRACK 3D">🧭</button>
             <button class="win-btn" id="fdBtn" title="FLIGHT: the aircraft shown on the 3D ground" aria-label="FLIGHT" hidden>🎯</button>
         </nav>
@@ -57,6 +59,11 @@
         <div class="float-body" id="mvBody"></div>
     </section>
 
+    <section class="float float-fill net-window" id="netFloat" aria-label="NET" hidden>
+        <div class="float-bar"><span>NET<span class="tk-counts" id="netCount"></span></span><button class="float-close" aria-label="close">×</button></div>
+        <div class="float-body" id="netBody"></div>
+    </section>
+
     <section class="float float-fill tk-window" id="tkFloat" aria-label="TRACKED AIRCRAFT" hidden>
         <div class="float-bar"><span>TRACKED AIRCRAFT<span class="tk-counts" id="tkCounts"></span></span><button class="float-close" aria-label="close">×</button></div>
         <div class="float-body" id="tkBody"></div>
@@ -82,7 +89,8 @@
     <script src="stats.js?v=c34ab85b"></script>
     <script src="routes.js?v=cb5bfc48"></script>
     <script src="movements.js?v=239bcc13"></script>
-    <script src="tracked.js?v=7ac2b7a6"></script>
+    <script src="tracked.js?v=5dbe538e"></script>
+    <script src="net.js?v=ab75cf53"></script>
     <script src="lib/three-0.147.0/three.min.js?v=f34446bf"></script>
     <script src="lib/three-0.147.0/OrbitControls.js?v=b4c6e53f"></script>
     <script src="lib/three-0.147.0/LineSegmentsGeometry.js?v=3d263747"></script>
@@ -90,7 +98,7 @@
     <script src="lib/three-0.147.0/LineMaterial.js?v=d8c893e2"></script>
     <script src="lib/three-0.147.0/LineSegments2.js?v=281c6bc3"></script>
     <script src="lib/three-0.147.0/Line2.js?v=69ea3ded"></script>
-    <script src="track3d.js?v=b16a2199"></script>
-    <script src="console.js?v=a0b9e851"></script>
+    <script src="track3d.js?v=90ba3b5e"></script>
+    <script src="console.js?v=edc96cea"></script>
 </body>
 </html>

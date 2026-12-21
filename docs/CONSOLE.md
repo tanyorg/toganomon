@@ -7,7 +7,7 @@ what toganomon is and how to start it.
 - [What counts as a go-around](#what-counts-as-a-go-around)
 - [The page](#the-page): windows, the ground, the header, routes, the chime
 - [The windows](#the-windows): RWY/WIND, LAST 24H, GO-AROUNDS, MOVEMENTS,
-  TRACKED AIRCRAFT, FLIGHT
+  TRACKED AIRCRAFT, NET, FLIGHT
 - [TRACK 3D](#track-3d): views, the live sky, WIND, playback, SAVE, MLAT, COVERAGE
 - [pocket (a phone)](#pocket-a-phone): one screen, its 3D, its cards on a
   page of your own
@@ -240,12 +240,36 @@ open, a row also shows that movement there.
 Every aircraft received now, with callsign, squawk, altitude (an arrow
 when climbing or descending beyond 250 ft/min) and ground speed, sorted by any of them;
 MLAT positions in purple, no position (Mode S only) dimmed. A row selects
-the aircraft on the map; its **3D** shows it live in TRACK 3D.
+the aircraft on the map; its **3D** shows it live in TRACK 3D. An aircraft
+the net catches now has its callsign in pink and 🕸️ after it (pointed
+at: why; clicked: the NET window).
+
+### NET (🕸️)
+
+Aircraft out of the ordinary, the last 24 hours, newest first: when they
+were caught (first and last), callsign (the hex without one), type and
+why. The number on the button is how many. Why:
+
+- **MIL**: military in the aircraft database.
+- **HELI**: a helicopter (ADS-B category A7).
+- **TYPO**: a callsign that looks mistyped, with what it was probably
+  meant to be (`TYPO → ANA1142` for `ANAA1142`); a usual airline's three
+  letters alone (`IBX`) too.
+- **CALLSIGN**: not an airline's callsign (registrations, military and
+  other operators' callsigns).
+
+Only aircraft with an ADS-B position are judged, never MLAT. A row of one
+caught now shows it as a TRACKED AIRCRAFT row does (on the map, or live
+in 3D with the 3D ground); one no longer caught is dimmed. The usual
+callsigns of an airport that are not an airline's are set in the
+configuration ([INSTALL.md](INSTALL.md#net-defaults)). The window is
+closed until its button is first pressed.
 
 ### FLIGHT (🎯)
 
 The aircraft shown on the 3D ground: its callsign, route, registration and
-type, height, speed and the events. Shown with the 3D ground, it puts
+type (live too, from `net.json`), height, speed and the events; an
+aircraft the net catches shown live has 🕸️ and why under them. Shown with the 3D ground, it puts
 TRACK 3D's side panel in a window of its own: the callsign, route,
 registration and type, the readout and the events (scrolling); it shows
 while an aircraft is shown and hides in SKY.
