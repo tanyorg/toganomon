@@ -317,7 +317,7 @@ MIL by default, as TYPO and CALLSIGN are frequent enough to tire of. The
 window lists every reason either way. It goes to the console in
 `catch.json`; `?chime=0` on the console's URL silences both chimes.
 
-With Docker, set `TOGANOMON_CATCH_IGNORE=JL,OC` (and
+With Docker, set `TOGANOMON_CATCH_IGNORE=JL,OC,JC` (and
 `TOGANOMON_CATCH_CHIME`, if not MIL) in `.env` instead
 ([docker/README.md](../docker/README.md)).
 

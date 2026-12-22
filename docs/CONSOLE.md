@@ -269,6 +269,10 @@ callsigns of an airport that are not an airline's are set in the
 configuration ([INSTALL.md](INSTALL.md#catch-defaults)). The window is
 closed until its button is first pressed.
 
+A row is one aircraft (its hex), not one flight: an aircraft caught again
+under another callsign within the 24 hours keeps its row, with the latest
+callsign, and its times span both flights.
+
 A row's **×** puts it away: off the list and out of the numbers (the
 button's and the window's) until that aircraft is caught again, when it
 comes back as it was. What was put away is kept in that browser

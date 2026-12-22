@@ -78,6 +78,9 @@ Docker: [docs/RASPBERRY-PI.md](docs/RASPBERRY-PI.md) ([all the ways](#ways-to-ru
 - **TRACK 3D**: a movement, a go-around or the whole live sky in 3D or in
   2D, with the land and sea; **TOUR** flies from aircraft to aircraft, and
   **SAVE** writes one offline HTML file to share.
+- **CATCH**: aircraft out of the ordinary (military, helicopters, mistyped
+  or non-airline callsigns), with a chime for the military ones; **WATCH**
+  looks out for a flight or a registration you are waiting for.
 - **One page of windows** over the tar1090 map or over the 3D sky; it works
   on an iPad or iPhone too.
 - **pocket**, the observatory in your pocket: `/pocket.html` puts the
