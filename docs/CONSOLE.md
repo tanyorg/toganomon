@@ -168,6 +168,9 @@ right, today's numbers say when they were last added to (`UPDATED
 2026-12-18 11:09:01 JST`); a day that is over says when it was complete
 (`CREATED ...`: the last time a movement or go-around of that day was
 written, a few minutes after midnight, or when `--stats-backfill` made it).
+**CLOSE** closes the tab, when the browser allows it: one opened by
+DETAIL ↗ yes, one opened by hand (the address typed, a bookmark) not, and
+then the page says so.
 
 - **Tiles**: arrivals and departures (ADS-B; the MLAT ones as `+n MLAT`
   under them, as in LAST 24H), their total, go-arounds with the rate per
