@@ -365,6 +365,10 @@
         const zone = node('span', 'sv-zone');
         const save = node('button', 'sv-btn sv-save', 'SAVE');
         save.title = 'save this day as one HTML file (works offline)';
+        // CLOSE: the browser lets a page close only a tab it was opened in by
+        // a link or a script (DETAIL ↗) and not navigated since; else it does nothing
+        const close = node('button', 'sv-btn sv-close', 'CLOSE');
+        close.title = 'close this tab (one opened from the console)';
         const updated = node('span', 'sv-updated');
         const nav = node('div', 'sv-nav');
         // a SAVE file: the day as text where the picker is, and SAVED
@@ -372,8 +376,8 @@
         const savedTag = node('span', 'sv-saved', 'SAVED');
         savedTag.title = 'a saved file: the numbers as they were when it was saved';
         nav.append(prev, pick, next, dayText, savedTag, zone);
-        bar.append(title, nav, updated, save);
-        if (saved) { prev.hidden = next.hidden = pick.hidden = save.hidden = true; }
+        bar.append(title, nav, updated, save, close);
+        if (saved) { prev.hidden = next.hidden = pick.hidden = save.hidden = close.hidden = true; }
         else { dayText.hidden = savedTag.hidden = true; }
 
         const tiles = node('div', 'sv-tiles');
@@ -695,6 +699,14 @@
             } finally {
                 save.disabled = false;
             }
+        });
+
+        close.addEventListener('click', () => {
+            window.close();
+            // still here: the browser refused (a tab opened by hand, say)
+            setTimeout(() => {
+                if (!window.closed) msg.textContent = 'This tab cannot be closed from the page: close it in the browser.';
+            }, 300);
         });
 
         if (saved) {
