@@ -163,6 +163,17 @@ class UpdateCatch(unittest.TestCase):
         self.assertEqual(doc["caught"], [])
         self.assertNotIn("lat", json.dumps(doc))                          # no positions
 
+    def test_caught_last_caught_first(self):
+        state = {}
+        self.run_catch(state, [ac("aaaaa1", "N550DR")], DAY0)
+        self.run_catch(state, [ac("aaaaa2", "B652Q")], DAY0 + 60)
+        self.run_catch(state, [ac("aaaaa3", "P4999")], DAY0 + 120)
+        # the first one caught again: on top; the other two caught now: the newer first caught first
+        doc, _, _ = self.run_catch(state, [ac("aaaaa1", "N550DR")], DAY0 + 180)
+        self.assertEqual([c["hex"] for c in doc["caught"]], ["aaaaa1", "aaaaa3", "aaaaa2"])
+        doc, _, _ = self.run_catch(state, [ac("aaaaa2", "B652Q"), ac("aaaaa3", "P4999")], DAY0 + 240)
+        self.assertEqual([c["hex"] for c in doc["caught"]], ["aaaaa3", "aaaaa2", "aaaaa1"])
+
     def test_reasons_add_up_and_typo_fix_kept(self):
         state = {}
         self.run_catch(state, [ac("cccccc", "ANAA1142")], DAY0)
