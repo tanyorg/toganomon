@@ -18,6 +18,10 @@
 .catch-table td.catch-msg { text-align: center; color: #8b949e; padding: 15px; white-space: normal; }
 .catch-table .catch-cs { font-weight: bold; color: #f778ba; }
 .catch-table .catch-why { white-space: normal; }
+/* ×: put the row away until it is caught again */
+.catch-table td.catch-xcell { padding: 0 4px; width: 1em; }
+.catch-x { background: none; border: none; color: #6e7681; cursor: pointer; font: inherit; padding: 2px 4px; }
+.catch-x:hover { color: #c9d1d9; }
 /* caught now: a click shows it; no longer heard: dimmed */
 .catch-table tr.catch-now:hover { background: rgba(247, 120, 186, 0.12); cursor: pointer; }
 .catch-table tr.catch-gone td, .catch-table tr.catch-gone .catch-cs { color: #6e7681; }

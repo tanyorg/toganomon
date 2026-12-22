@@ -112,10 +112,12 @@
         onMetar: raw => wind.update({ metar: raw }),
     });
     let stats = { setAirport() {} };     // Stats.mount below
-    // CATCH (catch.js): read with the summary; its window and button below
+    // CATCH (catch.js): read with the summary; its window and button below.
+    // A row's × puts it away until it is caught again (this browser's localStorage);
+    // the numbers leave those out
     let catchList = null;
     const catcher = Catch.create({
-        url: DATA + 'catch.json', pollMs: SUMMARY_MS,
+        url: DATA + 'catch.json', pollMs: SUMMARY_MS, hideKey: 'toganomon.catch.hidden',
         onChange: () => {
             const n = catcher.count();
             $('catchBadge').textContent = n ? String(n) : '';
