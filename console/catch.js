@@ -12,7 +12,13 @@
 //   });
 //   catcher.get(hex)    // the aircraft heard now: { r, t, reasons, fix } (what there is) or null
 //   catcher.caught()    // the aircraft caught in the last 24 hours, newest first
+//                       // (with hideKey: less those put away)
 //   catcher.count()     // how many
+//   catcher.dismiss(hex) // with hideKey: put that row away (× in the list) until it is
+//                       // caught again (a later t1); kept in localStorage under hideKey
+//                       // (only in this page when there is none)
+//
+//   Catch.create({ hideKey: 'toganomon.catch.hidden', ... })  // rows may be put away
 //
 //   Catch.mount(element, {
 //       catcher,                      // Catch.create's
@@ -47,7 +53,7 @@
 // with hyphens ignored (HS-VZE = HSVZE); case is ignored.
 // Everything but create(), mount() and mountWatch() is DOM-free
 // (tests/console_test.js): newlyCaught(before, doc) and chimes(list, doc)
-// are onNew's.
+// are onNew's; shown(list, hidden) and pruned(hidden, list) are dismiss's.
 // Sounding is the page's: GoAroundView.chime(ctx, 'catch') (web/goaround.js).
 (function (root) {
     'use strict';
@@ -87,9 +93,10 @@
     }
 
     // what a list row shows: time (first caught, "–" the last when later),
-    // callsign (the hex without one), type, why; now: caught now
-    function rowsOf(doc, timeZone) {
-        const list = doc && Array.isArray(doc.caught) ? doc.caught : [];
+    // callsign (the hex without one), type, why; now: caught now (only: those of
+// doc's caught to show, default all)
+    function rowsOf(doc, timeZone, only) {
+        const list = Array.isArray(only) ? only : (doc && Array.isArray(doc.caught) ? doc.caught : []);
         return list.map(c => {
             const from = hhmm(c.t0, timeZone), to = hhmm(c.t1, timeZone);
             return {
@@ -119,9 +126,38 @@
         return (list || []).some(c => Array.isArray(c.reasons) && c.reasons.some(r => want.includes(r)));
     }
 
+    // ×: rows put away, { hex: its t1 then }; a row is back once caught again (a later t1)
+    const own = (o, k) => !!o && Object.prototype.hasOwnProperty.call(o, k);
+    function shown(list, hidden) {
+        return (list || []).filter(c => !(c && own(hidden, c.hex) && !(c.t1 > hidden[c.hex])));
+    }
+    // what is still put away: gone from the list (24 hours) or caught again is forgotten
+    function pruned(hidden, list) {
+        const out = {};
+        for (const c of list || []) {
+            if (c && own(hidden, c.hex) && !(c.t1 > hidden[c.hex])) out[c.hex] = hidden[c.hex];
+        }
+        return out;
+    }
+
     function create(options) {
         const o = Object.assign({ url: '/toganomon/catch.json', pollMs: 30000 }, options || {});
         let doc = null, good = null, timer = null;
+        let hidden = {};
+        if (o.hideKey) {
+            try {
+                const v = JSON.parse(root.localStorage.getItem(o.hideKey) || '{}');
+                if (v && typeof v === 'object' && !Array.isArray(v)) hidden = v;
+            } catch (e) { /* only in this page */ }
+        }
+        function keep(next) {
+            const was = JSON.stringify(hidden);
+            hidden = next;
+            const now = JSON.stringify(hidden);
+            if (o.hideKey && now !== was) { try { root.localStorage.setItem(o.hideKey, now); } catch (e) { /* only in this page */ } }
+        }
+        const all = () => (doc && Array.isArray(doc.caught) ? doc.caught : []);
+        const caught = () => (o.hideKey ? shown(all(), hidden) : all());
         async function refresh() {
             try {
                 const res = await fetch(o.url, { cache: 'no-store' });
@@ -132,6 +168,7 @@
             }
             if (o.onChange) { try { o.onChange(doc); } catch (e) { /* the page's */ } }
             if (!doc) return;           // the last good read stays what is new is told against
+            if (o.hideKey) keep(pruned(hidden, all()));
             const fresh = newlyCaught(good, doc);
             good = doc;
             if (fresh.length && o.onNew) { try { o.onNew(fresh, chimes(fresh, doc)); } catch (e) { /* the page's */ } }
@@ -143,8 +180,15 @@
             stop() { if (timer) clearInterval(timer); timer = null; },
             doc: () => doc,
             get: hex => infoOf(doc, hex),
-            caught: () => (doc && Array.isArray(doc.caught) ? doc.caught : []),
-            count: () => (doc && Array.isArray(doc.caught) ? doc.caught.length : 0),
+            caught,
+            count: () => caught().length,
+            dismiss(hex) {
+                const c = all().find(x => x && x.hex === hex);
+                if (!o.hideKey || !c) return;
+                keep(Object.assign({}, hidden, { [hex]: c.t1 }));
+                if (o.onChange) { try { o.onChange(doc); } catch (e) { /* the page's */ } }
+            },
+            dismissable: !!o.hideKey,
         };
     }
 
@@ -222,7 +266,9 @@
         el.classList.add('catch-view');
         const table = document.createElement('table');
         table.className = 'catch-table';
-        table.innerHTML = '<thead><tr><th>Time</th><th>Callsign</th><th>Type</th><th>Why</th></tr></thead>';
+        const withX = !!(o.catcher && o.catcher.dismissable);  // a × on each row
+        const cols = withX ? 5 : 4;
+        table.innerHTML = '<thead><tr><th>Time</th><th>Callsign</th><th>Type</th><th>Why</th>' + (withX ? '<th></th>' : '') + '</tr></thead>';
         const tbody = document.createElement('tbody');
         table.append(tbody);
         el.append(table);
@@ -239,16 +285,17 @@
             if (!doc) {
                 const tr = document.createElement('tr');
                 const x = td('Awaiting data…', 'catch-msg');
-                x.colSpan = 4;
+                x.colSpan = cols;
                 tr.append(x);
                 tbody.replaceChildren(tr);
                 return;
             }
-            const rows = rowsOf(doc, o.timeZone);
+            const rows = rowsOf(doc, o.timeZone, o.catcher.caught());
             if (!rows.length) {
                 const tr = document.createElement('tr');
-                const x = td('Nothing caught in the last 24 hours', 'catch-msg');
-                x.colSpan = 4;
+                const x = td(Array.isArray(doc.caught) && doc.caught.length ? 'Nothing more: the rest were put away (×)'
+                    : 'Nothing caught in the last 24 hours', 'catch-msg');
+                x.colSpan = cols;
                 tr.append(x);
                 tbody.replaceChildren(tr);
                 return;
@@ -258,6 +305,18 @@
                 tr.title = r.title + (r.now ? '' : ' · no longer caught');
                 tr.classList.add(r.now ? 'catch-now' : 'catch-gone');
                 tr.append(td(r.time, 'catch-time'), td(r.callsign, 'catch-cs'), td(r.type), td(r.why, 'catch-why'));
+                if (withX) {
+                    const b = document.createElement('button');
+                    b.type = 'button';
+                    b.className = 'catch-x';
+                    b.textContent = '×';
+                    b.title = 'put it away until it is caught again';
+                    b.setAttribute('aria-label', `put ${r.callsign} away`);
+                    b.addEventListener('click', ev => { ev.stopPropagation(); o.catcher.dismiss(r.c.hex); render(); });
+                    const c = td('', 'catch-xcell');
+                    c.append(b);
+                    tr.append(c);
+                }
                 if (r.now && o.onPick) tr.addEventListener('click', () => o.onPick(r.c));
                 return tr;
             }));
@@ -322,7 +381,7 @@
         return { render };
     }
 
-    const Catch = { create, mount, mountWatch, watcher, watchParse, watchMatch, WATCH_MAX, reasonsText, reasonsTitle, infoOf, isNow, rowsOf, newlyCaught, chimes, REASON_TITLE };
+    const Catch = { create, mount, mountWatch, watcher, shown, pruned, watchParse, watchMatch, WATCH_MAX, reasonsText, reasonsTitle, infoOf, isNow, rowsOf, newlyCaught, chimes, REASON_TITLE };
     if (typeof module !== 'undefined' && module.exports) {
         module.exports = Catch;
         return;

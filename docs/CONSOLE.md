@@ -269,6 +269,12 @@ callsigns of an airport that are not an airline's are set in the
 configuration ([INSTALL.md](INSTALL.md#catch-defaults)). The window is
 closed until its button is first pressed.
 
+A row's **×** puts it away: off the list and out of the numbers (the
+button's and the window's) until that aircraft is caught again, when it
+comes back as it was. What was put away is kept in that browser
+(localStorage), not shared with other browsers; a row gone after 24 hours
+is forgotten there too.
+
 An aircraft newly caught for MIL (the configuration's `[catch] chime`)
 sounds three short beeps, unlike a go-around's two rising tones; one
 already caught when the page opened, or caught again within the 24

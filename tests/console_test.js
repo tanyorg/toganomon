@@ -760,6 +760,17 @@ t('Catch.newlyCaught / chimes: what is new since the last read, and whether it c
     assert.strictEqual(N.chimes([gal], { chime: [] }), false);         // [] = never
     assert.strictEqual(N.chimes([gal], {}), true);                     // an older catch.json: MIL
 });
+t('Catch.shown / pruned: rows put away (×), back once caught again', () => {
+    const gal = { hex: '87cc0a', t1: 1000 }, pj = { hex: '780abc', t1: 2000 }, jp = { hex: '87c003', t1: 3000 };
+    const list = [jp, pj, gal];
+    assert.deepStrictEqual(N.shown(list, {}), list);
+    assert.deepStrictEqual(N.shown(list, { '780abc': 2000 }), [jp, gal]);        // put away
+    assert.deepStrictEqual(N.shown(list, { '780abc': 1500 }), list);             // caught again since
+    assert.deepStrictEqual(N.shown(list, null), list);
+    assert.deepStrictEqual(N.pruned({ '780abc': 2000, '87cc0a': 900, 'aaaaaa': 5 }, list), { '780abc': 2000 });
+    assert.deepStrictEqual(N.pruned({}, list), {});
+});
+
 t('Catch.watchParse / watchMatch: flights and registrations typed in', () => {
     assert.deepStrictEqual(N.watchParse(' ana1217, JA85AN  hs-vze ana1217 x/1 '),
         { keys: ['ANA1217', 'JA85AN', 'HS-VZE'], bad: ['x/1'] });
