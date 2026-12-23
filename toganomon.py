@@ -2609,7 +2609,7 @@ def update_catch(state, snapshot, now, info_of, known=(), ignore=(), chime=("MIL
     catch.json: {"now", "keep_s", "chime" (the reasons to chime for), "aircraft": {hex: {"r", "t", "reasons", "fix"}}
     (registration and type from the database, the reasons the aircraft is
     caught now; only what there is), "caught": [...]}: each aircraft caught
-    within CATCH_KEEP_S, newest first: {hex, t0, t1 (first and last caught),
+    within CATCH_KEEP_S, last caught first: {hex, t0, t1 (first and last caught),
     flight, reg, type, reasons (every one it was caught for), fix, alt_max}.
     No positions. state["catch"] keeps the caught ones and today's heard."""
     st = state.setdefault("catch", {})
@@ -2664,7 +2664,7 @@ def update_catch(state, snapshot, now, info_of, known=(), ignore=(), chime=("MIL
     for hx in [h for h, c in caught.items() if not isinstance(c, dict) or now - c.get("t1", 0) > CATCH_KEEP_S]:
         del caught[hx]
     doc = {"now": now, "keep_s": CATCH_KEEP_S, "chime": list(chime), "aircraft": aircraft,
-           "caught": sorted(caught.values(), key=lambda c: c["t0"], reverse=True)}
+           "caught": sorted(caught.values(), key=lambda c: (c["t1"], c["t0"]), reverse=True)}
     return doc, new_seen, touched
 
 

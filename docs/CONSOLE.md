@@ -253,8 +253,8 @@ caught now or watched (CATCH) has its callsign in pink and 🕸️ after it
 
 ### CATCH (🕸️)
 
-Aircraft out of the ordinary, the last 24 hours, newest first: when they
-were caught (first and last), callsign (the hex without one), type and
+Aircraft out of the ordinary, the last 24 hours, the last caught first: when
+they were caught (first and last), callsign (the hex without one), type and
 why. The number on the button is how many. Why:
 
 - **MIL**: military in the aircraft database.
