@@ -85,6 +85,12 @@ def parse_iso(s):
     return calendar.timegm(time.strptime(s, "%Y-%m-%dT%H:%M:%SZ"))
 
 
+def plain(s):
+    """s with control characters shown as escapes: text from traces and files
+    (a callsign) goes to a terminal, one line at a time."""
+    return "".join(c if c.isprintable() else c.encode("unicode_escape").decode() for c in s)
+
+
 # ---------- inputs ----------
 
 def trace_files(root):
@@ -555,7 +561,7 @@ def main(argv=None):
     args = ap.parse_args(argv)
     new, lines, _ = tune(args.icao.upper(), args.traces, args.metar, args.airports, args.answer, args.min_passes,
                          source=args.source)
-    print("\n".join(lines))
+    print("\n".join(plain(ln) for ln in lines))
     if args.out:
         with open(args.out, "w", encoding="utf-8") as f:
             json.dump({args.icao.upper(): new}, f, indent=2, ensure_ascii=False)

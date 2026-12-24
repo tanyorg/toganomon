@@ -287,6 +287,17 @@ class Tune(unittest.TestCase):
         self.assertEqual(kept[0][8], {"flight": "ABC123  ", "category": "A3"})   # carried over
         self.assertEqual(len(kept[1]), 4)
 
+    def test_output_shows_control_characters(self):
+        self.assertEqual(tt.plain("JAL319 福岡"), "JAL319 福岡")
+        orig, buf = tt.tune, io.StringIO()
+        tt.tune = lambda *a, **kw: ({}, ["one", "\x1b[2K\rtwo\nX"], None)
+        try:
+            with redirect_stdout(buf):
+                self.assertEqual(tt.main(["RJFF", "."]), 0)
+        finally:
+            tt.tune = orig
+        self.assertEqual(buf.getvalue(), "one\n" + r"\x1b[2K\rtwo\nX" + "\n")
+
     def test_shifted_is_runway_frame_cross(self):
         tg = tt.load_toganomon()
         tt.configure(tg, "RJFF", tg.load_airports()["RJFF"])

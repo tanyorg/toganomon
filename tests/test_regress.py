@@ -124,6 +124,16 @@ class Run(unittest.TestCase):
                 regress.run(cases[:1], {"own": d}, tg=FakeTg(), against=save, out=lines.append)
                 self.assertIn("changes since base.json: 2", lines)
                 self.assertTrue(any("go-around gone: 03:39 71c504 ABL453 RWY16" in ln for ln in lines))
+                # control characters from a saved file, a case or a trace stay visible, on one line
+                bad = "\x1b[2K\rPASS\nX"
+                base["RJFF own 2026-12-03"]["go_arounds"] = [bad]
+                with open(save, "w") as f:
+                    json.dump(base, f)
+                regress.replay_day = lambda tg, path, series: {"moves": [], "go_arounds": [ga(T, flight=bad)], "traces": 1}
+                lines = []
+                regress.run([case(flight=bad), case("no-go-arounds")], {"own": d}, tg=FakeTg(), against=save, out=lines.append)
+                self.assertTrue(all(ln.isprintable() for ln in lines), lines)
+                self.assertEqual(sum(r"\x1b[2K\rPASS\nX" in ln for ln in lines), 4)   # 2 cases, gone, new
         finally:
             regress.replay_day, regress.tune.configure = orig
 

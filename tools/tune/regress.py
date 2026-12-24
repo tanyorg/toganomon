@@ -156,6 +156,10 @@ def fmt_counts(c):
 
 def run(cases, data, metar=None, tg=None, save=None, against=None, out=print):
     """-> number of failed cases"""
+    emit = out
+
+    def out(line):
+        emit(tune.plain(line))
     tg = tg or tune.load_toganomon()
     table = tg.load_airports()
     by_day = {}
