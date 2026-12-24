@@ -1484,7 +1484,7 @@ def _db_file(db_dir, name, cache):
                 raw = gzip.decompress(raw)
             doc = json.loads(raw)
             cache[name] = doc if isinstance(doc, dict) else None
-        except (OSError, ValueError, EOFError):
+        except (OSError, ValueError, EOFError, zlib.error, RecursionError):   # damaged: as if not there
             cache[name] = None
     return cache[name]
 

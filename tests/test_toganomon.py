@@ -1020,6 +1020,17 @@ class AircraftDb(unittest.TestCase):
             self.assertEqual(cs.aircraft_info("8affff", d), {"reg": None, "type": None})
             self.assertIsNone(cs.aircraft_info("abcdef", d))   # no "A" file
 
+    def test_damaged_file_is_as_if_not_there(self):
+        good = gzip.compress(json.dumps({"681B7": ["JA73NR", "B738", "00"]}).encode())
+        broken = good[:10] + b"\xff" * 8 + good[18:]
+        with self.assertRaises(zlib.error):
+            gzip.decompress(broken)
+        for raw in (broken, gzip.compress(b"[" * 200000)):
+            with tempfile.TemporaryDirectory() as d:
+                with open(os.path.join(d, "8.js"), "wb") as f:
+                    f.write(raw)
+                self.assertIsNone(cs.aircraft_info("8681b7", d))
+
     def test_added_once_and_kept_public(self):
         with tempfile.TemporaryDirectory() as d:
             hist = [{"id": "x", "hex": "8681b7", "t": T0}, {"id": "y", "hex": "abcdef", "t": T0 + 1}]
