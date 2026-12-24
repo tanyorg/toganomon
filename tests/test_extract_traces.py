@@ -8,6 +8,7 @@ import os
 import tarfile
 import tempfile
 import unittest
+import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 spec = importlib.util.spec_from_file_location("extract_traces", os.path.join(HERE, "..", "tools", "tune", "extract_traces.py"))
@@ -53,6 +54,38 @@ class Extract(unittest.TestCase):
             self.assertEqual(stats["per_point"], {"RJBB": 1, "RJFF": 0})
             with open(os.path.join(d, "traces", "aa", "trace_full_0000aa.json"), "rb") as f:
                 self.assertEqual(f.read(), near)
+
+    def test_damaged_traces_are_skipped(self):
+        near = trace("0000aa", [[0, 34.45, 135.25, 500]])
+        broken = near[:10] + b"\xff" * 8 + near[18:]
+        with self.assertRaises(zlib.error):
+            gzip.decompress(broken)
+        stream = tar_of({"trace_full_000001.json": broken, "trace_full_000002.json": gzip.compress(b"[" * 200000),
+                         "trace_full_000003.json": near[:-12], "trace_full_0000aa.json": near})
+        with tempfile.TemporaryDirectory() as d:
+            stats = ex.extract(stream, d, [KIX])
+        self.assertEqual((stats["read"], stats["kept"], stats["bad"]), (4, 1, 3))
+
+    def test_too_large_traces_are_skipped(self):
+        near = trace("0000aa", [[0, 34.45, 135.25, 500]])
+        unpacked = gzip.compress(b'{"trace": []' + b" " * 5000 + b"}")
+        orig, ex.MAX_BYTES = ex.MAX_BYTES, 1000
+        try:
+            with tempfile.TemporaryDirectory() as d:
+                stats = ex.extract(tar_of({"trace_full_000001.json": unpacked, "trace_full_000002.json": b" " * 1001,
+                                           "trace_full_0000aa.json": near}), d, [KIX])
+        finally:
+            ex.MAX_BYTES = orig
+        self.assertEqual((stats["read"], stats["kept"], stats["bad"]), (3, 1, 2))
+
+    def test_other_names_are_not_read(self):
+        near = trace("0000aa", [[0, 34.45, 135.25, 500]])
+        with tempfile.TemporaryDirectory() as d:
+            stats = ex.extract(tar_of({"trace_full_...json": near, "trace_full_0000aa.json.json": near,
+                                       "trace_full_~0000ab.json": near}), d, [KIX])
+            self.assertEqual((stats["read"], stats["kept"]), (1, 1))
+            self.assertEqual(os.listdir(d), ["traces"])
+            self.assertEqual(os.listdir(os.path.join(d, "traces")), ["ab"])
 
     def test_parse_near(self):
         self.assertEqual(ex.parse_near("RJBB=34.4347,135.2440"), KIX)

@@ -15,6 +15,7 @@ import tempfile
 import time
 import tomllib
 import unittest
+import zlib
 
 sys.dont_write_bytecode = True
 
@@ -359,6 +360,30 @@ def append_pass(doc, later):
 def with_flight(doc, flight):
     doc["trace"][0][8] = {"flight": flight + "  "}
     return doc
+
+
+class DamagedTrace(unittest.TestCase):
+    def test_is_as_if_not_there(self):
+        good = gzip.compress(json.dumps({"icao": "abc123", "timestamp": 1.0, "trace": []}).encode())
+        broken = good[:10] + b"\xff" * 8 + good[18:]
+        with self.assertRaises(zlib.error):
+            gzip.decompress(broken)
+        orig = cs.TRACES_DIR
+        with tempfile.TemporaryDirectory() as d:
+            cs.TRACES_DIR = d
+            try:
+                for raw in (broken, good[:-12], gzip.compress(b"[" * 200000)):
+                    for kind in ("full", "recent"):
+                        p = cs.trace_path("abc123", kind)
+                        os.makedirs(os.path.dirname(p), exist_ok=True)
+                        with open(p, "wb") as f:
+                            f.write(raw)
+                    self.assertIsNone(cs.load_trace(p))
+                    snap = {"now": 1000.0, "aircraft": []}
+                    cs.update_movements({}, snap)                       # the first run reads all the full traces
+                    cs.update_movements({"movements": [], "candidates": {"abc123": 1000.0}}, snap)
+            finally:
+                cs.TRACES_DIR = orig
 
 
 class GoAround(unittest.TestCase):
@@ -994,6 +1019,17 @@ class AircraftDb(unittest.TestCase):
             self.assertEqual(cs.aircraft_info("870001", d), {"reg": None, "type": None})
             self.assertEqual(cs.aircraft_info("8affff", d), {"reg": None, "type": None})
             self.assertIsNone(cs.aircraft_info("abcdef", d))   # no "A" file
+
+    def test_damaged_file_is_as_if_not_there(self):
+        good = gzip.compress(json.dumps({"681B7": ["JA73NR", "B738", "00"]}).encode())
+        broken = good[:10] + b"\xff" * 8 + good[18:]
+        with self.assertRaises(zlib.error):
+            gzip.decompress(broken)
+        for raw in (broken, gzip.compress(b"[" * 200000)):
+            with tempfile.TemporaryDirectory() as d:
+                with open(os.path.join(d, "8.js"), "wb") as f:
+                    f.write(raw)
+                self.assertIsNone(cs.aircraft_info("8681b7", d))
 
     def test_added_once_and_kept_public(self):
         with tempfile.TemporaryDirectory() as d:

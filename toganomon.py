@@ -136,6 +136,7 @@ import statistics
 import tempfile
 import time
 import tomllib
+import zlib
 
 DEFAULT_CONFIG = os.environ.get("TOGANOMON_CONFIG", "/etc/toganomon.toml")
 WINDOW_S = 24 * 3600
@@ -995,7 +996,7 @@ def load_trace(path):
         if raw[:2] == b"\x1f\x8b":
             raw = gzip.decompress(raw)
         return json.loads(raw)
-    except (OSError, ValueError, EOFError):
+    except (OSError, ValueError, EOFError, zlib.error, RecursionError):   # damaged: as if not there
         return None
 
 
@@ -1483,7 +1484,7 @@ def _db_file(db_dir, name, cache):
                 raw = gzip.decompress(raw)
             doc = json.loads(raw)
             cache[name] = doc if isinstance(doc, dict) else None
-        except (OSError, ValueError, EOFError):
+        except (OSError, ValueError, EOFError, zlib.error, RecursionError):   # damaged: as if not there
             cache[name] = None
     return cache[name]
 
