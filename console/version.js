@@ -3,7 +3,7 @@
 // between releases says so. The Docker image has no .git to ask.
 (function (root) {
     'use strict';
-    const VERSION = '0.12.0+dev';
+    const VERSION = '0.12.1';
     if (typeof module !== 'undefined' && module.exports) {
         module.exports = VERSION;
         return;
