@@ -204,10 +204,13 @@ Before=cron.service
 [Service]
 Type=oneshot
 RemainAfterExit=yes
+# not root: both directories are toganomon's, so a planted symlink gains nothing
+User=toganomon
+Group=toganomon
 # at boot: back into RAM, and off the SD card (a later power cut must not bring it back)
-ExecStart=/bin/sh -c 'f=/var/lib/toganomon/state.json; if [ -f "$f" ]; then install -o toganomon -g toganomon -m 0600 "$f" /run/toganomon/state.json && rm -f "$f"; fi'
+ExecStart=/bin/sh -c 'f=/var/lib/toganomon/state.json; if [ -f "$f" ]; then install -m 0600 "$f" /run/toganomon/state.json && rm -f "$f"; fi'
 # at shutdown, after cron has stopped: onto the SD card
-ExecStop=/bin/sh -c 'f=/run/toganomon/state.json; if [ -f "$f" ]; then install -o toganomon -g toganomon -m 0600 "$f" /var/lib/toganomon/state.json; fi'
+ExecStop=/bin/sh -c 'f=/run/toganomon/state.json; if [ -f "$f" ]; then install -m 0600 "$f" /var/lib/toganomon/state.json; fi'
 
 [Install]
 WantedBy=multi-user.target
