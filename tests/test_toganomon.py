@@ -15,6 +15,7 @@ import tempfile
 import time
 import tomllib
 import unittest
+import zlib
 
 sys.dont_write_bytecode = True
 
@@ -359,6 +360,30 @@ def append_pass(doc, later):
 def with_flight(doc, flight):
     doc["trace"][0][8] = {"flight": flight + "  "}
     return doc
+
+
+class DamagedTrace(unittest.TestCase):
+    def test_is_as_if_not_there(self):
+        good = gzip.compress(json.dumps({"icao": "abc123", "timestamp": 1.0, "trace": []}).encode())
+        broken = good[:10] + b"\xff" * 8 + good[18:]
+        with self.assertRaises(zlib.error):
+            gzip.decompress(broken)
+        orig = cs.TRACES_DIR
+        with tempfile.TemporaryDirectory() as d:
+            cs.TRACES_DIR = d
+            try:
+                for raw in (broken, good[:-12], gzip.compress(b"[" * 200000)):
+                    for kind in ("full", "recent"):
+                        p = cs.trace_path("abc123", kind)
+                        os.makedirs(os.path.dirname(p), exist_ok=True)
+                        with open(p, "wb") as f:
+                            f.write(raw)
+                    self.assertIsNone(cs.load_trace(p))
+                    snap = {"now": 1000.0, "aircraft": []}
+                    cs.update_movements({}, snap)                       # the first run reads all the full traces
+                    cs.update_movements({"movements": [], "candidates": {"abc123": 1000.0}}, snap)
+            finally:
+                cs.TRACES_DIR = orig
 
 
 class GoAround(unittest.TestCase):

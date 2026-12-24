@@ -18,16 +18,21 @@ are. OUT/extract.json records what was read and kept.
 """
 import argparse
 import gzip
+import io
 import json
 import math
 import os
+import re
 import sys
 import tarfile
 import time
+import zlib
 
 KM_PER_DEG = 111.2
 RADIUS_KM = 60.0
 MAX_ALT_FT = 10000
+MAX_BYTES = 32 << 20     # of one trace, also unpacked: a point every second all day is about 17 MB
+TRACE_NAME_RE = re.compile(r"trace_full_(~?[0-9a-f]{6})\.json")   # the name is used in the output path
 
 
 def parse_near(s):
@@ -67,7 +72,10 @@ def near(doc, points, radius_km=RADIUS_KM, max_alt_ft=MAX_ALT_FT):
 
 def decode(raw):
     if raw[:2] == b"\x1f\x8b":
-        raw = gzip.decompress(raw)
+        with gzip.GzipFile(fileobj=io.BytesIO(raw)) as f:
+            raw = f.read(MAX_BYTES + 1)
+    if len(raw) > MAX_BYTES:
+        raise ValueError("trace too large")
     return json.loads(raw)
 
 
@@ -77,17 +85,21 @@ def extract(stream, out, points, radius_km=RADIUS_KM, max_alt_ft=MAX_ALT_FT, log
     with tarfile.open(fileobj=stream, mode="r|*") as tar:
         for m in tar:
             name = os.path.basename(m.name)
-            if not (m.isfile() and name.startswith("trace_full_") and name.endswith(".json")):
+            named = TRACE_NAME_RE.fullmatch(name)
+            if not (m.isfile() and named):
                 continue
             stats["read"] += 1
+            if m.size > MAX_BYTES:
+                stats["bad"] += 1
+                continue
             raw = tar.extractfile(m).read()
             try:
                 hits = near(decode(raw), points, radius_km, max_alt_ft)
-            except (ValueError, OSError, EOFError):
+            except (ValueError, OSError, EOFError, zlib.error, RecursionError):
                 stats["bad"] += 1
                 continue
             if hits:
-                hx = name[len("trace_full_"):-len(".json")]
+                hx = named[1]
                 d = os.path.join(out, "traces", hx[-2:])
                 os.makedirs(d, exist_ok=True)
                 with open(os.path.join(d, name), "wb") as f:
