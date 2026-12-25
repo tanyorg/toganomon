@@ -7,8 +7,10 @@
 //       onChange(doc) {},             // each read (doc: catch.json, null on an error)
 //       onNew(list, chime) {},        // aircraft newly caught since the last good read
 //                                     // (never on the first: what was caught before the
-//                                     // page opened); chime: one of them is caught for a
-//                                     // reason in catch.json's "chime" (default MIL)
+//                                     // page opened), and with hideKey a row put away that
+//                                     // is caught again after it was not heard for a read;
+//                                     // chime: one of them is caught for a reason in
+//                                     // catch.json's "chime" (default MIL)
 //   });
 //   catcher.get(hex)    // the aircraft heard now: { r, t, reasons, fix } (what there is) or null
 //   catcher.caught()    // the aircraft caught in the last 24 hours, newest first
@@ -53,7 +55,9 @@
 // with hyphens ignored (HS-VZE = HSVZE); case is ignored.
 // Everything but create(), mount() and mountWatch() is DOM-free
 // (tests/console_test.js): newlyCaught(before, doc) and chimes(list, doc)
-// are onNew's; shown(list, hidden) and pruned(hidden, list) are dismiss's.
+// are onNew's; shown(list, hidden) and pruned(hidden, list) are dismiss's;
+// cameBack(hidden, gone, list) and goneOf(hidden, gone, list, doc) tell onNew
+// of a row put away that comes back.
 // Sounding is the page's: GoAroundView.chime(ctx, 'catch') (web/goaround.js).
 (function (root) {
     'use strict';
@@ -140,10 +144,27 @@
         return out;
     }
 
+    // A row put away comes back with a later t1, but toganomon.py moves t1
+    // every minute while the aircraft is heard: only one not heard at a read
+    // since it was put away (gone, a Set of hexes) has really come back.
+    function cameBack(hidden, gone, list) {
+        return (list || []).filter(c => c && own(hidden, c.hex) && c.t1 > hidden[c.hex] && gone.has(c.hex));
+    }
+    // gone after this read: the rows still put away that were not heard at it, or before
+    function goneOf(hidden, gone, list, doc) {
+        const out = new Set();
+        for (const c of list || []) {
+            if (!c || !own(hidden, c.hex) || c.t1 > hidden[c.hex]) continue;
+            if (gone.has(c.hex) || !isNow(doc, c.hex)) out.add(c.hex);
+        }
+        return out;
+    }
+
     function create(options) {
         const o = Object.assign({ url: '/toganomon/catch.json', pollMs: 30000 }, options || {});
         let doc = null, good = null, timer = null;
         let hidden = {};
+        let gone = new Set();           // rows put away not heard at a read since (cameBack)
         if (o.hideKey) {
             try {
                 const v = JSON.parse(root.localStorage.getItem(o.hideKey) || '{}');
@@ -168,8 +189,13 @@
             }
             if (o.onChange) { try { o.onChange(doc); } catch (e) { /* the page's */ } }
             if (!doc) return;           // the last good read stays what is new is told against
-            if (o.hideKey) keep(pruned(hidden, all()));
-            const fresh = newlyCaught(good, doc);
+            let back = [];
+            if (o.hideKey) {
+                if (good) back = cameBack(hidden, gone, all());
+                gone = goneOf(hidden, gone, all(), doc);
+                keep(pruned(hidden, all()));
+            }
+            const fresh = newlyCaught(good, doc).concat(back);
             good = doc;
             if (fresh.length && o.onNew) { try { o.onNew(fresh, chimes(fresh, doc)); } catch (e) { /* the page's */ } }
         }
@@ -381,7 +407,7 @@
         return { render };
     }
 
-    const Catch = { create, mount, mountWatch, watcher, shown, pruned, watchParse, watchMatch, WATCH_MAX, reasonsText, reasonsTitle, infoOf, isNow, rowsOf, newlyCaught, chimes, REASON_TITLE };
+    const Catch = { create, mount, mountWatch, watcher, shown, pruned, cameBack, goneOf, watchParse, watchMatch, WATCH_MAX, reasonsText, reasonsTitle, infoOf, isNow, rowsOf, newlyCaught, chimes, REASON_TITLE };
     if (typeof module !== 'undefined' && module.exports) {
         module.exports = Catch;
         return;

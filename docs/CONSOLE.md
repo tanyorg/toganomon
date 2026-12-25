@@ -292,6 +292,10 @@ button's and the window's) until that aircraft is caught again, when it
 comes back as it was. What was put away is kept in that browser
 (localStorage), not shared with other browsers; a row gone after 24 hours
 is forgotten there too.
+A row put away that comes back after it was not heard for a while (an
+aircraft that landed, put away, then heard again as it departs) chimes as
+a newly caught one would; one put away while still heard comes back
+without a chime, as toganomon moves its last time every minute.
 
 An aircraft newly caught for MIL (the configuration's `[catch] chime`)
 sounds CC in Morse, unlike a go-around's GG ([the chime](#the-chime)); one
