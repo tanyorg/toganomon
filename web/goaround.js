@@ -19,8 +19,9 @@
 //                             (default: always)
 //   storage: { load() -> object | null, save(object) }   which entries are open
 //            (default: localStorage key 'toganomon')
-// GoAroundView.unlockChime() / chime(ctx): a chime for a new go-around;
-// chime(ctx, 'catch'): CATCH's, three short beeps of one pitch
+// GoAroundView.unlockChime() / chime(ctx, kind): the event's initial in Morse,
+// sent twice: 'goaround' GG (default), 'catch' CC, 'runway' RR (the runways
+// in use changed); morseTones(code) is DOM-free (tests/web_test.js)
 // (see below).
 //   groups (true)             group older go-arounds by age (below)
 // Returns { refresh(), stop(), fit(), show(id) }; fit() re-lays out the open
@@ -741,41 +742,66 @@
         return { refresh, stop, fit, show };
     }
 
-    // A two-tone chime for a new go-around. Browsers keep audio off until the
-    // page is used: call unlockChime() from the first user event (pointerdown).
-    // chime(ctx) plays on ctx when given and running (a page already playing
-    // audio), else on the context unlockChime() made.
+    // A chime for an event: its initial in Morse, sent twice (as a navaid's
+    // ident, so a first letter missed under the radio is caught the second
+    // time). Browsers keep audio off until the page is used: call
+    // unlockChime() from the first user event (pointerdown). chime(ctx) plays
+    // on ctx when given and running (a page already playing audio), else on
+    // the context unlockChime() made. Chimes do not overlap: one asked for
+    // while another plays follows it after MORSE_GAP_S.
     let chimeCtx = null;
     function unlockChime() {
         if (chimeCtx || typeof AudioContext !== 'function') return;
         try { chimeCtx = new AudioContext(); } catch (e) { chimeCtx = null; }
     }
-    // [frequency Hz, start s, length s]: a go-around rises in two tones; CATCH (an
-    // aircraft out of the ordinary) beeps three times on one pitch, told apart by ear
-    const CHIMES = {
-        goaround: [[880, 0, 0.35], [1320, 0.18, 0.35]],
-        catch: [[660, 0, 0.12], [660, 0.2, 0.12], [660, 0.4, 0.12]],
-    };
+    // G(o-around) --.  C(atch) -.-.  R(unway change) .-.  One pitch for all:
+    // they are told apart by rhythm. A dot is one unit, a dash three, one unit
+    // between the parts of a letter, three between letters.
+    const MORSE = { goaround: '--.', catch: '-.-.', runway: '.-.' };
+    const MORSE_UNIT_S = 0.08, MORSE_HZ = 880, MORSE_REPEAT = 2;
+    const MORSE_FADE_S = 0.006, MORSE_PEAK = 0.25, MORSE_GAP_S = 0.5;
+    // a code ('.-.') sent repeat times -> [[start s, length s], ...]
+    function morseTones(code, repeat, unit) {
+        const u = unit || MORSE_UNIT_S;
+        const out = [];
+        let t = 0;
+        for (let r = 0; r < (repeat || MORSE_REPEAT); r++) {
+            if (r) t += 2 * u;              // a letter's gap: 3 units, one already after the last part
+            for (const ch of code) {
+                const len = (ch === '-' ? 3 : 1) * u;
+                out.push([t, len]);
+                t += len + u;
+            }
+        }
+        return out;
+    }
+    const busy = new WeakMap();          // AudioContext -> when its last chime ends
     function chime(ctx, kind) {
         const c = ctx && ctx.state === 'running' ? ctx : chimeCtx;
         if (!c || c.state !== 'running') return false;
-        const t = c.currentTime;
-        for (const [f, dt, len] of CHIMES[kind] || CHIMES.goaround) {
+        const until = busy.get(c) || 0;
+        const t0 = Math.max(c.currentTime, until > c.currentTime ? until + MORSE_GAP_S : 0);
+        let end = t0;
+        for (const [dt, len] of morseTones(MORSE[kind] || MORSE.goaround)) {
+            const s = t0 + dt, e = s + len;
             const osc = c.createOscillator();
             const gain = c.createGain();
-            osc.frequency.value = f;
-            gain.gain.setValueAtTime(0.0001, t + dt);
-            gain.gain.exponentialRampToValueAtTime(0.25, t + dt + 0.02);
-            gain.gain.exponentialRampToValueAtTime(0.0001, t + dt + len);
+            osc.frequency.value = MORSE_HZ;
+            gain.gain.setValueAtTime(0, s);
+            gain.gain.linearRampToValueAtTime(MORSE_PEAK, s + MORSE_FADE_S);
+            gain.gain.setValueAtTime(MORSE_PEAK, e - MORSE_FADE_S);
+            gain.gain.linearRampToValueAtTime(0, e);
             osc.connect(gain).connect(c.destination);
-            osc.start(t + dt);
-            osc.stop(t + dt + len + 0.05);
+            osc.start(s);
+            osc.stop(e + 0.02);
+            end = e;
         }
+        busy.set(c, end);
         return true;
     }
 
     const api = {
-        mount, unlockChime, chime, clock, ordinal, whereText, title, typeText, climbText, outcomeText, windText, infoLines, legend,
+        mount, unlockChime, chime, morseTones, MORSE, clock, ordinal, whereText, title, typeText, climbText, outcomeText, windText, infoLines, legend,
         runwayOf, trackGeometry, trackAt, openIds, plotInset, flightAware,
         dayNumber, groupOf, groupItems, groupSummary, attachTracks, movementOf, linksFor, findGa, gaFromHash,
     };

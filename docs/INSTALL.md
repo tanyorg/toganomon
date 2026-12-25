@@ -312,10 +312,10 @@ digit, not `JLXY12`. At RJFF: `ignore = ["JL", "OC", "JC"]`. The list is yours
 to keep: toganomon has no list of its own for any country.
 
 `chime` picks the reasons that sound in the console when an aircraft is
-newly caught (three short beeps, unlike a go-around's two rising tones):
+newly caught (CC in Morse, unlike a go-around's GG):
 MIL by default, as TYPO and CALLSIGN are frequent enough to tire of. The
 window lists every reason either way. It goes to the console in
-`catch.json`; `?chime=0` on the console's URL silences both chimes.
+`catch.json`; `?chime=0` on the console's URL silences every chime.
 
 With Docker, set `TOGANOMON_CATCH_IGNORE=JL,OC,JC` (and
 `TOGANOMON_CATCH_CHIME`, if not MIL) in `.env` instead

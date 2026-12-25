@@ -10,6 +10,8 @@
 //       onGa() {},                    // the G/A tile was clicked
 //       onIncrease(count) {},         // go-arounds went up while open
 //       onRunway(use | null) {},      // runways in use changed: { arr: [...], dep: [...] } (null: none)
+//       onRunwayNew(ends) {},         // the runways in use changed from the last read that had any
+//                                     //   (Stats.runwayNew; not on the first read)
 //   });                               // -> { refresh(), stop(), setAirport(icao) }
 //
 // Stats.view and Stats.increased do not touch the DOM (tests/console_test.js).
@@ -57,6 +59,21 @@
             : [{ kind: 'ARR', ends: arr.join('/') }, { kind: 'DEP', ends: dep.join('/') }];
         const text = lines.map(l => (l.kind ? `${l.kind} ${l.ends}` : l.ends)).join(' · ');
         return { arr, dep, ends, text, lines };
+    }
+
+    // The runway ends in use (arrivals and departures together) are not those
+    // of the last read that had any (prev): a change begins or ends. A quiet
+    // hour (use null) keeps prev; the first read (prev null) rings nothing.
+    // RJFF: 16 -> ARR 16 · DEP 34 rings (34 comes in), and so does the next
+    // step, to 34 or back to 16. Arrivals and departures trading the same two
+    // ends (ARR 16 · DEP 34 -> ARR 34 · DEP 16) do not.
+    // -> { ring, ends }: ends is the next prev.
+    function runwayNew(prev, use) {
+        if (!use || !Array.isArray(use.ends) || !use.ends.length) return { ring: false, ends: prev || null };
+        const ends = [...use.ends];
+        const ring = Array.isArray(prev)
+            && (ends.length !== prev.length || ends.some(e => !prev.includes(e)));
+        return { ring, ends };
     }
 
     // summary.json -> what the panel shows, or null if it is not a summary.
@@ -113,7 +130,7 @@
         return typeof last === 'number' && typeof count === 'number' && count > last;
     }
 
-    const Stats = { view, increased, runwaysInUse, STALE_S, RUNWAY_ACTIVE_S };
+    const Stats = { view, increased, runwaysInUse, runwayNew, STALE_S, RUNWAY_ACTIVE_S };
     if (typeof module !== 'undefined' && module.exports) {
         module.exports = Stats;
         return;
@@ -138,7 +155,7 @@
     Stats.mount = function (container, options) {
         const o = Object.assign({
             url: 'summary.json', historyUrl: null, timeZone: 'UTC', pollMs: 60000, airport: null,
-            detailUrl: null, onGa: null, onIncrease: null, onRunway: null,
+            detailUrl: null, onGa: null, onIncrease: null, onRunway: null, onRunwayNew: null,
         }, options || {});
         container.classList.add('st-panel');
         const tiles = node('div', 'st-tiles');
@@ -173,7 +190,7 @@
             ga.t.disabled = true;
         }
 
-        let last = null, runwayKey, timer = null;
+        let last = null, runwayKey, runwayEnds = null, timer = null;
 
         function renderRows(list) {
             for (const g in lists) {
@@ -245,6 +262,9 @@
                 runwayKey = key;
                 if (o.onRunway) o.onRunway(use);
             }
+            const n = runwayNew(runwayEnds, v.runways);
+            runwayEnds = n.ends;
+            if (n.ring && o.onRunwayNew) o.onRunwayNew(n.ends);
         }
 
         refresh();
