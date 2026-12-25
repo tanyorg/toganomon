@@ -304,6 +304,25 @@ t('attachTracks: only that file, only entries without a track', () => {
     assert.strictEqual(v.attachTracks(items, 'f1.json', null), 0);
 });
 
+t('pendingOf: the go-arounds not settled yet, by hex, the latest of an aircraft', () => {
+    const doc = { go_arounds: [
+        { id: 'b', t: 200, hex: '851F4E', rwy: '34', outcome: { status: 'pending' } },
+        { id: 'a', t: 100, hex: '851f4e', rwy: '34', outcome: { status: 'pending' } },
+        { id: 'c', t: 150, hex: '846d80', rwy: '34', outcome: { status: 'landed', t: 160, rwy: '34' } },
+        { id: 'd', t: 120, hex: 'abc123', outcome: { status: 'not_landed' } },
+        { id: 'e', t: 130, hex: 'def456' },
+        { id: 'f', hex: '111111', outcome: { status: 'pending' } },
+        null,
+    ] };
+    const m = v.pendingOf(doc);
+    assert.deepStrictEqual([...m.keys()], ['851f4e']);
+    assert.strictEqual(m.get('851f4e').id, 'b');
+    assert.strictEqual(v.pendingOf(null).size, 0);
+    assert.strictEqual(v.pendingOf({}).size, 0);
+    assert.strictEqual(v.pendingTitle({ t: 1798185479, rwy: '34' }, 'Asia/Tokyo'), 'GO-AROUND 16:57 RWY34 · PENDING');
+    assert.strictEqual(v.pendingTitle({ t: 1798185479 }, 'UTC'), 'GO-AROUND 07:57 · PENDING');
+});
+
 t('movementOf: the go-around climb for TRACK 3D, the arrival for a missed approach', () => {
     assert.deepStrictEqual(v.movementOf({ t: 1796269165, hex: 'ABC123', flight: 'ABL453', rwy: '16', missed: false }),
         { hex: 'abc123', kind: 'ga', t: 1796269165, flight: 'ABL453', rwy: '16' });

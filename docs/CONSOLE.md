@@ -260,7 +260,11 @@ when climbing or descending beyond 250 ft/min) and ground speed, sorted by any o
 MLAT positions in purple, no position (Mode S only) dimmed. A row selects
 the aircraft on the map; its **3D** shows it live in TRACK 3D. An aircraft
 caught now or watched (CATCH) has its callsign in pink and 🕸️ after it
-(pointed at: why; clicked: the CATCH window).
+(pointed at: why; clicked: the CATCH window). One that went around and has
+not landed yet (its outcome PENDING) has **G/A** in amber after it, until
+it lands, goes around again or an hour passes (clicked: that go-around in
+GO-AROUNDS). `GoAroundView.pendingWatch` gives the same to a page of your
+own.
 
 ### CATCH (🕸️)
 
@@ -542,8 +546,8 @@ move. From the top:
 - the latest go-around, for 30 minutes after it;
 - METAR and TAF decoded as in the header; a tap shows the raw reports;
 - RWY/WIND and LAST 24H side by side (MLAT ONLY and RECEIVER included);
-- the last five movements: time, ARR/DEP, runway, callsign, type,
-  registration and source;
+- the last five movements: time, ARR/DEP/G/A (blue, green, amber), runway,
+  callsign, type, registration and source;
 - at the foot, toganomon-pocket and its version, and the way to the console.
 
 The same files as the console, read every 30 s (the weather every 5
