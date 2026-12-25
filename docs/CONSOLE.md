@@ -135,10 +135,21 @@ and in TRACK 3D's labels: RJTT→RJFF, the stops too.
 
 ### The chime
 
-A chime when a new go-around appears: two rising tones. Three short
-beeps of one pitch when an aircraft is newly caught for MIL, or a
-watched flight is first heard (CATCH, below). Both after the first click on the page, as browsers
-require; `?chime=0` turns both off.
+Each event sounds its initial in Morse, sent twice (as a navaid's ident:
+a first letter missed is caught the second time), on one pitch (880 Hz,
+a dot 80 ms):
+
+| Event | Sound | |
+|---|---|---|
+| a new go-around | GG | `--. --.` |
+| an aircraft newly caught for MIL, or a watched flight first heard (CATCH, below) | CC | `-.-. -.-.` |
+| the runways in use change (RWY in LAST 24H) | RR | `.-. .-.` |
+
+RR sounds as a change begins and as it ends: at RJFF, 16 then ARR 16 ·
+DEP 34 rings (34 comes in), and so does the next step, to 34 alone or back
+to 16; not when the page has just opened, nor after a quiet hour on the
+same runway. Two at once play one after the other. All after the first
+click on the page, as browsers require; `?chime=0` turns them off.
 
 ## The windows
 
@@ -283,9 +294,9 @@ comes back as it was. What was put away is kept in that browser
 is forgotten there too.
 
 An aircraft newly caught for MIL (the configuration's `[catch] chime`)
-sounds three short beeps, unlike a go-around's two rising tones; one
+sounds CC in Morse, unlike a go-around's GG ([the chime](#the-chime)); one
 already caught when the page opened, or caught again within the 24
-hours, does not. `?chime=0` silences both.
+hours, does not. `?chime=0` silences them.
 
 **WATCH**, the input at the top of the window: a flight (`ANA1217`) or a
 registration (`JA85AN`) to look out for, such as a friend's flight; several
@@ -294,7 +305,7 @@ exactly: the callsign, or the registration with hyphens ignored (`HS-VZE`
 = `HSVZE`); case is ignored. A tag for each: dashed while waiting, pink
 while heard (callsign and registration; clicked: shown as a row is),
 dimmed once no longer heard; × removes it. Heard for the first time, it
-sounds CATCH's three beeps (once; not again when it comes back), and its
+sounds CATCH's CC (once; not again when it comes back), and its
 TRACKED AIRCRAFT row is pink with 🕸️. Matched against every aircraft
 received, MLAT and no position included. What is typed in is kept only
 in that page: nothing is written anywhere, another browser does not see
@@ -534,8 +545,8 @@ move. From the top:
 The same files as the console, read every 30 s (the weather every 5
 minutes). When they have not changed for over 3 minutes (toganomon or the
 web server stopped, or the phone lost the way to it), a red **STALE DATA**
-with their age (`4m`) follows the clocks until they move again. A new go-around chimes as on the console (after the first tap,
-as browsers require; `?chime=0` turns it off).
+with their age (`4m`) follows the clocks until they move again. A new go-around and a runway change chime as on the console (after the first tap,
+as browsers require; `?chime=0` turns them off).
 
 **3D** opens `pocket-3d.html`: TRACK 3D alone, its view most of the
 screen high, on the live sky; the movement picker, the side panel and the
@@ -560,6 +571,7 @@ Pocket.start({
         summary: 'summary.json', metar: 'metar.txt', taf: 'taf.txt',
     },
     chime: () => GoAroundView.chime(),   // what a new go-around plays
+    chimeRunway: () => GoAroundView.chime(null, 'runway'),   // and a runway change
     name: 'my-pocket', version: '1.0',   // the foot; name: null leaves #pkVer to the page
     rows: 5,                         // MOVEMENTS shown, 1 to 50 (default 5)
     routes: { base: '/routes/' },    // optional, with routes.js loaded: a ROUTE

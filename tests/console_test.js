@@ -835,6 +835,30 @@ t('Catch.rowsOf: time span, callsign or hex, type, why, caught now', () => {
     assert.ok(r[0].title.includes('07-3604') && r[0].title.includes('87CC0A'), r[0].title);
     assert.deepStrictEqual(N.rowsOf(null, 'UTC'), []);
 });
+t('runwayNew: rings when the runways in use change, as the change begins and ends', () => {
+    const use = (arr, dep) => S.runwaysInUse({ now: 0, runways: { arr, dep } });
+    let n = S.runwayNew(null, use(['16'], ['16']));
+    assert.deepStrictEqual(n, { ring: false, ends: ['16'] });          // the first read
+    n = S.runwayNew(n.ends, use(['16'], ['16']));
+    assert.strictEqual(n.ring, false);
+    n = S.runwayNew(n.ends, use(['16'], ['34']));                       // 34 comes into use
+    assert.strictEqual(n.ring, true);
+    assert.deepStrictEqual([...n.ends].sort(), ['16', '34']);
+    assert.strictEqual(S.runwayNew(n.ends, use(['34'], ['34'])).ring, true);    // the change ends on 34
+    assert.strictEqual(S.runwayNew(n.ends, use(['16'], ['16'])).ring, true);    // or back on 16
+    assert.strictEqual(S.runwayNew(n.ends, use(['34'], ['16'])).ring, false);   // the same two ends
+    n = S.runwayNew(['34'], use(['34'], ['16']));                       // 34 -> 34 · 16
+    assert.strictEqual(n.ring, true);
+    // a quiet hour keeps what was in use; the same runway after it rings nothing
+    const quiet = S.runwayNew(['16'], null);
+    assert.deepStrictEqual(quiet, { ring: false, ends: ['16'] });
+    assert.strictEqual(S.runwayNew(quiet.ends, use(['16'], [])).ring, false);
+    assert.strictEqual(S.runwayNew(quiet.ends, use([], ['34'])).ring, true);
+    // two runways: one more in use rings, and so does one fewer
+    assert.strictEqual(S.runwayNew(['34L', '34R'], use(['34L', '34R'], ['05', '34R'])).ring, true);
+    assert.strictEqual(S.runwayNew(['34L', '34R', '05'], use(['34L'], ['05'])).ring, true);
+});
+
 if (failed) {
     console.log(`${failed} failed`);
     process.exit(1);

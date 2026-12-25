@@ -17,7 +17,7 @@
 //   /toganomon/metar.txt, /toganomon/taf.txt              (fetch_wx.py)
 //   /tar1090/, its data/aircraft.json and data/traces/    (ultrafeeder)
 // Query: ?tz=<IANA zone> for the second clock and the list (default: browser);
-//        ?chime=0: no chime for a new go-around or a new CATCH.
+//        ?chime=0: no chime for a new go-around, a new CATCH or a runway change.
 // The header (Header, header.js) shows the airport, the version
 // (version.js), the clocks and the METAR / TAF decoded: the METAR's age in
 // amber after 90 min, red after 180, an expired TAF marked; a click on
@@ -490,5 +490,6 @@
             if (chimeOn) GoAroundView.chime();
         },
         onRunway: rwy => wind.update({ runway: rwy }),
+        onRunwayNew: () => { if (chimeOn) GoAroundView.chime(null, 'runway'); },
     });
 })(typeof window !== 'undefined' ? window : globalThis);

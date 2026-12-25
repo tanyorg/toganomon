@@ -229,13 +229,16 @@ t('chime: nothing without a running AudioContext', () => {
     assert.strictEqual(v.chime({ state: 'suspended' }), false);
     let started = 0;
     const node = () => ({ connect: x => x, start: () => started++, stop() {}, frequency: {},
-        gain: { setValueAtTime() {}, exponentialRampToValueAtTime() {} } });
+        gain: { setValueAtTime() {}, linearRampToValueAtTime() {} } });
     const ctx = { state: 'running', currentTime: 0, destination: {}, createOscillator: node, createGain: node };
     assert.strictEqual(v.chime(ctx), true);
-    assert.strictEqual(started, 2);                    // two tones
+    assert.strictEqual(started, 6);                    // GG: --. twice
     started = 0;
     assert.strictEqual(v.chime(ctx, 'catch'), true);
-    assert.strictEqual(started, 3);                    // CATCH: three beeps
+    assert.strictEqual(started, 8);                    // CC: -.-. twice
+    started = 0;
+    assert.strictEqual(v.chime(ctx, 'runway'), true);
+    assert.strictEqual(started, 6);                    // RR: .-. twice
 });
 
 t('trackAt: the track up to s, the last segment ended where the aircraft was', () => {
@@ -326,6 +329,19 @@ t('linksFor: fields filled in and encoded, links needing a missing field left ou
     ]);
     assert.strictEqual(v.linksFor({ flight: 'A/B?' }, tpl)[0].href, 'https://www.flightaware.com/live/flight/A%2FB%3F');
     assert.deepStrictEqual(v.linksFor(g, null), []);
+});
+
+t('morseTones: initials sent twice, standard spacing (80 ms unit)', () => {
+    const r = n => Math.round(n * 1000);
+    const ms = code => v.morseTones(code).map(([s, l]) => [r(s), r(l)]);
+    // R .-.: 80 on, 80 off, 240 on, 80 off, 80 on; 240 between the two letters
+    assert.deepStrictEqual(ms(v.MORSE.runway), [[0, 80], [160, 240], [480, 80], [800, 80], [960, 240], [1280, 80]]);
+    const total = code => { const t = v.morseTones(code); const [s, l] = t[t.length - 1]; return r(s + l); };
+    assert.strictEqual(total(v.MORSE.runway), 1360);     // RR
+    assert.strictEqual(total(v.MORSE.goaround), 1680);   // GG
+    assert.strictEqual(total(v.MORSE.catch), 2000);      // CC
+    assert.strictEqual(v.morseTones('.', 1).length, 1);
+    assert.deepStrictEqual(Object.keys(v.MORSE).sort(), ['catch', 'goaround', 'runway']);
 });
 
 if (failed) {

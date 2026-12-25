@@ -14,6 +14,7 @@
 //       timeZone: 'Asia/Tokyo',   // default ?tz= or the browser's
 //       urls: { goArounds, movements, summary, metar, taf },  // default under /toganomon/
 //       chime() {},               // a new go-around (default GoAroundView.chime(); ?chime=0: none)
+//       chimeRunway() {},         // the runways in use changed (default GoAroundView.chime(null, 'runway'))
 //       name: 'toganomon-pocket', // the software and its version at the foot (#pkVer);
 //       version: 'v0.9.0',        //   default version.js's; name null: the page writes it
 //       rows: 5,                  // MOVEMENTS shown, 1 to 50
@@ -96,6 +97,7 @@
             summary: DATA + 'summary.json', metar: DATA + 'metar.txt', taf: DATA + 'taf.txt' }, o.urls || {});
         const chimeOn = q.get('chime') !== '0';
         const chime = o.chime || (() => G().chime());
+        const chimeRunway = o.chimeRunway || (() => G().chime(null, 'runway'));
         if (chimeOn) root.document.addEventListener('pointerdown', () => G().unlockChime(), { once: true });
         const $ = id => root.document.getElementById(id);
         // the foot: the software and its version (after $, which it needs)
@@ -257,6 +259,7 @@
                 loadMovements();
             },
             onRunway: rwy => wind.update({ runway: rwy }),
+            onRunwayNew: () => { if (chimeOn) chimeRunway(); },
         });
         loadAirport();
         loadWx();
