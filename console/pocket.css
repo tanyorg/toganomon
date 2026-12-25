@@ -58,6 +58,7 @@ body {
 .pk-mv span { overflow: hidden; text-overflow: ellipsis; }
 .pk-mv.mv-arr .pk-dir { color: #58a6ff; }
 .pk-mv.mv-dep .pk-dir { color: #3fb950; }
+.pk-mv.mv-ga .pk-dir { color: #d29922; }
 .pk-mv.pk-newday { border-top: 1px solid #8b949e; }
 .pk-mv.pk-old .pk-time { color: #484f58; }
 .pk-flight { color: #e6edf3; font-weight: 600; }

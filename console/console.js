@@ -379,6 +379,8 @@
         at: el => ({ left: window.innerWidth - el.offsetWidth - Float.MARGIN, top: top() }),
     });
     // a row: the aircraft on the map, or live in 3D when TRACK 3D is the ground
+    // the go-arounds not settled yet, for TRACKED AIRCRAFT's G/A
+    const gaPending = GoAroundView.pendingWatch({ url: DATA + 'go-arounds.json' });
     const live3d = ac => t3.live({ hex: ac.hex, flight: Tracked.callsignOf(ac), reg: ac.r || null, type: ac.t || null });
     Tracked.mount($('tkBody'), {
         url: TAR1090_DATA + 'aircraft.json', routes: ROUTES, counts: $('tkCounts'),
@@ -389,13 +391,17 @@
         },
         onLive: t3.live ? live3d : null,
         liveHex: () => t3.liveHex(),
-        // caught now: 🕸️ (CATCH's window) and CATCH's colour
-        // caught now or watched: one 🕸️ (CATCH's window) and CATCH's colour
+        // a go-around not settled yet (until it lands): G/A (that go-around in
+        // GO-AROUNDS); caught now or watched: one 🕸️ (CATCH's window) and CATCH's colour
         marks: ac => {
+            const out = [];
+            const g = gaPending.get(ac.hex);
+            if (g) out.push({ text: 'G/A', className: 'tk-ga', title: GoAroundView.pendingTitle(g, timeZone), onClick: () => window.toganomonShowGa(g.id) });
             const e = catcher.get(ac.hex);
             const why = [e && e.reasons ? Catch.reasonsText(e.reasons, e.fix) : '']
                 .concat(watch.hit(ac.hex).map(k => `WATCH ${k}`)).filter(Boolean);
-            return why.length ? [{ text: '🕸️', title: why.join(' · '), onClick: () => catchWin.open() }] : [];
+            if (why.length) out.push({ text: '🕸️', title: why.join(' · '), onClick: () => catchWin.open() });
+            return out;
         },
         rowClass: ac => (Catch.isNow(catcher.doc(), ac.hex) || watch.hit(ac.hex).length ? 'tk-catch' : null),
         onData: list => watch.update(list, regOf),

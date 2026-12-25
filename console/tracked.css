@@ -56,6 +56,7 @@
 /* a page's own marks after the callsign */
 .tk-mark { margin-left: 4px; font-size: 0.7em; font-weight: normal; cursor: pointer; opacity: 0.8; }
 .tk-mark:hover { opacity: 1; }
+.tk-mark.tk-ga { color: #d29922; font-weight: 600; opacity: 1; }   /* a go-around not settled yet, as MOVEMENTS' G/A */
 /* 3D before the callsign: the aircraft live in TRACK 3D (a blank one keeps
    the callsigns in line); the row shown live in TRACK 3D's colour */
 .tk-3d { margin-right: 5px; padding: 0 3px; font-size: 0.7em; font-weight: normal; color: #2fd4c4;

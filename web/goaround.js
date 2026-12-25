@@ -742,6 +742,47 @@
         return { refresh, stop, fit, show };
     }
 
+    // The go-arounds whose outcome is not known yet (no landing, no second
+    // go-around, not given up after an hour), by hex: TRACKED AIRCRAFT marks
+    // those aircraft G/A until they land. The latest one of an aircraft wins.
+    function pendingOf(doc) {
+        const out = new Map();
+        for (const g of (doc && Array.isArray(doc.go_arounds) ? doc.go_arounds : [])) {
+            if (!g || typeof g.hex !== 'string' || typeof g.t !== 'number') continue;
+            if (!g.outcome || g.outcome.status !== 'pending') continue;
+            const hex = g.hex.toLowerCase();
+            const was = out.get(hex);
+            if (!was || g.t > was.t) out.set(hex, g);
+        }
+        return out;
+    }
+    // a G/A mark's tooltip: GO-AROUND 16:57 RWY34 · PENDING
+    function pendingTitle(g, timeZone) {
+        return `GO-AROUND ${clock(g.t, timeZone)}` + (g.rwy ? ` RWY${g.rwy}` : '') + ' · PENDING';
+    }
+    // go-arounds.json read every pollMs (a page with no GO-AROUNDS window of
+    // its own): get(hex) gives the aircraft's pending go-around, or null.
+    // A read that fails keeps the last answer.
+    function pendingWatch(options) {
+        const o = Object.assign({ url: 'go-arounds.json', pollMs: 60000, onChange: null }, options || {});
+        let map = new Map();
+        async function refresh() {
+            try {
+                const res = await fetch(o.url, { cache: 'no-store' });
+                if (!res.ok) return;
+                map = pendingOf(await res.json());
+                if (o.onChange) o.onChange();
+            } catch (e) { /* keep the last */ }
+        }
+        refresh();
+        const timer = o.pollMs > 0 ? setInterval(refresh, o.pollMs) : null;
+        return {
+            get: hex => map.get(String(hex || '').toLowerCase()) || null,
+            refresh,
+            stop: () => clearInterval(timer),
+        };
+    }
+
     // A chime for an event: its initial in Morse, sent twice (as a navaid's
     // ident, so a first letter missed under the radio is caught the second
     // time). Browsers keep audio off until the page is used: call
@@ -801,7 +842,7 @@
     }
 
     const api = {
-        mount, unlockChime, chime, morseTones, MORSE, clock, ordinal, whereText, title, typeText, climbText, outcomeText, windText, infoLines, legend,
+        mount, unlockChime, chime, morseTones, MORSE, pendingOf, pendingTitle, pendingWatch, clock, ordinal, whereText, title, typeText, climbText, outcomeText, windText, infoLines, legend,
         runwayOf, trackGeometry, trackAt, openIds, plotInset, flightAware,
         dayNumber, groupOf, groupItems, groupSummary, attachTracks, movementOf, linksFor, findGa, gaFromHash,
     };
