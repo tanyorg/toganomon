@@ -771,6 +771,28 @@ t('Catch.shown / pruned: rows put away (×), back once caught again', () => {
     assert.deepStrictEqual(N.pruned({}, list), {});
 });
 
+t('Catch.cameBack / goneOf: a row put away rings again only after a read without it', () => {
+    const hex = '87cd1b';
+    const heard = { aircraft: { [hex]: { reasons: ['MIL'] } } }, quiet = { aircraft: {} };
+    const row = t1 => [{ hex, t1, reasons: ['MIL'] }];
+    // put away after it landed (not heard): gone at the next read, back when heard again
+    let hidden = { [hex]: 1000 }, gone = new Set();
+    assert.deepStrictEqual(N.cameBack(hidden, gone, row(1000)), []);
+    gone = N.goneOf(hidden, gone, row(1000), quiet);
+    assert.ok(gone.has(hex));
+    assert.deepStrictEqual(N.cameBack(hidden, gone, row(2000)), row(2000));     // the departure
+    assert.strictEqual(N.goneOf(hidden, gone, row(2000), heard).size, 0);      // back: forgotten
+    // put away while still heard: t1 moves every minute, which is not coming back
+    hidden = { [hex]: 1000 }; gone = new Set();
+    gone = N.goneOf(hidden, gone, row(1000), heard);
+    assert.strictEqual(gone.size, 0);
+    assert.deepStrictEqual(N.cameBack(hidden, gone, row(1060)), []);
+    // gone once stays gone until it comes back; rows not put away are never gone
+    hidden = { [hex]: 1000 }; gone = new Set([hex]);
+    assert.ok(N.goneOf(hidden, gone, row(1000), heard).has(hex));
+    assert.strictEqual(N.goneOf({}, new Set(), row(1000), quiet).size, 0);
+});
+
 t('Catch.watchParse / watchMatch: flights and registrations typed in', () => {
     assert.deepStrictEqual(N.watchParse(' ana1217, JA85AN  hs-vze ana1217 x/1 '),
         { keys: ['ANA1217', 'JA85AN', 'HS-VZE'], bad: ['x/1'] });
