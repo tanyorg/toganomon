@@ -386,6 +386,28 @@ class DamagedTrace(unittest.TestCase):
                 cs.TRACES_DIR = orig
 
 
+class TraceSize(unittest.TestCase):
+    """A trace larger than TRACE_MAX_BYTES, read or unpacked, is as if damaged."""
+
+    def test_limits(self):
+        orig = cs.TRACE_MAX_BYTES
+        cs.TRACE_MAX_BYTES = 1000
+        try:
+            with tempfile.TemporaryDirectory() as d:
+                p = os.path.join(d, "trace_full_abc123.json")
+                small = json.dumps({"icao": "abc123", "trace": []}).encode()
+                bomb = gzip.compress(b" " * 5000 + small)          # 5 KB unpacked from a few dozen bytes
+                self.assertLess(len(bomb), cs.TRACE_MAX_BYTES)
+                for raw, ok in ((small, True), (gzip.compress(small), True),
+                                (bomb, False), (b" " * 2000 + small, False)):
+                    with open(p, "wb") as f:
+                        f.write(raw)
+                    got = cs.load_trace(p)
+                    self.assertEqual(got is not None, ok, raw[:20])
+        finally:
+            cs.TRACE_MAX_BYTES = orig
+
+
 class GoAround(unittest.TestCase):
     def go_around_doc(self, t0=T0):
         doc = pass_trace(t0, -5, -1, 900, 200, H16, -700)

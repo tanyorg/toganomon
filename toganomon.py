@@ -125,6 +125,7 @@ import argparse
 import glob
 import gzip
 import hashlib
+import io
 import json
 import math
 import os
@@ -987,14 +988,22 @@ def record_movements(state, hx, events, now):
     return state
 
 
+# One trace, read and unpacked, at most (a point every second all day is
+# about 17 MB); a larger one is treated as damaged.
+TRACE_MAX_BYTES = 32 << 20
+
+
 def load_trace(path):
     if path is None:
         return None
     try:
         with open(path, "rb") as f:
-            raw = f.read()
+            raw = f.read(TRACE_MAX_BYTES + 1)
         if raw[:2] == b"\x1f\x8b":
-            raw = gzip.decompress(raw)
+            with gzip.GzipFile(fileobj=io.BytesIO(raw)) as g:
+                raw = g.read(TRACE_MAX_BYTES + 1)
+        if len(raw) > TRACE_MAX_BYTES:
+            return None
         return json.loads(raw)
     except (OSError, ValueError, EOFError, zlib.error, RecursionError):   # damaged: as if not there
         return None
