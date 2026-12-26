@@ -710,6 +710,24 @@ class MissedApproach(unittest.TestCase):
         ga, = cs.find_go_arounds([], st["missed"])
         self.assertEqual((ga["rwy"], ga["arr_t"], ga["missed"]), ("16", info["low_t"], {"low_ft": 1050, "km": 7.5}))
 
+    def test_joined_off_the_track_then_climbed_aligned(self):
+        # RJFF 2026-12-26 JAL323: base turn outside the gate onto the 34 final, down
+        # to about 700 ft 5.6 km out still 20-27 deg off the runway track, then up
+        # once aligned. No arrival (not aligned while coming down), so only here.
+        def leg(t, a0, c0, h0, a1, c1, h1, trk, n):
+            return [gate_point(t + i * 5, a0 + (a1 - a0) * i / n, c0 + (c1 - c0) * i / n,
+                               round(h0 + (h1 - h0) * i / n), trk, (h1 - h0) / (n * 5) * 60) for i in range(n)]
+        down = leg(0, 6.9, 1.8, 1450, 5.6, 0.0, 705, H34 + 25, 14) + [gate_point(70, 5.6, 0.0, 705, H34 + 22, -500)]
+        up = leg(80, 5.4, 0.0, 780, 3.3, 0.0, 1980, H34, 6) + [gate_point(110, 3.3, 0.0, 1980, H34, 1200)]
+        doc = {"icao": "846444", "timestamp": T0, "trace": down + up}
+        doc["trace"][0][8] = {"flight": "JAL323", "category": "A5"}
+        ev = cs.detect_missed(doc)
+        self.assertEqual(len(ev), 1)
+        self.assertEqual((ev[0][1], ev[0][2], ev[0][5]["low_ft"]), ("34", "JAL323", 705))
+        # the same descent, then climbing away across the final: no missed approach
+        away = leg(80, 5.6, -0.1, 780, 5.6, -2.0, 1980, H34 + 70, 6) + [gate_point(110, 5.6, -2.2, 1980, H34 + 70, 1200)]
+        self.assertEqual(cs.detect_missed({"icao": "846444", "timestamp": T0, "trace": down + away}), [])
+
     def test_a_dip_in_the_climb_is_one_missed_approach(self):
         # TWB235 2026-11-19: up 500 ft, down a little, up again
         doc = path(T0, [(0, -15.0, 2500), (120, -8.5, 1200), (150, -7.5, 1800), (180, -6.5, 1650), (240, -4.0, 2600)])
