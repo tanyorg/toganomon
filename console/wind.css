@@ -14,7 +14,7 @@
 .wind-dial { fill: rgba(13, 17, 23, 0.6); stroke: #30363d; stroke-width: 1.5; }
 .wind-rwy { stroke: rgba(139, 148, 158, 0.55); stroke-width: 5; stroke-linecap: butt; }
 .wind-rwy-name {
-    fill: #8b949e; font-size: 9px; font-family: monospace; text-anchor: middle; dominant-baseline: central;
+    fill: #8b949e; font-size: 10px; font-family: monospace; text-anchor: middle; dominant-baseline: central;
     /* a dark halo keeps a name readable over a runway line */
     paint-order: stroke; stroke: #0d1117; stroke-width: 2.5px; stroke-linejoin: round;
 }

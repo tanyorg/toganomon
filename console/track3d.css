@@ -128,7 +128,7 @@
 .t3-compass.t3-compass-out { --t3-bg: #0a0e13; --t3-line: #30363d; --t3-north: #f85149; --t3-dim: #8b949e;
     --t3-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
     position: static; display: block; width: 100%; height: 100%; }
-.t3-compass.t3-compass-out text { font-size: 9px; }
+.t3-compass.t3-compass-out text { font-size: 10px; }
 /* TOUR FIXED: the camera's place, to read and to set */
 .t3-eye { position: absolute; top: 8px; right: 8px; display: grid; grid-template-columns: auto auto; gap: 3px 6px; align-items: center;
     padding: 6px 8px; border: 1px solid var(--t3-line); border-radius: 4px; font: 11px var(--t3-mono); color: var(--t3-dim);
@@ -140,7 +140,7 @@
 .t3-eye input[aria-invalid] { border-color: #e5484d; }
 .t3-eye-ft { text-align: right; }
 .t3-eye button { justify-self: end; }
-.t3-attr { position: absolute; right: 6px; bottom: 22px; font-size: 9px; color: var(--t3-faint); pointer-events: none; }
+.t3-attr { position: absolute; right: 6px; bottom: 22px; font-size: 10px; color: var(--t3-faint); pointer-events: none; }
 .t3-msg { position: absolute; left: 50%; top: 45%; transform: translate(-50%, -50%); max-width: 80%; text-align: center;
     background: var(--t3-panel2); border: 1px solid var(--t3-line); border-radius: 4px; padding: 6px 10px; color: var(--t3-dim); }
 .t3-tip { position: absolute; pointer-events: none; background: var(--t3-panel2); border: 1px solid var(--t3-line); border-radius: 4px;
@@ -161,7 +161,7 @@
 .t3-readout { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3px 8px; font-family: var(--t3-mono);
     font-variant-numeric: tabular-nums; background: var(--t3-panel); border: 1px solid var(--t3-line); border-radius: 6px; padding: 6px 8px; }
 .t3-readout div { display: flex; flex-direction: column; min-width: 0; }
-.t3-readout span { font-size: 9px; color: var(--t3-faint); letter-spacing: 0.08em; }
+.t3-readout span { font-size: 10px; color: var(--t3-faint); letter-spacing: 0.08em; }
 .t3-readout b { font-weight: 600; white-space: nowrap; }
 .t3-c-mlat { color: var(--t3-mlat); }
 .t3-c-gap { color: var(--t3-gap); }
@@ -172,7 +172,7 @@
 .t3-detail h3 { font-size: 12px; margin: 3px 0; font-weight: 600; }
 .t3-detail p { margin: 0 0 4px; color: var(--t3-dim); white-space: pre-wrap; max-height: 8em; overflow-y: auto; }
 .t3-moment { font-family: var(--t3-mono); font-size: 11px; background: var(--t3-panel2); border-radius: 4px; padding: 4px 6px; font-variant-numeric: tabular-nums; }
-.t3-moment em { font-style: normal; color: var(--t3-faint); font-size: 9px; letter-spacing: 0.08em; display: block; }
+.t3-moment em { font-style: normal; color: var(--t3-faint); font-size: 10px; letter-spacing: 0.08em; display: block; }
 .t3-near { font-family: var(--t3-mono); font-size: 10px; color: var(--t3-faint); margin-top: 4px; }
 .t3-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 5px; }
 .t3-tag { font-family: var(--t3-mono); font-size: 10px; font-weight: 600; padding: 0 4px; border-radius: 3px; border: 1px solid currentColor; white-space: nowrap; }
@@ -183,7 +183,7 @@
 .t3-list .t3-t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .t3-list li.t3-future { opacity: 0.5; }
 .t3-list li.t3-out { opacity: 0.6; }
-.t3-list li.t3-out em { font-style: normal; font-family: var(--t3-mono); font-size: 9px; color: var(--t3-faint); letter-spacing: 0.06em; }
+.t3-list li.t3-out em { font-style: normal; font-family: var(--t3-mono); font-size: 10px; color: var(--t3-faint); letter-spacing: 0.06em; }
 .t3-list li.t3-now { background: var(--t3-panel2); }
 .t3-list li.t3-sel { outline: 1px solid var(--t3-dim); outline-offset: -1px; }
 .t3-list li:hover { background: var(--t3-line); }

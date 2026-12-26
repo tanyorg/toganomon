@@ -22,6 +22,15 @@
 .catch-table td.catch-xcell { padding: 0 4px; width: 1em; }
 .catch-x { background: none; border: none; color: #7d8590; cursor: pointer; font: inherit; padding: 2px 4px; }
 .catch-x:hover { color: #c9d1d9; }
+/* A larger, invisible hit area around the small ×s, without changing the
+   layout: at least 24×24 px with a mouse (HIG macOS minimum 20×20) and
+   32×28 px on a touch screen (HIG iOS minimum 28×28). */
+.catch-x, .catch-watch-tag button { position: relative; }
+.catch-x::after, .catch-watch-tag button::after { content: ""; position: absolute; left: 50%; top: 50%;
+    width: 24px; height: 24px; transform: translate(-50%, -50%); }
+@media (pointer: coarse) {
+    .catch-x::after, .catch-watch-tag button::after { width: 32px; height: 28px; }
+}
 /* caught now: a click shows it; no longer heard: dimmed */
 .catch-table tr.catch-now:hover { background: rgba(247, 120, 186, 0.12); cursor: pointer; }
 .catch-table tr.catch-gone td, .catch-table tr.catch-gone .catch-cs { color: #7d8590; }
@@ -49,7 +58,7 @@
 /* the window's button: how many were caught, at its corner */
 .catch-btn { position: relative; }
 .catch-badge { position: absolute; top: -4px; right: -4px; min-width: 14px; padding: 0 3px; border-radius: 7px;
-    background: #f778ba; color: #0d1117; font-size: 9px; line-height: 14px; font-weight: 700; text-align: center;
+    background: #f778ba; color: #0d1117; font-size: 10px; line-height: 14px; font-weight: 700; text-align: center;
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; pointer-events: none; }
 .catch-badge:empty { display: none; }
 /* FLIGHT (TRACK 3D's side panel): why the aircraft shown live is caught */
