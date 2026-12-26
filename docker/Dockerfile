@@ -2,7 +2,7 @@
 # METAR/TAF from NOAA and once a day the flight routes (VRS standing data,
 # git; TOGANOMON_ROUTES=0 turns it off). Build context is the repository root:
 #   docker build -f docker/Dockerfile .
-FROM python:3.13-alpine
+FROM python:3.15-alpine
 
 RUN apk add --no-cache git \
  && addgroup -S toganomon && adduser -S -G toganomon -H -h /var/lib/toganomon toganomon \
