@@ -255,8 +255,11 @@ open, a row also shows that movement there.
 
 ### TRACKED AIRCRAFT (✈️)
 
-Every aircraft received now, with callsign, squawk, altitude (an arrow
+Every aircraft received now, with callsign, type, squawk, altitude (an arrow
 when climbing or descending beyond 250 ft/min) and ground speed, sorted by any of them;
+the type comes from the aircraft database through catch.json (a new aircraft
+shows ---- until catch.json is next written, within a minute; always ---- without
+`aircraft_db`);
 MLAT positions in purple, no position (Mode S only) dimmed. A row selects
 the aircraft on the map; its **3D** shows it live in TRACK 3D. An aircraft
 caught now or watched (CATCH) has its callsign in pink and 🕸️ after it

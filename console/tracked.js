@@ -1,6 +1,6 @@
 // toganomon console: the TRACKED AIRCRAFT window. Every aircraft readsb
-// receives now (aircraft.json), one row each: callsign, squawk, altitude
-// (with an arrow when climbing or descending), ground speed. A header
+// receives now (aircraft.json), one row each: callsign, type, squawk,
+// altitude (with an arrow when climbing or descending), ground speed. A header
 // sorts by it (again: the other way).
 //
 //   const tk = Tracked.mount(element, {
@@ -8,6 +8,8 @@
 //       routes: { base: '/toganomon/routes/' },  // optional: the route under the callsign
 //                                             // (routes.js; Routes.create options or one made)
 //       icao: 'RJFF',       // optional (or a function): the airport, marked in the routes
+//       infoOf(hex) {},     // optional: { t } for the type (catch.json's aircraft, from the
+//                           // aircraft database), or null; aircraft.json's own t comes first
 //       counts: element,    // optional: gets the number of aircraft ("35")
 //       onSelect(ac) {},    // a row was clicked (the aircraft.json entry)
 //       onLive(ac) {},      // its 3D was clicked: the aircraft live in TRACK 3D;
@@ -31,8 +33,8 @@
 (function (root) {
     'use strict';
 
-    const SORTS = ['callsign', 'squawk', 'altitude', 'speed'];
-    const HEADS = { callsign: 'Callsign', squawk: 'Squawk', altitude: 'Alt', speed: 'Spd' };
+    const SORTS = ['callsign', 'type', 'squawk', 'altitude', 'speed'];
+    const HEADS = { callsign: 'Callsign', type: 'Type', squawk: 'Squawk', altitude: 'Alt', speed: 'Spd' };
     const RATE_ARROW = 250;          // ft/min: climbing or descending beyond this gets an arrow
 
     // readsb gives "ground" for alt_baro on the ground: 0; null when unknown
@@ -71,10 +73,19 @@
         return f && !/^@+$/.test(f) ? f : null;
     }
 
+    // the type: aircraft.json's own t (readsb with --db-file), else infoOf's
+    // (catch.json's aircraft); null when neither knows it
+    function typeOf(ac, infoOf) {
+        if (typeof ac.t === 'string' && ac.t) return ac.t;
+        const i = infoOf && ac.hex ? infoOf(String(ac.hex).toLowerCase()) : null;
+        return i && typeof i.t === 'string' && i.t ? i.t : null;
+    }
+
     // sort value: what is unknown goes last in ascending order
-    function sortValue(ac, key) {
+    function sortValue(ac, key, infoOf) {
         switch (key) {
         case 'callsign': return callsignOf(ac) || 'ZZZZZZZZ';
+        case 'type': return typeOf(ac, infoOf) || 'ZZZZ';
         case 'squawk': return ac.squawk || '9999';
         case 'altitude': { const a = altOf(ac); return a === null ? Infinity : a; }
         case 'speed': return typeof ac.gs === 'number' ? ac.gs : -1;
@@ -83,17 +94,17 @@
     }
 
     // a sorted copy; equal values keep the order they came in
-    function sortList(list, key, order) {
+    function sortList(list, key, order, infoOf) {
         const s = order === 'desc' ? -1 : 1;
-        return list.map((ac, i) => [sortValue(ac, key), i, ac])
+        return list.map((ac, i) => [sortValue(ac, key, infoOf), i, ac])
             .sort((a, b) => (a[0] < b[0] ? -s : a[0] > b[0] ? s : a[1] - b[1]))
             .map(x => x[2]);
     }
 
     // what a row shows. arrow: 'up' / 'down' beyond RATE_ARROW, 'level' within it
     // (a page may mark it; the window here does not), null on the ground or
-    // without an altitude or a climb rate
-    function rowOf(ac) {
+    // without an altitude or a climb rate; type "----" when unknown
+    function rowOf(ac, infoOf) {
         const alt = altOf(ac);
         let arrow = null;
         if (alt !== null && ac.alt_baro !== 'ground' && typeof ac.baro_rate === 'number') {
@@ -101,6 +112,7 @@
         }
         return {
             callsign: callsignOf(ac) || '---',
+            type: typeOf(ac, infoOf) || '----',
             squawk: ac.squawk || '---',
             alt: ac.alt_baro === 'ground' ? 'GND' : alt !== null ? String(ac.alt_baro) : '---',
             arrow,
@@ -174,8 +186,8 @@
             if (!list.length) { message('No aircraft in range'); return; }
             const live = o.liveHex ? o.liveHex() : null;
             const rows = [];
-            for (const ac of sortList(list, key, order)) {
-                const r = rowOf(ac);
+            for (const ac of sortList(list, key, order, o.infoOf)) {
+                const r = rowOf(ac, o.infoOf);
                 const tr = document.createElement('tr');
                 const first = cell(r.callsign, 'tk-callsign');
                 const alt = cell(r.alt);
@@ -185,7 +197,7 @@
                     a.textContent = r.arrow === 'up' ? '▲' : '▼';
                     alt.append(a);
                 }
-                tr.append(first, cell(r.squawk), alt, cell(r.speed));
+                tr.append(first, cell(r.type, r.type === '----' ? 'tk-type none' : 'tk-type'), cell(r.squawk), alt, cell(r.speed));
 
                 // where the position comes from
                 if (r.src !== 'adsb') {
@@ -272,7 +284,7 @@
         };
     }
 
-    const Tracked = { mount, altOf, srcOf, srcCounts, countsText, srcText, callsignOf, sortList, rowOf };
+    const Tracked = { mount, altOf, srcOf, srcCounts, countsText, srcText, callsignOf, typeOf, sortList, rowOf };
     if (typeof module !== 'undefined' && module.exports) {
         module.exports = Tracked;
         return;
