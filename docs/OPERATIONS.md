@@ -57,7 +57,7 @@ survive updates. ultrafeeder is pinned to the build this was tested with
 (`latest-build-993`): toganomon reads files inside it (the traces and
 tar1090-db), so a newer build is tried before its tag is raised here. To
 try one yourself, change its tag in `docker/compose.yaml`. nginx
-(`stable-alpine`) and the worker's Python (`3.13-alpine`) follow their
+(`stable-alpine`) and the worker's Python (`3.15-alpine`) follow their
 fixes; `docker compose pull --ignore-buildable` (the worker is built here,
 not pulled) fetches them.
 
@@ -138,7 +138,7 @@ node tests/track3d_test.js
 `tests/test_make_track3d_map.py` is skipped without Pillow.
 
 GitHub Actions runs the same tests on every push and pull request
-(`.github/workflows/tests.yml`: Python 3.11 and 3.13 with Pillow, Node 22,
+(`.github/workflows/tests.yml`: Python 3.11, 3.13 and 3.15 with Pillow, Node 22,
 and `tools/stamp_console.py --check`); it keeps no artifacts or caches.
 
 After changing a file in `console/` or `web/`, run `tools/stamp_console.py`:
