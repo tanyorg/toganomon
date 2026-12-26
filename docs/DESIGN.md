@@ -180,7 +180,7 @@ shows roughly where it is.
 
 Each rule below came from a case. The go-around cases are kept in
 [tools/tune/cases.jsonl](../tools/tune/cases.jsonl) and replayed by
-`regress.py` before a change: 33 at RJFF so far, 30 go-arounds (8 of them
+`regress.py` before a change: 34 at RJFF so far, 31 go-arounds (9 of them
 missed approaches), 1 false go-around that must stay gone, and 2 days that
 must stay without any. These are not the live history's 31 go-arounds
 (section 2): the cases also hold go-arounds found only by replaying days
@@ -205,6 +205,7 @@ by anyone; the others only on the maintainer's receiver.
 | Deep lows | Pressure altitudes read high and lift approaches above the gate on the stormy days that bring go-arounds. | Gates are compared after a QNH correction from the METAR. |
 | ANA260, RJFF 2026-11-19 | On the ground at one run, at about 3700 ft at the next: its departure trace was never read (215 arrivals vs 179 departures that day). | A candidate stays one for 5 minutes. |
 | AAR132 2026-11-24, TWB207 and JAL323, RJFF | Approaches given up on the final before the gate made no arrival, so no go-around. Confirmed on FlightAware. | Missed approaches above the gate are go-arounds too (since 2026-11-25). |
+| JAL323, RJFF 2026-12-26 | Turned onto the 34 final outside the gate and came down to about 700 ft 5.6 km out still 20–27° off the runway track, then climbed once aligned: no arrival, and no low point on a final, so it was logged as a departure. | A missed approach's lowest point may be off the runway track (inside the final's width, beyond the runway end); the climb from it must then be along the same final (since 2026-12-26). |
 | TWB235, RJFF 2026-11-19 | Went around over runway 16, then gave up its second approach above the gate and finally landed on 34, 41 minutes after the first. The live history, written before missed approaches were found, says the first go-around ended *landed*; the replay finds the second. | The history is not rewritten when a rule changes: the cases file is the corrected record. |
 | JAL692, RJTT 2026-11-20 | An E190 seen only by MLAT went around at 675 ft; found once MLAT positions got a track. | Given up on purpose since 2026-12-01: MLAT never makes a go-around (see 3). |
 

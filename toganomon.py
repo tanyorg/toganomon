@@ -855,10 +855,11 @@ def detect_movements(doc, alt_offset=0.0, now=None):
     return out
 
 
-def _finals(p):
+def _finals(p, aligned=True):
     """[(runway designator, km before the runway's centre)] of the finals the
-    point is on: beyond the runway end, inside the gate's width, flying
-    towards the runway within TRACK_TOL_DEG."""
+    point is on: beyond the runway end, inside the gate's width, and (aligned)
+    flying towards the runway within TRACK_TOL_DEG. aligned=False leaves the
+    track out: the approach side of each runway end."""
     out = []
     for rw in RUNWAYS:
         along, cross = runway_frame(p[1], p[2], rw)
@@ -867,7 +868,7 @@ def _finals(p):
         end_km = (rw["length_m"] or 3000) / 2000.0 + MA_THRESHOLD_KM
         for rwy, hdg, before in ((rw["ends"][0], rw["true_track"], -along),
                                  (rw["ends"][1], rw["true_track"] + 180.0, along)):
-            if end_km <= before <= MA_FINAL_KM and _angdiff(p[5], hdg) <= TRACK_TOL_DEG:
+            if end_km <= before <= MA_FINAL_KM and (not aligned or _angdiff(p[5], hdg) <= TRACK_TOL_DEG):
                 out.append((rwy, before))
     return out
 
@@ -886,6 +887,11 @@ def detect_missed(doc, alt_offset=0.0):
     go-around inside the gate usually shows here too and find_go_arounds
     keeps one of the two. alt_offset as for detect_movements (so the
     heights are above the airport).
+
+    The lowest point may be off the runway track (inside the final's width,
+    beyond the runway end); the climb from such a point must then be along
+    the same final (RJFF 2026-12-26 JAL323: onto the 34 final outside the
+    gate, down to about 700 ft still 20-27 deg off the track, up once aligned).
     """
     t0 = doc.get("timestamp")
     out, flight, cat = [], None, None
@@ -912,12 +918,15 @@ def detect_missed(doc, alt_offset=0.0):
         recent = [r for r in recent if t - r[0] <= MA_DESCENT_S] + [(t, ft)]
         if low is not None and t - low[0] > MA_WITHIN_S:
             low = None
-        on = _finals(p) if ft <= MA_MAX_FT and p[4] >= GA_MIN_GS_KT else []
+        low_ok = ft <= MA_MAX_FT and p[4] >= GA_MIN_GS_KT
+        on = _finals(p) if low_ok else []
+        side = on or (_finals(p, aligned=False) if low_ok else [])
         descending = prev is not None and prev >= ft
-        if on and descending and (low is not None or max(r[1] for r in recent) >= ft + MA_DESCENT_FT) \
+        if side and descending and (low is not None or max(r[1] for r in recent) >= ft + MA_DESCENT_FT) \
                 and (low is None or ft <= low[1]):
-            low = [t, ft, on[0][0], on[0][1], p[4]]
-        elif low is not None and ft >= low[1] + MA_CLIMB_FT:
+            low = [t, ft, side[0][0], side[0][1], p[4], bool(on)]
+        elif low is not None and ft >= low[1] + MA_CLIMB_FT \
+                and (low[5] or any(r == low[2] for r, _ in _finals(p))):
             if not out or t - out[-1][0] > MA_MERGE_S:
                 out.append((t, low[2], flight, round(low[4]), cat,
                             {"low_t": low[0], "low_ft": round(low[1]), "km": round(low[3], 1)}))
