@@ -13,10 +13,10 @@
 .tk-window .float-body { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; padding: 0; }
 /* the title stays on one line; a narrow window cuts it with an ellipsis */
 .tk-window > .float-bar > span:first-child { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.tk-counts { margin-left: 6px; font-weight: normal; letter-spacing: 0; color: #6e7681; }
+.tk-counts { margin-left: 6px; font-weight: normal; letter-spacing: 0; color: #7d8590; }
 .tk-view { display: flex; flex-direction: column; min-height: 0; }
 /* where the positions come from, above the table */
-.tk-srcs { flex: none; padding: 3px 8px; border-bottom: 1px solid #30363d; font-size: 0.65rem; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: #6e7681; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tk-srcs { flex: none; padding: 3px 8px; border-bottom: 1px solid #30363d; font-size: 0.65rem; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: #7d8590; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tk-window .tk-view { flex: 1; }
 .tk-list { flex: 1; min-height: 0; overflow-y: auto; }
 .tk-table { width: 100%; border-collapse: collapse; font-size: 0.7rem; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
@@ -43,12 +43,12 @@
 /* where the position comes from (MLAT in MOVEMENTS' purple); a row without one dimmed */
 .tk-src { margin-left: 4px; font-size: 0.8em; font-weight: normal; }
 .tk-src.mlat { color: #bc8cff; }
-.tk-src.nopos { color: #6e7681; }
-.tk-table tr.tk-nopos td, .tk-table tr.tk-nopos .tk-callsign { color: #6e7681; }
+.tk-src.nopos { color: #7d8590; }
+.tk-table tr.tk-nopos td, .tk-table tr.tk-nopos .tk-callsign { color: #7d8590; }
 /* the route under the callsign (routes.js): "?" in amber, not checked dimmed */
 .tk-route { display: block; font-size: 0.72em; font-weight: normal; color: #8b949e; letter-spacing: 0.02em; }
 .tk-route.odd { color: #d29922; }
-.tk-route.unverified, .tk-table tr.tk-nopos .tk-route { color: #484f58; }
+.tk-route.unverified, .tk-table tr.tk-nopos .tk-route { color: #7d8590; }
 /* the airport this page is for: a little stronger (amber and dimmed routes keep their colour) */
 .tk-route .rt-home { font-weight: 600; }
 .tk-route.ok .rt-home { color: #c9d1d9; }

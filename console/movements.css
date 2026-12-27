@@ -38,7 +38,7 @@
     padding: 1px 6px;
     text-transform: uppercase;
 }
-.mv-search::placeholder { color: #6e7681; }
+.mv-search::placeholder { color: #7d8590; }
 .mv-search:focus { outline: none; border-color: #388bfd; }
 .mv-clear {
     background: none;
@@ -95,7 +95,7 @@
 .mv-routes .mv-row { grid-template-columns: 5.2ch calc(3.2ch + 10px) 3.2ch minmax(7ch, 1fr) 9.6ch 4.4ch 8.2ch 5.4ch calc(3ch + 12px); }
 .mv-row > .mv-route { color: #c9d1d9; }
 .mv-row > .mv-route.odd { color: #d29922; }          /* contradicted: '?' (routes.js) */
-.mv-row > .mv-route.unverified { color: #6e7681; }   /* not checked: dimmed */
+.mv-row > .mv-route.unverified { color: #7d8590; }   /* not checked: dimmed */
 /* the airport this page is for: a little stronger (an amber '?' route keeps its colour) */
 .mv-route .rt-home { font-weight: 600; }
 .mv-row > .mv-route:not(.odd):not(.unverified) .rt-home { color: #e6edf3; }
@@ -124,7 +124,7 @@
 .mv-flight { color: #c9d1d9; font-weight: bold; }
 .mv-type, .mv-reg { color: #8b949e; }
 /* where the position in the gate came from: MLAT is coarser, so it stands out */
-.mv-src { color: #6e7681; font-size: 0.85em; }
+.mv-src { color: #7d8590; font-size: 0.85em; }
 /* an MLAT row: its text in purple too (the ARR / DEP badge keeps its colour) */
 .mv-mlat .mv-src, .mv-mlat .mv-time, .mv-mlat .mv-rwy, .mv-mlat .mv-flight,
 .mv-mlat .mv-type, .mv-mlat .mv-reg { color: #bc8cff; }
