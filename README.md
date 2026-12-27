@@ -85,7 +85,8 @@ Docker: [docs/RASPBERRY-PI.md](docs/RASPBERRY-PI.md) ([all the ways](#ways-to-ru
   on an iPad or iPhone too.
 - **pocket**, the observatory in your pocket: `/pocket.html` puts the
   essentials (the wind on the runways, METAR and TAF, the last 24 hours,
-  the latest movements and go-around) on one phone screen, with TRACK 3D
+  the aircraft heard now, the latest movements and go-around, CATCH) on one
+  phone screen, with TRACK 3D
   a tap away. Not a cut-down console: the parts a glance needs.
 
 The full tour of the windows and their controls:

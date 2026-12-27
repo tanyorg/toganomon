@@ -548,15 +548,24 @@ move. From the top:
   on UTC; `?tz=` as for the console), and **3D**;
 - the latest go-around, for 30 minutes after it;
 - METAR and TAF decoded as in the header; a tap shows the raw reports;
-- RWY/WIND and LAST 24H side by side (MLAT ONLY and RECEIVER included);
+- RWY/WIND, and beside it LAST 24H (its four tiles) with TRACKED AIRCRAFT
+  under it: lowest first, the callsign and route, the altitude and its
+  arrow; MLAT in purple, no position dimmed, caught now (CATCH) in pink with
+  🕸️, **G/A** in amber until it lands. The rows the card cannot show whole
+  are left out;
 - the last five movements: time, ARR/DEP/G/A (blue, green, amber), runway,
-  callsign, type, registration and source;
+  callsign, route, type, registration and source;
+- CATCH: the console's table, the rest of the screen high (it scrolls
+  inside); the **×** puts a row away as on the console (the same key in the
+  browser), until the aircraft is caught again. One newly caught for a
+  reason that chimes (MIL by default) plays CC in Morse;
 - at the foot, toganomon-pocket and its version, and the way to the console.
 
 The same files as the console, read every 30 s (the weather every 5
 minutes). When they have not changed for over 3 minutes (toganomon or the
 web server stopped, or the phone lost the way to it), a red **STALE DATA**
-with their age (`4m`) follows the clocks until they move again. A new go-around and a runway change chime as on the console (after the first tap,
+with their age (`4m`) follows the clocks until they move again. TRACKED
+reads aircraft.json every 5 s. A new go-around and a runway change chime as on the console (after the first tap,
 as browsers require; `?chime=0` turns them off).
 
 **3D** opens `pocket-3d.html`: TRACK 3D alone, its view most of the
@@ -571,8 +580,10 @@ On an iPhone, Safari's *Add to Home Screen* keeps it one tap away (named
 
 `pocket.js` fills the elements of `pocket.html` by id (`pkIcao`, `pkUtc`,
 `pkZone`, `pkLocal`, `pkGa`, `pkWx`, `pkMetar`, `pkTaf`, `pkRaw`, `pkWind`,
-`pkStats`, `pkMv`, `pkVer`), so a page of your own can keep them and put
-its own cards around them. `Pocket.start` takes:
+`pkStats`, `pkMv`, `pkVer`; with tracked.js and catch.js loaded also `pkTk`,
+`pkTkN`, `pkCatch`, `pkCatchCap`), so a page of your own can keep them and put
+its own cards around them; a page without TRACKED's or CATCH's element
+does without that card. `Pocket.start` takes:
 
 ```js
 Pocket.start({
@@ -580,9 +591,12 @@ Pocket.start({
     urls: {                          // default: the files under /toganomon/
         goArounds: 'go-arounds.json', movements: 'movements.json',
         summary: 'summary.json', metar: 'metar.txt', taf: 'taf.txt',
+        aircraft: '/tar1090/data/aircraft.json', catch: 'catch.json',
     },
     chime: () => GoAroundView.chime(),   // what a new go-around plays
     chimeRunway: () => GoAroundView.chime(null, 'runway'),   // and a runway change
+    chimeCatch: () => GoAroundView.chime(null, 'catch'),     // and CATCH's CC
+    catchHideKey: 'toganomon.catch.hidden',  // where the × is kept (the console's)
     name: 'my-pocket', version: '1.0',   // the foot; name: null leaves #pkVer to the page
     rows: 5,                         // MOVEMENTS shown, 1 to 50 (default 5)
     routes: { base: '/routes/' },    // optional, with routes.js loaded: a ROUTE
@@ -595,6 +609,9 @@ Pocket.start({
 
 `Pocket.staleOf(nowSec, fileNow, limitS)` and `Pocket.ageText(s)` judge and
 word the age of a file of your own the same way (`limitS` 180 by default).
+`Pocket.tkRows(aircraft, { infoOf, isCaught, gaOf })` gives TRACKED's rows
+as data (lowest first; name, type, altitude, arrow, caught, G/A) for a
+layout of your own.
 
 ## The map is tar1090
 

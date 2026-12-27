@@ -7,8 +7,12 @@
 //   the airport, UTC and the local time, the POCKET 3D link
 //   the latest go-around (the last 30 min only)
 //   METAR and TAF decoded (a tap: the raw reports)
-//   RWY/WIND | LAST 24H side by side
+//   RWY/WIND | LAST 24H side by side, TRACKED AIRCRAFT under LAST 24H
 //   the last five movements
+//   CATCH (catch.js: the console's table, the × as the console's)
+//
+// TRACKED and CATCH are drawn when the page has their elements (#pkTk, #pkCatch)
+// and loads their parts (tracked.js; catch.js); a page without them gets the rest.
 //
 //   Pocket.start({
 //       timeZone: 'Asia/Tokyo',   // default ?tz= or the browser's
@@ -22,17 +26,25 @@
 //       icao: 'RJFF',             //   the whole route; the airport, default go-arounds.json's
 //       onStale(s) {},            // movements.json's age, after each read and every 10 s:
 //                                 //   s = Pocket.staleOf(); default: STALE DATA 4m in the header
+//       catchHideKey: 'toganomon.catch.hidden',  // where CATCH's × is kept (the console's key)
+//       chimeCatch() {},          // one newly caught for a reason catch.json chimes for (MIL by
+//                                 //   default): default GoAroundView.chime(null, 'catch')
 //   });
+//   urls may also have aircraft (default /tar1090/data/aircraft.json, read every 5 s)
+//   and catch (default /toganomon/catch.json).
 // A page of its own can put more cards around these (the element ids below).
 //
-// Pocket.recent, Pocket.gaStrip, Pocket.wxRows, Pocket.staleOf and
-// Pocket.ageText do not touch the DOM (tests/console_test.js).
+// Pocket.recent, Pocket.gaStrip, Pocket.wxRows, Pocket.staleOf, Pocket.ageText
+// and Pocket.tkRows do not touch the DOM (tests/console_test.js).
 // A page may use staleOf/ageText for files of its own (aircraft.json).
 (function (root) {
     'use strict';
 
     const DATA = '/toganomon/';
     const POLL_MS = 30000;           // toganomon writes every minute
+    const AIRCRAFT = '/tar1090/data/aircraft.json';
+    const TK_MS = 5000;              // TRACKED: aircraft.json this often
+    const CATCH_MS = 30000;          // catch.json (written every minute)
     const WX_MS = 300000;
     const ROWS = 5;                  // movements shown
     const GA_SHOW_S = 30 * 60;       // a go-around stays on the strip this long
@@ -43,6 +55,7 @@
     const G = () => need('GoAroundView', '../web/goaround.js');
     const W = () => need('Wx', './wx.js');
     const H = () => need('Header', './header.js');
+    const T = () => need('Tracked', './tracked.js');
 
     // the newest movements of movements.json, newest first
     // the rows option: a whole number from 1 to 50, else the default
@@ -88,16 +101,43 @@
         return `${Math.floor(s / 3600)}h`;
     }
 
+    // TRACKED AIRCRAFT's rows on a pocket page (pocket.html, and layouts of your
+    // own): lowest first, one entry an aircraft. o: infoOf(hex) for the
+    // type (catch.json's aircraft), isCaught(hex), gaOf(hex) (a go-around not settled
+    // yet: GoAroundView.pendingWatch's get). Each row: { hex, name (the callsign, else
+    // the hex), callsign (null for none), src ('adsb', 'mlat', 'nopos'), type ('----'
+    // unknown), alt ('12,700', 'GND', '---'), arrow ('up', 'down', 'level', null),
+    // caught, ga (the pending go-around or null) }
+    function tkRows(list, o = {}) {
+        return T().sortList(Array.isArray(list) ? list : [], 'altitude', 'asc').map(ac => {
+            const r = T().rowOf(ac, o.infoOf);
+            const hex = typeof ac.hex === 'string' ? ac.hex.toLowerCase() : '';
+            return {
+                hex,
+                name: r.callsign === '---' ? hex.toUpperCase() : r.callsign,
+                callsign: r.callsign === '---' ? null : r.callsign,
+                src: r.src,
+                type: r.type,
+                alt: r.alt === 'GND' || r.alt === '---' ? r.alt : Number(r.alt).toLocaleString('en-US'),
+                arrow: r.arrow,
+                caught: !!(hex && o.isCaught && o.isCaught(hex)),
+                ga: (hex && o.gaOf && o.gaOf(hex)) || null,
+            };
+        });
+    }
+
     // ---- the page ----------------------------------------------------------
 
     function start(options) {
         const q = new URLSearchParams(root.location.search);
         const o = Object.assign({ timeZone: q.get('tz') || root.Clock.browserZone() }, options || {});
         const url = Object.assign({ goArounds: DATA + 'go-arounds.json', movements: DATA + 'movements.json',
-            summary: DATA + 'summary.json', metar: DATA + 'metar.txt', taf: DATA + 'taf.txt' }, o.urls || {});
+            summary: DATA + 'summary.json', metar: DATA + 'metar.txt', taf: DATA + 'taf.txt',
+            aircraft: AIRCRAFT, catch: DATA + 'catch.json' }, o.urls || {});
         const chimeOn = q.get('chime') !== '0';
         const chime = o.chime || (() => G().chime());
         const chimeRunway = o.chimeRunway || (() => G().chime(null, 'runway'));
+        const chimeCatch = o.chimeCatch || (() => G().chime(null, 'catch'));
         if (chimeOn) root.document.addEventListener('pointerdown', () => G().unlockChime(), { once: true });
         const $ = id => root.document.getElementById(id);
         // the foot: the software and its version (after $, which it needs)
@@ -172,7 +212,7 @@
         let lastDoc = null;
         let icao = o.icao || null;
         const rt = o.routes && root.Routes
-            ? root.Routes.create(Object.assign({}, o.routes, { onLoad: () => { if (lastDoc) drawMovements(lastDoc); } })) : null;
+            ? root.Routes.create(Object.assign({}, o.routes, { onLoad: () => { if (lastDoc) drawMovements(lastDoc); drawTracked(); } })) : null;
         function routeEl(m) {
             const s = el('span', 'pk-route');
             const legs = m.flight ? rt.get(m.flight) : null;
@@ -252,6 +292,81 @@
             } catch (e) { /* the next round */ }
         }
 
+        // (declared before CATCH, whose callbacks draw TRACKED)
+        const tkEl = $('pkTk');
+        let tkDoc = null, gaPending = null;
+        // CATCH: the console's table and × (catch.js), the number by its caption;
+        // TRACKED marks the ones caught now
+        let catcher = null, catchList = null;
+        if (root.Catch && ($('pkCatch') || $('pkTk'))) {
+            catcher = root.Catch.create({
+                url: url.catch, pollMs: CATCH_MS, hideKey: o.catchHideKey || 'toganomon.catch.hidden',
+                onChange: () => {
+                    const cap = $('pkCatchCap'), n = catcher.count();
+                    if (cap) {
+                        cap.replaceChildren('CATCH');
+                        if (n) cap.appendChild(el('b', null, String(n)));
+                    }
+                    if (catchList) catchList.render();
+                    drawTracked();
+                },
+                onNew: (fresh, ring) => { if (ring && chimeOn) chimeCatch(); },
+            });
+            if ($('pkCatch')) catchList = root.Catch.mount($('pkCatch'), { catcher, timeZone: o.timeZone });
+        }
+
+        // TRACKED AIRCRAFT under LAST 24H: lowest first, the callsign and route, the
+        // altitude and its arrow; MLAT purple, no position dimmed, caught pink with 🕸️,
+        // G/A in amber until it lands. The rows the card cannot show whole are hidden.
+        function fitTracked() {
+            const card = tkEl.closest('.pk-card');
+            const rows = Array.from(tkEl.children);
+            rows.forEach(r => { r.hidden = false; });
+            if (!card) return;
+            const bottom = card.getBoundingClientRect().bottom - parseFloat(root.getComputedStyle(card).borderBottomWidth || 0);
+            rows.forEach(r => { if (r.getBoundingClientRect().bottom > bottom + 0.5) r.hidden = true; });
+        }
+        function drawTracked() {
+            if (!tkEl || !tkDoc || !Array.isArray(tkDoc.aircraft) || !root.Tracked) return;
+            const doc = catcher ? catcher.doc() : null;
+            const rows = tkRows(tkDoc.aircraft, {
+                infoOf: hex => (catcher ? catcher.get(hex) : null),
+                isCaught: hex => root.Catch.isNow(doc, hex),
+                gaOf: hex => (gaPending ? gaPending.get(hex) : null),
+            });
+            if ($('pkTkN')) $('pkTkN').textContent = root.Tracked.countsText(tkDoc.aircraft);
+            tkEl.replaceChildren(...rows.map(r => {
+                const row = el('div', 'pk-tk-row' + (r.src === 'adsb' ? '' : ` ${r.src}`) + (r.caught ? ' catch' : ''));
+                const cs = el('span', 'cs');
+                const n = el('span', 'n', r.name);
+                if (r.ga) { const m = el('span', 'ga', ' G/A'); m.title = G().pendingTitle(r.ga, o.timeZone); n.appendChild(m); }
+                if (r.caught) n.appendChild(root.document.createTextNode(' 🕸️'));
+                cs.appendChild(n);
+                const legs = rt && rt.ready() && r.callsign ? rt.get(r.callsign) : null;
+                if (Array.isArray(legs)) {
+                    const i = el('i');
+                    root.Routes.fill(i, rt.parts(legs, icao), '');
+                    cs.appendChild(i);
+                }
+                const alt = el('span', 'alt', r.alt);
+                const b = el('b', r.arrow || null, r.arrow ? { up: '↑', down: '↓', level: '-' }[r.arrow] : '');
+                alt.appendChild(b);
+                row.append(cs, alt);
+                return row;
+            }));
+            fitTracked();
+        }
+        async function loadTracked() {
+            try { tkDoc = await getJson(url.aircraft); } catch (e) { /* the next round */ }
+            drawTracked();
+        }
+        if (tkEl) {
+            gaPending = G().pendingWatch({ url: url.goArounds, onChange: () => drawTracked() });
+            root.addEventListener('resize', fitTracked);
+            loadTracked();
+            setInterval(loadTracked, TK_MS);
+        }
+
         stats = root.Stats.mount($('pkStats'), {
             url: url.summary, historyUrl: url.goArounds, timeZone: o.timeZone, pollMs: POLL_MS,
             onIncrease: () => {
@@ -270,7 +385,7 @@
         setInterval(checkStale, STALE_MS);
     }
 
-    const Pocket = { recent, rowsOf, gaStrip, wxRows, staleOf, ageText, STALE_S, start };
+    const Pocket = { recent, rowsOf, gaStrip, wxRows, staleOf, ageText, tkRows, STALE_S, start };
     if (typeof module !== 'undefined' && module.exports) {
         module.exports = Pocket;
     } else {
