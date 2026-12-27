@@ -55,7 +55,7 @@ Docker: [docs/RASPBERRY-PI.md](docs/RASPBERRY-PI.md) ([all the ways](#ways-to-ru
   ([tools/tune/regress.py](tools/tune/README.md#checking-the-detection-against-known-cases));
   13 of them come from public adsb.lol data, so anyone can rerun those.
 - **ADS-B only for judging, and for passing on.** Movements seen only by
-  MLAT are listed apart (MLAT ONLY) but never counted or judged a
+  MLAT are listed apart (in purple, +n MLAT on STATS) but never counted or judged a
   go-around; MLAT results are the MLAT network's, so nothing toganomon
   writes for sharing (SAVE) holds them.
 - **Your receiver stays yours.** The stack feeds no aggregator and sends

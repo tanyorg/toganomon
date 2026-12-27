@@ -14,6 +14,8 @@
 /* the title stays on one line; a narrow window cuts it with an ellipsis */
 .tk-window > .float-bar > span:first-child { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .tk-counts { margin-left: 6px; font-weight: normal; letter-spacing: 0; color: #7d8590; }
+.tk-seen:not(:empty)::before { content: '· '; }   /* LAST 24H's 24H SEEN after the count */
+.tk-seen { margin-left: 4px; }
 .tk-view { display: flex; flex-direction: column; min-height: 0; }
 /* where the positions come from, above the table */
 .tk-srcs { flex: none; padding: 3px 8px; border-bottom: 1px solid #30363d; font-size: 0.65rem; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: #7d8590; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
