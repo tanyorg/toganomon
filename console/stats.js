@@ -7,6 +7,7 @@
 //       timeZone: 'UTC',
 //       airport: 'RJFF',              // caption over the airport's counts
 //       detailUrl: 'stats.html',      // DETAIL ↗ by the caption: the STATS page in a new tab
+//       seen: element,                // optional: gets "24H SEEN 953" (the aircraft received in 24 h)
 //       onGa() {},                    // the G/A tile was clicked
 //       onIncrease(count) {},         // go-arounds went up while open
 //       onRunway(use | null) {},      // runways in use changed: { arr: [...], dep: [...] } (null: none)
@@ -92,21 +93,17 @@
         const since = partial ? `${mmdd(s.started, tz)} ${hhmm(s.started, tz)}` : null;
         const time = hhmm(s.now, tz);
         const stale = age > STALE_S;
-        // label/value rows by group: 'airport' (under the tiles), 'receiver'
-        // (every aircraft received, not only the airport's), 'status' (both).
-        // sub: a part of the row above. level 'warn' / 'alert' colours a value.
+        // label/value rows under the tiles, only when they tell something: by
+        // group 'airport' and 'status'; level 'warn' / 'alert' colours a value.
+        // MLAT-only movements are on the STATS page (+n MLAT), the aircraft
+        // seen in TRACKED AIRCRAFT's title (seen).
         const rows = [];
-        const row = (group, key, label, value, level, sub) => rows.push({ group, key, label, value, level: level || null, sub: !!sub });
+        const row = (group, key, label, value, level) => rows.push({ group, key, label, value, level: level || null });
         if (lastGa) row('airport', 'lastGa', 'LAST G/A', lastGa);
-        // movements seen only by MLAT ([candidates] mlat = "movements"): not in ARR / DEP
-        const count0 = x => (typeof x === 'number' && x > 0 ? x : 0);
-        const mlatArr = count0(s.arrivals_mlat), mlatDep = count0(s.departures_mlat);
-        if (mlatArr || mlatDep) row('airport', 'mlat', 'MLAT ONLY', `+${mlatArr} ARR +${mlatDep} DEP`, null, true);
-        if (typeof s.total === 'number') row('receiver', 'seen', 'AIRCRAFT SEEN', String(s.total));
-        if (typeof s.with_pos === 'number') row('receiver', 'withPos', 'WITH POSITION', String(s.with_pos), null, true);
         // counting began less than a window ago: say since when
         if (since) row('status', 'since', 'SINCE', since, 'warn');
-        row('status', 'updated', 'UPDATED', time, stale ? 'alert' : null);
+        // the time of the data only once it is old (else it is about now; the caption's tooltip)
+        if (stale) row('status', 'updated', 'UPDATED', time, 'alert');
         return {
             arrivals: num(s.arrivals),
             departures: num(s.departures),
@@ -118,6 +115,7 @@
             // 24 h without one: "LAST mm/dd" for compact displays
             gaLast: count === 0 && latest ? `LAST ${mmdd(latest.t, tz)}` : null,
             rows,
+            seen: typeof s.total === 'number' ? String(s.total) : null,
             time,
             stale,
             since,
@@ -155,7 +153,7 @@
     Stats.mount = function (container, options) {
         const o = Object.assign({
             url: 'summary.json', historyUrl: null, timeZone: 'UTC', pollMs: 60000, airport: null,
-            detailUrl: null, onGa: null, onIncrease: null, onRunway: null, onRunwayNew: null,
+            detailUrl: null, seen: null, onGa: null, onIncrease: null, onRunway: null, onRunwayNew: null,
         }, options || {});
         container.classList.add('st-panel');
         const tiles = node('div', 'st-tiles');
@@ -163,7 +161,7 @@
         ga.t.classList.add('st-ga');
         ga.t.title = 'GO-AROUNDS';
         tiles.append(arr.t, dep.t, rwy.t, ga.t);
-        // RJFF-style caption over the airport part, RECEIVER over the rest
+        // RJFF-style caption over the tiles
         const capA = node('div', 'st-cap');
         const capName = node('span', '', o.airport || 'AIRPORT');
         capA.append(capName);
@@ -177,9 +175,8 @@
             a.title = 'STATS: the day in 5-minute bins, runways, airlines, go-arounds (a new tab)';
             capA.append(a);
         }
-        const capR = node('div', 'st-cap', 'RECEIVER');
-        const lists = { airport: node('dl', 'st-rows'), receiver: node('dl', 'st-rows'), status: node('dl', 'st-rows st-status') };
-        container.replaceChildren(capA, tiles, lists.airport, capR, lists.receiver, lists.status);
+        const lists = { airport: node('dl', 'st-rows'), status: node('dl', 'st-rows st-status') };
+        container.replaceChildren(capA, tiles, lists.airport, lists.status);
         // a tile that opens something says so: an arrow and a tooltip
         if (o.onGa) {
             ga.lab.textContent = 'G/A ▸';
@@ -190,20 +187,19 @@
             ga.t.disabled = true;
         }
 
-        let last = null, runwayKey, runwayEnds = null, timer = null;
+        let last = null, shown = null, runwayKey, runwayEnds = null, timer = null;
 
         function renderRows(list) {
             for (const g in lists) {
                 const items = list.filter(r => r.group === g);
                 lists[g].replaceChildren(...items.map(r => {
-                    const cls = 'st-row st-' + r.key.replace(/[A-Z]/g, c => '-' + c.toLowerCase()) + (r.sub ? ' st-sub' : '');
+                    const cls = 'st-row st-' + r.key.replace(/[A-Z]/g, c => '-' + c.toLowerCase());
                     const el = node('div', cls);
                     el.append(node('dt', '', r.label), node('dd', r.level ? 'st-' + r.level : '', r.value));
                     return el;
                 }));
                 lists[g].hidden = !items.length;
             }
-            capR.hidden = lists.receiver.hidden;
         }
 
         async function getJson(url) {
@@ -224,10 +220,9 @@
             }
             const v = view(s, Date.now() / 1000, o.timeZone, history);
             if (!v) {
-                // keep what is shown; mark UPDATED, or say there is nothing yet
-                const upd = lists.status.querySelector('.st-updated dd');
-                if (upd) upd.className = 'st-alert';
-                else renderRows([{ group: 'status', key: 'updated', label: 'UPDATED', value: 'NO DATA', level: 'alert' }]);
+                // keep what is shown and say since when (UPDATED in red), or that there is nothing yet
+                const upd = { group: 'status', key: 'updated', label: 'UPDATED', value: shown ? shown.time : 'NO DATA', level: 'alert' };
+                renderRows((shown ? shown.rows.filter(r => r.key !== 'updated') : []).concat(upd));
                 return;
             }
             arr.val.textContent = v.arrivals;
@@ -249,6 +244,9 @@
             ga.val.textContent = v.goArounds;
             ga.t.classList.toggle('st-hot', v.hot);
             renderRows(v.rows);
+            shown = v;
+            capA.title = 'UPDATED ' + v.time;
+            if (o.seen) o.seen.textContent = v.seen ? '24H SEEN ' + v.seen : '';
             if (increased(last, v.count)) {
                 ga.t.classList.remove('st-flash');
                 void ga.t.offsetWidth;          // restart the animation

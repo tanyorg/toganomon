@@ -491,6 +491,7 @@
     stats = Stats.mount($('statsBody'), {
         url: DATA + 'summary.json', historyUrl: DATA + 'go-arounds.json', timeZone, pollMs: SUMMARY_MS,
         detailUrl: 'stats.html' + (q.get('tz') ? '?tz=' + encodeURIComponent(q.get('tz')) : ''),
+        seen: $('tkSeen'),
         onGa: () => ga.toggle(),
         onIncrease: () => {
             view.refresh();

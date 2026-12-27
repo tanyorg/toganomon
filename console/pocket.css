@@ -48,7 +48,7 @@ body {
 /* RWY/WIND | LAST 24H */
 .pk-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px; }
 .pk-pair .wind-panel { padding: 0; }
-/* a narrow half: the MLAT ONLY counts go under their label instead of being cut */
+/* a narrow half: a long value (LAST G/A) goes under its label instead of being cut */
 .pk-pair .st-row { flex-wrap: wrap; }
 .pk-pair .st-row dd { margin-left: auto; }
 
@@ -57,7 +57,7 @@ body {
    height, its bottom in line with RWY/WIND's */
 .pk-stack { display: flex; flex-direction: column; gap: 5px; min-height: 0; min-width: 0; }
 .pk-stack > .pk-card { flex: 0 0 auto; }
-.pk-stack #pkStats > dl, .pk-stack #pkStats > dl ~ .st-cap { display: none; }
+.pk-stack #pkStats > dl { display: none; }
 .pk-stack > .pk-tk { flex: 1 1 0; min-height: 0; overflow: hidden; }
 .pk-tk h2 { display: flex; }
 .pk-tk h2 span { margin-left: auto; color: #c9d1d9; }

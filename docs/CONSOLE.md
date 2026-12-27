@@ -165,10 +165,13 @@ amber.
 
 Arrivals, departures, the runways in use (arrivals and departures apart
 where they use different ones), go-arounds (each counted once, as a
-go-around, not as an arrival and a departure), the last go-around when
-there was none in 24 hours, and the aircraft the receiver saw. Movements
-seen only by MLAT are not counted: they show as MLAT ONLY under the tiles.
-**DETAIL ↗** by the airport's name opens the STATS page in a new tab.
+go-around, not as an arrival and a departure), and the last go-around when
+there was none in 24 hours. Movements seen only by MLAT are not counted:
+the STATS page shows them as +n MLAT under its ARR and DEP. **DETAIL ↗** by
+the airport's name opens the STATS page in a new tab. The time of the data
+is in the airport name's tooltip; it shows under the tiles, in red, only
+when the data is more than 3 minutes old (UPDATED). The aircraft the
+receiver saw in 24 hours are in TRACKED AIRCRAFT's title (24H SEEN).
 
 ### STATS (a page of its own)
 
@@ -238,7 +241,7 @@ from (ADS-B, or MLAT in purple); a row shows that flight's track on the
 map, a go-around's ▸ opens it in GO-AROUNDS. The list is rolling (not since midnight),
 with a line for each day. A blue bar and badge mark an arrival (ARR), a
 green one a departure (DEP); the ADS-B ones match LAST 24H's counts, the
-MLAT ones its MLAT ONLY line.
+MLAT ones STATS' +n MLAT.
 
 Click a row to see that flight on the map, centred on the airport:
 
@@ -255,7 +258,8 @@ open, a row also shows that movement there.
 
 ### TRACKED AIRCRAFT (✈️)
 
-Every aircraft received now, with callsign, type, squawk, altitude (an arrow
+Every aircraft received now (their number in the title, then **24H SEEN**:
+the aircraft received in the last 24 hours, from LAST 24H), with callsign, type, squawk, altitude (an arrow
 when climbing or descending beyond 250 ft/min) and ground speed, sorted by any of them;
 the type comes from the aircraft database through catch.json (a new aircraft
 shows ---- until catch.json is next written, within a minute; always ---- without

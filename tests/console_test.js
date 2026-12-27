@@ -165,29 +165,29 @@ const NOW = Date.UTC(2026, 10, 13, 7, 42, 0) / 1000;
 const SUM = { now: NOW, window_s: 86400, total: 187, with_pos: 162, started: NOW - 2 * 86400,
     arrivals: 212, departures: 193, runway: '16', runway_t: NOW - 120, go_arounds: 3 };
 
-t('Stats.view: MLAT-only movements as a row under the tiles, not in ARR / DEP', () => {
+t('Stats.view: MLAT-only movements neither in ARR / DEP nor as a row (they are on STATS)', () => {
     const v = S.view({ ...SUM, arrivals_mlat: 3, departures_mlat: 0 }, NOW + 30, 'UTC');
     assert.strictEqual(v.arrivals, '212');
-    assert.deepStrictEqual(v.rows[0], { group: 'airport', key: 'mlat', label: 'MLAT ONLY', value: '+3 ARR +0 DEP',
-        level: null, sub: true });
-    assert.ok(!S.view({ ...SUM, arrivals_mlat: 0, departures_mlat: 0 }, NOW, 'UTC').rows.some(r => r.key === 'mlat'));
+    assert.deepStrictEqual(v.rows, []);
 });
 
 t('Stats.view: tiles and label/value rows, times in the given zone', () => {
     const v = S.view(SUM, NOW + 30, 'Asia/Tokyo');
     assert.deepStrictEqual([v.arrivals, v.departures, v.runway, v.goArounds, v.count, v.hot, v.gaLast],
         ['212', '193', '16', '3', 3, true, null]);
-    assert.deepStrictEqual(v.rows, [
-        { group: 'receiver', key: 'seen', label: 'AIRCRAFT SEEN', value: '187', level: null, sub: false },
-        { group: 'receiver', key: 'withPos', label: 'WITH POSITION', value: '162', level: null, sub: true },
-        { group: 'status', key: 'updated', label: 'UPDATED', value: '16:42', level: null, sub: false }]);
+    // nothing under the tiles while the data is fresh; the aircraft seen for TRACKED's title
+    assert.deepStrictEqual(v.rows, []);
+    assert.deepStrictEqual([v.seen, v.time], ['187', '16:42']);
     assert.strictEqual(S.view(SUM, NOW, 'UTC').time, '07:42');
+    assert.strictEqual(S.view({ ...SUM, total: undefined }, NOW, 'UTC').seen, null);
 });
 
 t('Stats.view: stale after 3 minutes', () => {
     assert.strictEqual(S.view(SUM, NOW + 180, 'UTC').stale, false);
     assert.strictEqual(S.view(SUM, NOW + 181, 'UTC').stale, true);
-    assert.strictEqual(S.view(SUM, NOW + 181, 'UTC').rows.find(r => r.key === 'updated').level, 'alert');
+    assert.ok(!S.view(SUM, NOW + 180, 'UTC').rows.some(r => r.key === 'updated'));
+    assert.deepStrictEqual(S.view(SUM, NOW + 181, 'UTC').rows,
+        [{ group: 'status', key: 'updated', label: 'UPDATED', value: '07:42', level: 'alert' }]);
 });
 
 t('Stats.view: no runway in use after an hour without movements', () => {
@@ -220,25 +220,24 @@ t('Stats.view: last go-around date only when 24 h has none', () => {
     const hist = [{ t: NOW - 3 * 86400, flight: 'ANA267' }, { t: NOW - 5 * 86400, flight: 'JAL329' }];   // 11/10 16:42 JST
     const v = S.view({ ...SUM, go_arounds: 0 }, NOW, 'Asia/Tokyo', hist);
     assert.deepStrictEqual([v.goArounds, v.hot, v.gaLast], ['0', false, 'LAST 11/10']);
-    assert.deepStrictEqual(v.rows[0], { group: 'airport', key: 'lastGa', label: 'LAST G/A', value: '11/10 16:42 ANA267', level: null, sub: false });
+    assert.deepStrictEqual(v.rows[0], { group: 'airport', key: 'lastGa', label: 'LAST G/A', value: '11/10 16:42 ANA267', level: null });
     assert.strictEqual(S.view({ ...SUM, go_arounds: 0 }, NOW, 'UTC', [{ t: NOW - 600, flight: null }]).rows[0].value, '11/13 07:32');
     assert.strictEqual(S.view({ ...SUM, go_arounds: 0 }, NOW, 'Asia/Tokyo', [...hist].reverse()).gaLast, 'LAST 11/10');
     assert.strictEqual(S.view({ ...SUM, go_arounds: 0 }, NOW, 'Asia/Tokyo', []).gaLast, null);
     assert.strictEqual(S.view(SUM, NOW, 'Asia/Tokyo', hist).gaLast, null);
-    assert.strictEqual(S.view(SUM, NOW, 'Asia/Tokyo', hist).rows[0].key, 'seen');
+    assert.deepStrictEqual(S.view(SUM, NOW, 'Asia/Tokyo', hist).rows, []);
 });
 
 t('Stats.view: since when, during the first window', () => {
     const v = S.view({ ...SUM, started: NOW - 3600 }, NOW, 'Asia/Tokyo');
     assert.strictEqual(v.since, '11/13 15:42');
-    assert.deepStrictEqual(v.rows.map(r => [r.group, r.label, r.level]), [
-        ['receiver', 'AIRCRAFT SEEN', null], ['receiver', 'WITH POSITION', null], ['status', 'SINCE', 'warn'], ['status', 'UPDATED', null]]);
+    assert.deepStrictEqual(v.rows.map(r => [r.group, r.label, r.level]), [['status', 'SINCE', 'warn']]);
 });
 
 t('Stats.view: older or partial summaries', () => {
     const v = S.view({ now: NOW, total: 5 }, NOW, 'UTC');
     assert.deepStrictEqual([v.arrivals, v.runway, v.goArounds, v.count], ['--', null, '--', null]);
-    assert.strictEqual(v.rows[0].value, '5');
+    assert.strictEqual(v.seen, '5');
     assert.strictEqual(S.view(null, NOW, 'UTC'), null);
     assert.strictEqual(S.view({ total: 1 }, NOW, 'UTC'), null);
 });
