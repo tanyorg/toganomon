@@ -699,6 +699,27 @@ t('Tracked type: aircraft.json t first, then infoOf by lower-case hex, else ----
     assert.deepStrictEqual(TK.sortList(list, 'type', 'asc', infoOf).map(x => x.hex), ['x', '71c328', 'abcdef']);
 });
 const P = require(path.join(__dirname, '..', 'console', 'pocket.js'));
+t('Pocket.tkRows: lowest first; name, type, altitude with commas, arrow, caught and G/A by lower-case hex', () => {
+    const list = [
+        { hex: '71C328', flight: 'JJA1451 ', alt_baro: 12700, baro_rate: -1500, lat: 1, lon: 2 },
+        { hex: '8516de', alt_baro: 'ground', lat: 1, lon: 2, type: 'mlat' },
+        { hex: 'abcdef', flight: 'SFJ72', alt_baro: 32000 },
+    ];
+    const rows = P.tkRows(list, {
+        infoOf: h => ({ '71c328': { t: 'B738' } })[h] || null,
+        isCaught: h => h === 'abcdef',
+        gaOf: h => (h === '71c328' ? { id: 'g1' } : null),
+    });
+    assert.deepStrictEqual(rows.map(r => r.hex), ['8516de', '71c328', 'abcdef']);
+    assert.deepStrictEqual(rows[0], { hex: '8516de', name: '8516DE', callsign: null, src: 'mlat', type: '----',
+        alt: 'GND', arrow: null, caught: false, ga: null });
+    assert.deepStrictEqual(rows[1], { hex: '71c328', name: 'JJA1451', callsign: 'JJA1451', src: 'adsb', type: 'B738',
+        alt: '12,700', arrow: 'down', caught: false, ga: { id: 'g1' } });
+    assert.strictEqual(rows[2].src, 'nopos');
+    assert.strictEqual(rows[2].caught, true);
+    assert.deepStrictEqual(P.tkRows(null), []);
+    assert.deepStrictEqual(P.tkRows([{ alt_baro: 5000 }])[0].alt, '5,000');
+});
 t('Pocket.recent: the newest movements first, at most n', () => {
     assert.deepStrictEqual(P.recent(MV).map(m => m.t), [T, T - 60, T - 120, T - 900]);
     assert.deepStrictEqual(P.recent(MV, 2).map(m => m.t), [T, T - 60]);

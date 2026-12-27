@@ -52,6 +52,32 @@ body {
 .pk-pair .st-row { flex-wrap: wrap; }
 .pk-pair .st-row dd { margin-left: auto; }
 
+/* LAST 24H with TRACKED AIRCRAFT under it (.pk-stack): only the caption and the four
+   tiles (a stop shows as STALE DATA in the header); TRACKED takes the rest of the
+   height, its bottom in line with RWY/WIND's */
+.pk-stack { display: flex; flex-direction: column; gap: 5px; min-height: 0; min-width: 0; }
+.pk-stack > .pk-card { flex: 0 0 auto; }
+.pk-stack #pkStats > dl, .pk-stack #pkStats > dl ~ .st-cap { display: none; }
+.pk-stack > .pk-tk { flex: 1 1 0; min-height: 0; overflow: hidden; }
+.pk-tk h2 { display: flex; }
+.pk-tk h2 span { margin-left: auto; color: #c9d1d9; }
+.pk-tk-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 0.4em; white-space: nowrap; line-height: 1.35; }
+.pk-tk-row[hidden] { display: none; }
+.pk-tk-row > span { overflow: hidden; text-overflow: ellipsis; }
+.pk-tk-row .cs { color: #e6edf3; font-weight: 600; }
+.pk-tk-row .cs .n { display: inline-block; min-width: 7ch; }   /* the routes line up */
+.pk-tk-row .cs i { font-style: normal; font-weight: 400; color: #8b949e; margin-left: 0.6em; }
+.pk-tk-row .cs i .rt-home { color: #e6edf3; font-weight: 600; }
+.pk-tk-row.mlat .cs { color: #bc8cff; }
+.pk-tk-row.nopos, .pk-tk-row.nopos .cs, .pk-tk-row.nopos .alt, .pk-tk-row.nopos .alt b { color: #7d8590; }
+.pk-tk-row .alt { text-align: right; color: #c9d1d9; }
+.pk-tk-row .alt b { font-weight: inherit; display: inline-block; width: 1em; text-align: center; }
+.pk-tk-row .alt .level { color: #8b949e; }   /* holding its altitude */
+.pk-tk-row .alt .up { color: #3fb950; }
+.pk-tk-row .alt .down { color: #58a6ff; }
+.pk-tk-row.catch .cs .n { color: #f778ba; }
+.pk-tk-row .cs .ga { color: #d29922; }   /* a go-around not settled yet (until it lands), as MOVEMENTS' G/A */
+
 /* MOVEMENTS: one line a movement */
 .pk-mv { display: grid; grid-template-columns: 3.3em 2.4em 2.2em minmax(0, 1fr) 3.4em 4.6em 3.6em; gap: 6px;
     line-height: 1.5; white-space: nowrap; }
@@ -64,11 +90,27 @@ body {
 .pk-flight { color: #e6edf3; font-weight: 600; }
 .pk-time, .pk-type, .pk-reg, .pk-src { color: #8b949e; }
 .pk-mlat .pk-src { color: #bc8cff; }
-.pk-routes .pk-mv { grid-template-columns: 3.3em 2.4em 2.2em minmax(4em, 1fr) minmax(0, 1.6fr) 3.4em 4.6em 3.6em; }
+/* with routes: the whole route in the room of the source column, a 7-character callsign whole,
+   an MLAT row's callsign in MLAT's purple */
+.pk-routes .pk-mv { grid-template-columns: 3.3em 2.4em 2.2em minmax(8ch, 1fr) minmax(0, 2fr) 3.4em 4.6em; }
+.pk-routes .pk-mlat .pk-flight { color: #bc8cff; }
 .pk-route { color: #c9d1d9; }
 .pk-route.odd { color: #d29922; }          /* does not fit the row: ' ?' */
 .pk-route.unverified { color: #7d8590; }   /* not checked */
 .pk-route:not(.odd):not(.unverified) .rt-home { color: #e6edf3; font-weight: 600; }
+
+/* CATCH: the console's table (catch.css). The page fills the screen's height and
+   CATCH takes what is left, scrolling inside; on a short screen it keeps about four
+   rows and the page scrolls */
+body:has(.pk-catch) { min-height: 100dvh; box-sizing: border-box; }
+.pk-catch { flex: 1 1 0; min-height: 7.5em; display: flex; flex-direction: column; }
+.pk-catch h2 b { font-weight: bold; color: #d29922; margin-left: 0.5em; }
+.pk-catch-body { flex: 1 1 0; min-height: 0; overflow-y: auto; margin: 0 -6px -4px; }
+.pk-catch .catch-table { font-size: 11px; }
+.pk-catch .catch-table th { background: #161b22; padding: 2px 6px; }
+.pk-catch .catch-table td { padding: 4px 6px; }
+.pk-catch .catch-table td.catch-xcell { padding: 0 2px; }
+.pk-catch .catch-x { padding: 2px 8px; font-size: 14px; }
 
 .pk-foot { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
 .pk-ver { color: #7d8590; font-size: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
