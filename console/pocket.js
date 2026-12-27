@@ -208,7 +208,8 @@
 
         // MOVEMENTS: the last few, each new one landing or taking off on the dial
         // with routes: a ROUTE column after FLIGHT, as the console's MOVEMENTS
-        // (the whole route, ' ?' when it does not fit the row)
+        // (the whole route, ' ?' when it does not fit the row), in the room of the
+        // source column (an MLAT row has its callsign in MLAT's purple instead)
         let lastDoc = null;
         let icao = o.icao || null;
         const rt = o.routes && root.Routes
@@ -239,7 +240,7 @@
                     + (day !== today ? ' pk-old' : '') + (prev !== null && day !== prev ? ' pk-newday' : ''));
                 r.title = day;
                 prev = day;
-                for (const k of ['time', 'dir', 'rwy', 'flight', 'type', 'reg', 'src']) {
+                for (const k of routes ? ['time', 'dir', 'rwy', 'flight', 'type', 'reg'] : ['time', 'dir', 'rwy', 'flight', 'type', 'reg', 'src']) {
                     r.appendChild(el('span', 'pk-' + k, c[k]));
                     if (k === 'flight' && routes) r.appendChild(routeEl(m));
                 }

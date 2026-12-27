@@ -554,7 +554,8 @@ move. From the top:
   🕸️, **G/A** in amber until it lands. The rows the card cannot show whole
   are left out;
 - the last five movements: time, ARR/DEP/G/A (blue, green, amber), runway,
-  callsign, route, type, registration and source;
+  callsign, route, type and registration (an MLAT one's callsign in purple;
+  without routes, a source column instead of the route);
 - CATCH: the console's table, the rest of the screen high (it scrolls
   inside); the **×** puts a row away as on the console (the same key in the
   browser), until the aircraft is caught again. One newly caught for a
