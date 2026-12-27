@@ -658,14 +658,14 @@ t('Tracked: callsign, altitude and where the position comes from', () => {
 
 t('Tracked rowOf: GND, arrows beyond 250 ft/min, level within, unknowns as ---', () => {
     assert.deepStrictEqual(TK.rowOf({ flight: 'ANA247 ', squawk: '2041', alt_baro: 13600, baro_rate: -1200, gs: 301.4, lat: 1, lon: 2 }),
-        { callsign: 'ANA247', squawk: '2041', alt: '13600', arrow: 'down', speed: '301k', src: 'adsb' });
+        { callsign: 'ANA247', type: '----', squawk: '2041', alt: '13600', arrow: 'down', speed: '301k', src: 'adsb' });
     assert.strictEqual(TK.rowOf({ alt_baro: 5000, baro_rate: 250 }).arrow, 'level');
     assert.strictEqual(TK.rowOf({ alt_baro: 5000, baro_rate: -64 }).arrow, 'level');
     assert.strictEqual(TK.rowOf({ alt_baro: 5000 }).arrow, null);
     assert.strictEqual(TK.rowOf({ baro_rate: 0 }).arrow, null);
     assert.strictEqual(TK.rowOf({ alt_baro: 5000, baro_rate: 1500 }).arrow, 'up');
     assert.deepStrictEqual(TK.rowOf({ alt_baro: 'ground', baro_rate: 600 }),
-        { callsign: '---', squawk: '---', alt: 'GND', arrow: null, speed: '---', src: 'nopos' });
+        { callsign: '---', type: '----', squawk: '---', alt: 'GND', arrow: null, speed: '---', src: 'nopos' });
 });
 
 t('Tracked sortList: by each key, unknowns last going up, a copy, stable', () => {
@@ -684,6 +684,19 @@ t('Tracked sortList: by each key, unknowns last going up, a copy, stable', () =>
     const e = { hex: 'e', alt_baro: 9000 };
     assert.strictEqual(hex(TK.sortList([c, e], 'altitude', 'asc')), 'ce');
     assert.strictEqual(hex(TK.sortList([e, c], 'altitude', 'asc')), 'ec');
+});
+
+t('Tracked type: aircraft.json t first, then infoOf by lower-case hex, else ----; sorts unknowns last', () => {
+    const info = { '71c328': { r: 'HL8328', t: 'A320' }, '862d2e': { r: 'JA654J' } };
+    const infoOf = h => info[h] || null;
+    assert.strictEqual(TK.rowOf({ hex: '71C328' }, infoOf).type, 'A320');
+    assert.strictEqual(TK.rowOf({ hex: '71c328', t: 'B738' }, infoOf).type, 'B738');
+    assert.strictEqual(TK.rowOf({ hex: '862d2e' }, infoOf).type, '----');     // no type in the entry
+    assert.strictEqual(TK.rowOf({ hex: 'abcdef' }, infoOf).type, '----');
+    assert.strictEqual(TK.rowOf({ hex: '71c328' }).type, '----');             // no infoOf
+    assert.strictEqual(TK.typeOf({}, infoOf), null);
+    const list = [{ hex: 'abcdef' }, { hex: '71c328' }, { hex: 'x', t: 'A20N' }];
+    assert.deepStrictEqual(TK.sortList(list, 'type', 'asc', infoOf).map(x => x.hex), ['x', '71c328', 'abcdef']);
 });
 const P = require(path.join(__dirname, '..', 'console', 'pocket.js'));
 t('Pocket.recent: the newest movements first, at most n', () => {

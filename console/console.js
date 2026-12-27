@@ -385,6 +385,7 @@
     Tracked.mount($('tkBody'), {
         url: TAR1090_DATA + 'aircraft.json', routes: ROUTES, counts: $('tkCounts'),
         icao: () => airport && airport.icao,
+        infoOf: hex => catcher.get(hex),   // the type, from catch.json's aircraft
         onSelect: ac => {
             if (t3.isBase() && Tracked.srcOf(ac) !== 'nopos') live3d(ac);
             else $('map').src = aircraftUrl(ac.hex, airport, zoomOf($('map').src));

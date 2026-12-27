@@ -2,7 +2,7 @@
    .tk-window on the window (with float.css's .float .float-fill) sizes it;
    a page may override the size. */
 .tk-window {
-    width: 380px;
+    width: 420px;               /* room for the type */
     height: 55vh;
     min-width: 240px;
     min-height: 120px;
@@ -38,6 +38,8 @@
 .tk-table td.tk-msg { text-align: center; color: #8b949e; padding: 15px; }
 .tk-table td.tk-msg.error { color: #f85149; padding: 10px; font-weight: bold; }
 .tk-callsign { font-weight: bold; color: #58a6ff; }
+.tk-type { white-space: nowrap; }
+.tk-type.none { color: #8b949e; }
 .tk-up { color: #3fb950; margin-left: 2px; }
 .tk-down { color: #ffa657; margin-left: 2px; }
 /* where the position comes from (MLAT in MOVEMENTS' purple); a row without one dimmed */
