@@ -90,7 +90,7 @@ body {
 .pk-flight { color: #e6edf3; font-weight: 600; }
 .pk-time, .pk-type, .pk-reg, .pk-src { color: #8b949e; }
 .pk-mlat .pk-src { color: #bc8cff; }
-.pk-routes .pk-mv { grid-template-columns: 3.3em 2.4em 2.2em minmax(4em, 1fr) minmax(0, 1.6fr) 3.4em 4.6em 3.6em; }
+.pk-routes .pk-mv { grid-template-columns: 3.3em 2.4em 2.2em minmax(8ch, 1fr) minmax(0, 1.6fr) 3.4em 4.6em 3.6em; }   /* a 7-character callsign whole */
 .pk-route { color: #c9d1d9; }
 .pk-route.odd { color: #d29922; }          /* does not fit the row: ' ?' */
 .pk-route.unverified { color: #7d8590; }   /* not checked */
