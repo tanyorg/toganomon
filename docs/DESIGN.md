@@ -152,6 +152,9 @@ was found before 2026-12-01 and is now only listed.
 What follows from the second reason, for everything meant to leave the
 machine:
 - **SAVE** writes ADS-B positions only.
+- A go-around's **track** in go-arounds.json (the GO-AROUNDS view, and an
+  image made from it) holds ADS-B positions only; a stretch of MLAT ones
+  shows as a gap.
 - **MLAT** turned off leaves MLAT out of the view for a screenshot to share.
   Only the view: toganomon and the lists go on as before.
 - **COVERAGE** is summed from ADS-B positions only (MLAT added 13 s of

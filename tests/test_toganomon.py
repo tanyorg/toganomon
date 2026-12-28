@@ -1037,6 +1037,12 @@ class History(unittest.TestCase):
         self.assertEqual(cs.extract_track(doc, T0, T0 + 100), [[0, 0.0, 0.0, 0], [20, 0.0, 0.0, 200]])
         self.assertEqual(cs.extract_track(None, T0, T0 + 1), [])
 
+    def test_extract_track_leaves_out_mlat(self):
+        C_LAT, C_LON = cs.RUNWAYS[0]["lat"], cs.RUNWAYS[0]["lon"]
+        p = lambda dt, alt, kind: [dt, C_LAT, C_LON, alt, 140.0, 0.0, 0, 0, None, kind]
+        doc = {"timestamp": T0, "trace": [p(0, 300, "adsb_icao"), p(15, 400, "mlat"), p(30, 500, "adsb_icao")]}
+        self.assertEqual([q[0] for q in cs.extract_track(doc, T0, T0 + 100)], [0, 30])
+
 
 def write_db(d, name, doc, gz=True):
     raw = json.dumps(doc).encode()
