@@ -254,3 +254,22 @@ tools/tune/compare_finals.py RJFF --data ~/archive/globe-history \
 
 A difference is for a person to judge, not a failure. Callsigns, hex,
 times and runway ends only: no position is printed.
+
+## The live shadow against the current detection (experimental)
+
+With `[finals] shadow = true` (Docker: `TOGANOMON_FINALS_SHADOW=1`) every
+run logs the newly decided finals to `finals-shadow.jsonl` next to the
+state. `compare_shadow.py` sets that log against the console's
+`movements.json` and `go-arounds.json` of the same host:
+
+```sh
+docker cp toganomon:/var/lib/toganomon/finals-shadow.jsonl .
+docker cp toganomon:/srv/toganomon/movements.json .
+docker cp toganomon:/srv/toganomon/go-arounds.json .
+tools/tune/compare_shadow.py --shadow finals-shadow.jsonl \
+    --movements movements.json --go-arounds go-arounds.json
+```
+
+It counts, per runway end, the current ADS-B arrivals that were not
+go-arounds against the shadow's landed episodes, and lists the go-arounds
+and arrivals only one side has (same hex within 300 s is one event).
