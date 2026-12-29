@@ -31,6 +31,11 @@ class Compare(unittest.TestCase):
         self.assertEqual(d["n_ga"], (2, 2))
         self.assertEqual([(s, r["hex"]) for s, r in d["ga"]], [("shadow only", "999999"), ("current only", "ffffff")])
         self.assertEqual([(s, r["hex"]) for s, r in d["arr"]], [("current only", "dddddd")])
+        # until: a landing after it is not counted; one just across the end still matches
+        d = cs.compare(shadow, moves, gas, T - 10, until=T + 65)
+        self.assertEqual((d["counts"], d["arr"]), ({"16": [1, 0]}, []))
+        self.assertIn(" arr", cs.line("current only", moves[3]))
+        self.assertIn(" go-around", cs.line("current only", gas[1]))
 
     def test_main_reads_the_files(self):
         with tempfile.TemporaryDirectory() as tmp:

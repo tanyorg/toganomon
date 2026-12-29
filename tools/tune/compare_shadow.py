@@ -17,6 +17,7 @@ import sys
 import time
 
 MATCH_S = 300           # one event on both sides: same hex, this near in time
+PENDING_S = 600         # a landing lost low is decided this long later (finals.LOOK_S)
 SHOWN = ("go_around", "touch_and_go", "ga_or_tg")
 
 
@@ -37,30 +38,44 @@ def matched(a, others):
     return any(o["hex"] == a["hex"] and abs(o["t"] - a["t"]) <= MATCH_S for o in others)
 
 
-def compare(shadow, movements, gas, since):
+def compare(shadow, movements, gas, since, until=float("inf")):
     """{"counts": {rwy: [current arrivals, shadow landed]}, "ga": [(side, row)],
-    "arr": [(side, row)]} for events at or after since."""
-    sh = [r for r in shadow if r["t"] >= since]
+    "arr": [(side, row)]} for events from since to until."""
+    inside = lambda t: isinstance(t, (int, float)) and since <= t <= until
+    sh = [r for r in shadow if inside(r["t"])]
     cur_arr = [m for m in movements if m.get("kind") == "arr" and m.get("src") == "adsb"
-               and not m.get("ga") and isinstance(m.get("t"), (int, float)) and m["t"] >= since]
+               and not m.get("ga") and inside(m.get("t"))]
     sh_land = [r for r in sh if r.get("outcome") == "landed"]
     counts = {}
     for m in cur_arr:
         counts.setdefault(m.get("rwy"), [0, 0])[0] += 1
     for r in sh_land:
         counts.setdefault(r.get("rwy"), [0, 0])[1] += 1
-    cur_ga = [g for g in gas if isinstance(g.get("t"), (int, float)) and g["t"] >= since]
+    cur_ga = [g for g in gas if inside(g.get("t"))]
     sh_ga = [r for r in sh if r.get("outcome") in SHOWN]
-    ga = [("current only", g) for g in cur_ga if not matched(g, sh_ga)]
-    ga += [("shadow only", r) for r in sh_ga if not matched(r, cur_ga)]
-    arr = [("current only", m) for m in cur_arr if not matched(m, sh_land)]
-    arr += [("shadow only", r) for r in sh_land if not matched(r, cur_arr)]
+    # the other side is looked up beyond the window's ends: an event near an
+    # end may be just across it there
+    near = lambda t: isinstance(t, (int, float)) and since - MATCH_S <= t <= until + MATCH_S
+    all_sh_ga = [r for r in shadow if r.get("outcome") in SHOWN and near(r["t"])]
+    all_sh_land = [r for r in shadow if r.get("outcome") == "landed" and near(r["t"])]
+    all_cur_ga = [g for g in gas if near(g.get("t"))]
+    all_cur_arr = [m for m in movements if m.get("kind") == "arr" and m.get("src") == "adsb"
+                   and not m.get("ga") and near(m.get("t"))]
+    ga = [("current only", g) for g in cur_ga if not matched(g, all_sh_ga)]
+    ga += [("shadow only", r) for r in sh_ga if not matched(r, all_cur_ga)]
+    arr = [("current only", m) for m in cur_arr if not matched(m, all_sh_land)]
+    arr += [("shadow only", r) for r in sh_land if not matched(r, all_cur_arr)]
     return {"counts": counts, "ga": sorted(ga, key=lambda x: x[1]["t"]),
             "arr": sorted(arr, key=lambda x: x[1]["t"]), "n_ga": (len(cur_ga), len(sh_ga))}
 
 
 def line(side, r):
-    what = r.get("outcome") if isinstance(r.get("outcome"), str) else ("missed" if r.get("missed") else "ga")
+    if isinstance(r.get("outcome"), str):
+        what = r["outcome"]                         # a shadow episode
+    elif r.get("kind"):
+        what = r["kind"]                            # a current movement
+    else:
+        what = "missed" if r.get("missed") else "go-around"
     why = f" ({r['reason']})" if r.get("reason") else ""
     return (f"  {side:13s} {time.strftime('%H:%M:%SZ', time.gmtime(r['t']))} {r.get('flight') or '-':9s} "
             f"{r.get('hex')} RWY{r.get('rwy')} {what}{why}")
@@ -71,16 +86,21 @@ def main(argv=None):
     ap.add_argument("--shadow", required=True)
     ap.add_argument("--movements", required=True)
     ap.add_argument("--go-arounds", required=True)
-    ap.add_argument("--since", type=float, help="epoch seconds (default: the shadow log's first run)")
+    ap.add_argument("--since", type=float, help="epoch seconds (default: the shadow's first run)")
+    ap.add_argument("--until", type=float,
+                    help="epoch seconds (default: PENDING_S before the shadow's last run: later landings are not decided yet)")
     args = ap.parse_args(argv)
     shadow = read_shadow(args.shadow)
     with open(args.movements, encoding="utf-8") as f:
         movements = json.load(f).get("movements", [])
     with open(args.go_arounds, encoding="utf-8") as f:
         gas = json.load(f).get("go_arounds", [])
-    since = args.since if args.since is not None else min((r.get("run", r["t"]) for r in shadow), default=0)
-    d = compare(shadow, movements, gas, since)
-    print(f"since {time.strftime('%Y-%m-%d %H:%M:%SZ', time.gmtime(since))}: go-arounds current {d['n_ga'][0]}"
+    runs = [r.get("run", r["t"]) for r in shadow]
+    since = args.since if args.since is not None else min(runs, default=0)
+    until = args.until if args.until is not None else max(runs, default=0) - PENDING_S
+    d = compare(shadow, movements, gas, since, until)
+    print(f"{time.strftime('%Y-%m-%d %H:%M:%SZ', time.gmtime(since))} to "
+          f"{time.strftime('%H:%M:%SZ', time.gmtime(until))}: go-arounds current {d['n_ga'][0]}"
           f" shadow {d['n_ga'][1]}; " + " ".join(f"{k} arr {v[0]}/{v[1]}" for k, v in sorted(d["counts"].items(), key=str)))
     for side, r in d["ga"]:
         print(line(side, r))
