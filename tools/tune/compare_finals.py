@@ -118,11 +118,13 @@ def days_under(root):
     for p in glob.glob(os.path.join(root, "**", "traces"), recursive=True) + \
             glob.glob(os.path.join(root, "[0-9][0-9][0-9][0-9].[0-9][0-9].[0-9][0-9]")):
         parts = p.rstrip("/").split(os.sep)
-        if parts[-1] == "traces":
+        if parts[-1] == "traces" and "." in parts[-2]:     # DIR/YYYY.MM.DD/traces
+            day = parts[-2].replace(".", "-")
+        elif parts[-1] == "traces":                         # DIR/YYYY/MM/DD/traces
             day = "-".join(parts[-4:-1])
         else:
             day = parts[-1].replace(".", "-")
-        out[day] = p
+        out.setdefault(day, p)
     return out
 
 
