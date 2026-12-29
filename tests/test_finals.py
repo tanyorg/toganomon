@@ -195,6 +195,12 @@ class Episodes(unittest.TestCase):
         e, = eps_of(a + b + [pt(t + 5, 0.5, "ground", gs=40)])
         self.assertEqual(e["outcome"], "landed")
 
+    def test_long_gap_ends_the_final(self):
+        a = approach(0, 10.0, 0.8)
+        t = a[-1][0] + 520                                      # 9 minutes unheard, then low and up
+        es = eps_of(a + [pt(t, -0.3, 100, rate=500)] + climb(t + 5, 0.1, 200))
+        self.assertEqual([(e["outcome"], e["reason"]) for e in es], [("landed", "lost_low")])
+
     def test_go_around_seen(self):
         a = approach(0, 10.0, 0.2)
         e, = eps_of(a + climb(a[-1][0] + 5, 0.3, 150))
@@ -214,6 +220,23 @@ class Episodes(unittest.TestCase):
         a = approach(0, 10.0, 0.8)
         e, = eps_of(a + climb(a[-1][0] + 70, 3.5, 1200))
         self.assertEqual((e["outcome"], e["reason"]), ("ga_or_tg", "unseen_low"))
+
+    def test_unseen_over_the_threshold(self):
+        # lost 4 km out at 700 ft, seen again past the threshold low and
+        # climbing (RJBB 2026-11-20 AAR1145): it may have touched down
+        a = approach(0, 10.0, 4.0)
+        t = a[-1][0] + 90
+        e, = eps_of(a + [pt(t, 1.5, 270, rate=1500)] + climb(t + 5, 1.9, 450))
+        self.assertEqual((e["outcome"], e["reason"]), ("ga_or_tg", "unseen_over_runway"))
+
+    def test_joins_the_band_late(self):
+        # comes down outside the band, turns onto the final at about 1000 ft
+        # 4.5 km out and climbs away at once (RJTT 2026-11-19 CPA548, RWY22)
+        side = [pt(5 * i, -(7.0 - 0.25 * i), 1600 - 60 * i, trk=RW["true_track"] - 40, cross_km=-(3.0 - 0.27 * i))
+                for i in range(10)]
+        on = [pt(50 + 5 * i, -(4.5 - 0.3 * i), 990, rate=0) for i in range(3)]
+        e, = eps_of(side + on + climb(65, -3.6, 1100, n=10))
+        self.assertEqual(e["outcome"], "go_around")
 
     def test_missed_approach_above_the_gate(self):
         a = approach(0, 12.0, 6.0)                              # down to about 1100 ft, 6 km out
@@ -251,6 +274,32 @@ class Episodes(unittest.TestCase):
         self.assertEqual(eps_of(across), [])
         roll = [pt(0, 0.3, "ground", gs=60), pt(10, 1.0, "ground", gs=130)]
         self.assertEqual(eps_of(roll + climb(20, 1.6, 100)), [])     # a departure
+
+    def test_follows_a_parallel_final(self):
+        # a second runway 1.2 km to the right: far out both bands hold the
+        # aircraft; it starts nearer the second one's centre line, then lines
+        # up on the first (RJBB 24L/24R)
+        r = math.radians(RW["true_track"])
+        other = dict(RW, ends=("16X", "34X"), lat=RW["lat"] - 1.2 * math.sin(r) / 111.2,
+                     lon=RW["lon"] + 1.2 * math.cos(r) / (111.2 * math.cos(math.radians(RW["lat"]))))
+        saved = list(tg.RUNWAYS)
+        tg.RUNWAYS.insert(0, other)                 # listed first, as 24R at RJBB
+        try:
+            pts, k = [], 13.0
+            for i in range(40):
+                cross = max(0.0, 0.9 - 0.05 * i)            # 0.3 km from 16X's line, then onto 16's
+                pts.append(pt(5 * i, -k, round(finals.glide_ft(k)), cross_km=cross))
+                k -= 0.33
+            e, = eps_of(pts + [pt(205, 0.5, "ground", gs=40)])
+        finally:
+            tg.RUNWAYS[:] = saved
+        self.assertEqual((e["outcome"], e["rwy"]), ("landed", "16"))
+
+    def test_low_crossing_far_out_is_no_final(self):
+        # a light aircraft along the coast at 450 ft, 12 km out, then up
+        # 500 ft (KJFK 2026-11-15 C8154)
+        pts = [pt(5 * i, -(14.0 - 0.25 * i), 450) for i in range(10)] + climb(50, -11.5, 450)
+        self.assertEqual(eps_of(pts), [])
 
     def test_rotorcraft_is_no_go_around(self):
         a = approach(0, 10.0, 0.2, cat="A7")
