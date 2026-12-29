@@ -159,6 +159,61 @@ def eps_of(points):
     return finals.episodes(tg, doc(points), 0.0)
 
 
+class LiveWindow(unittest.TestCase):
+    """A stateless live run recomputes every minute from the last 30 minutes:
+    a decided episode must keep its key from one run to the next."""
+    WINDOW, STEP = 1800, 60
+
+    def keys_by_run(self, points):
+        d = doc(points)
+        ts, end = d["timestamp"], d["timestamp"] + points[-1][0]
+        runs, now = [], ts + 60
+        while now <= end + self.WINDOW + 120:          # until the episode has left the window
+            sub = dict(d, trace=[p for p in d["trace"] if now - self.WINDOW <= ts + p[0] <= now])
+            if sub["trace"]:
+                runs.append({finals.key(e) for e in finals.episodes(tg, sub, 0.0, now=now)} - {None})
+            now += self.STEP
+        return runs
+
+    def assert_one_key(self, points, outcome):
+        whole = [e for e in finals.episodes(tg, doc(points), 0.0, now=doc(points)["timestamp"] + 86400)
+                 if e["outcome"] == outcome]
+        self.assertEqual(len(whole), 1)
+        seen = set().union(*self.keys_by_run(points))
+        self.assertEqual(seen, {finals.key(whole[0])})
+
+    def long_approach(self):
+        # in the band from 15 km, 25 minutes of level flight before it:
+        # the 30-minute window cuts the start off in later runs
+        level = [pt(10 * i, -40.0 + 0.1 * i, 3000, rate=0, trk=0) for i in range(150)]
+        return level + approach(1500, 15.0, 0.1)
+
+    def test_go_around_key_is_stable(self):
+        a = self.long_approach()
+        self.assert_one_key(a + climb(a[-1][0] + 5, 0.1, 120), "go_around")
+
+    def test_landing_key_is_stable(self):
+        a = self.long_approach()
+        t = a[-1][0]
+        self.assert_one_key(a + [pt(t + 5, 0.5, "ground", gs=120), pt(t + 10, 1.0, "ground", gs=50)], "landed")
+
+    def test_lost_low_key_is_stable(self):
+        self.assert_one_key(self.long_approach(), "landed")
+
+    def test_start_is_no_key(self):
+        # the reason for the key: the start moves when the window cuts it
+        a = self.long_approach()
+        pts = a + climb(a[-1][0] + 5, 0.1, 120)
+        d = doc(pts)
+        ts = d["timestamp"]
+        now, starts = ts + pts[-1][0] + 60, set()
+        for back in (240, 180):                     # two windows, both holding the climb
+            cut = ts + a[-1][0] - back
+            sub = dict(d, trace=[p for p in d["trace"] if cut <= ts + p[0] <= now])
+            starts |= {round(e["start"]) for e in finals.episodes(tg, sub, 0.0, now=now) if e["outcome"] == "go_around"}
+        self.assertEqual(len(starts), 2)
+
+
 class Episodes(unittest.TestCase):
     def test_landed_on_the_ground(self):
         a = approach(0, 10.0, 0.1)

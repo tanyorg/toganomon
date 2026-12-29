@@ -391,3 +391,14 @@ def go_arounds(tg, eps):
     (toganomon's _ga_capable: not too slow, not a rotorcraft)."""
     return [e for e in eps if e["outcome"] in ("go_around", "touch_and_go", "ga_or_tg")
             and tg._ga_capable([None] * 5 + [e.get("gs"), e.get("category")])]
+
+
+DECIDED = ("landed", "go_around", "touch_and_go", "ga_or_tg", "left")
+
+
+def key(e):
+    """An episode's key for a live run that recomputes from the recent
+    trace: (hex, runway end, when it was decided). Its start is no key: it
+    goes back to where the aircraft entered the band, which a window that
+    begins later cuts off. Only decided episodes have one."""
+    return (e["hex"], e["rwy"], round(e["t"])) if e["outcome"] in DECIDED else None
