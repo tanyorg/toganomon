@@ -1370,7 +1370,10 @@ def wind_components(wind, rwy):
 
 def extract_track(doc, t_from, t_to, rwy=None):
     """Thinned track [[s from t_from, along km, cross km, alt ft]] from a trace
-    doc, in the frame of the runway with designator rwy (default: the first)."""
+    doc, in the frame of the runway with designator rwy (default: the first).
+    ADS-B positions only: an MLAT one is left out (a go-around's track is
+    published in go-arounds.json and may be passed on), so a stretch of them
+    shows as a gap."""
     rw = runway_of(rwy)
     out, last = [], None
     t0 = doc.get("timestamp") if doc else None
@@ -1381,6 +1384,8 @@ def extract_track(doc, t_from, t_to, rwy=None):
             continue
         t = t0 + p[0]
         if t < t_from or t > t_to or not isinstance(p[1], (int, float)) or not isinstance(p[2], (int, float)):
+            continue
+        if is_mlat(p):
             continue
         if last is not None and t - last < TRACK_STEP_S:
             continue
