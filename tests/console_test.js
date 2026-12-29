@@ -552,7 +552,7 @@ t('Header: the METAR and TAF rows, the raw reports', () => {
     assert.deepStrictEqual(H.rawText(m.raw, taf), { metar: m.raw,
         taf: 'TAF RJFF 050505Z 0506/0612 16018KT 9999 FEW020\nTEMPO 0508/0513 17023G33KT\nBECMG 0521/0600 29007KT' });
     assert.deepStrictEqual(H.rawText(null, null), { metar: 'NOT AVAILABLE', taf: 'NOT AVAILABLE' });
-    assert.match(VERSION, /^\d+\.\d+\.\d+(\+dev)?$/);
+    assert.match(VERSION, /^\d+\.\d+\.\d+(\+dev|-dev|-(alpha|beta|rc)\.\d+)?$/);
 });
 
 t('Movements.routeCell: the whole route, stops, a route that does not fit', () => {
