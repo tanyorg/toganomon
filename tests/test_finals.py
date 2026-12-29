@@ -174,8 +174,19 @@ class Episodes(unittest.TestCase):
         e, = eps_of(a + [pt(a[-1][0] + 4000, -40.0, 3000)])    # heard again much later
         self.assertEqual((e["outcome"], e["reason"]), ("landed", "lost_low"))
         self.assertEqual(e["final_t"], e["t"] + finals.LOOK_S)
-        e, = eps_of(a)                                          # the trace ends in the band
+        e, = eps_of(a)                  # the points stop in the band: maybe heard again
+        self.assertEqual((e["outcome"], e["reason"]), ("open", "trace_ends"))
+        end = T0 + a[-1][0]
+        e, = finals.episodes(tg, doc(a), 0.0, now=end + finals.LOOK_S - 1)
+        self.assertEqual(e["outcome"], "open")
+        e, = finals.episodes(tg, doc(a), 0.0, now=end + finals.LOOK_S)    # the data went on: lost
         self.assertEqual((e["outcome"], e["reason"]), ("landed", "lost_low"))
+
+    def test_lost_far_below_the_path_is_not_a_landing(self):
+        # down to 200 ft 9 km out (a helicopter to a heliport under the final)
+        a = approach(0, 12.0, 10.0) + [pt(60 + 5 * i, -(9.8 - 0.05 * i), 1900 - 170 * i, rate=-1500) for i in range(11)]
+        e, = eps_of(a + [pt(4000, -40.0, 3000)])
+        self.assertEqual((e["outcome"], e["reason"]), ("left", "lost_below_path"))
 
     def test_short_gap_on_the_way_down(self):
         a = approach(0, 10.0, 3.0)
@@ -209,6 +220,15 @@ class Episodes(unittest.TestCase):
         e, = eps_of(a + climb(a[-1][0] + 5, -5.8, 1150, n=8))
         self.assertEqual(e["outcome"], "go_around")
         self.assertGreater(e["low_ft"], tg.GATE_ARR_ALT_FT)
+
+    def test_small_climb_far_out_is_no_go_around(self):
+        # turning onto the final at about 1000 ft far out, up 200 ft and down
+        # again (RJFF 2026-11-29 TVJ810, a visual approach to 34)
+        a = approach(0, 12.0, 6.0) + [pt(200, -5.5, 990)]     # down to 990 ft, 5.5 km out
+        bump = [pt(205, -5.4, 1150, rate=1400), pt(210, -5.3, 1230, rate=1400)]
+        b = approach(215, 5.1, 0.1)
+        e, = eps_of(a + bump + b + [pt(b[-1][0] + 5, 0.5, "ground", gs=40)])
+        self.assertEqual(e["outcome"], "landed")
 
     def test_repeated_approaches_are_episodes_each(self):
         a = approach(0, 10.0, 0.2)

@@ -146,6 +146,7 @@ BAND_TRACK_DEG = 45.0       # heading towards the runway within this (intercepts
 OPEN_DESCENT_FT = 200.0     # come down this much in the band to open an episode
 LEAVE_S = 30                # out of the band this long: the episode is left
 RELEASE_S = 300             # a climbed-away episode is released this long after the climb
+LOST_BELOW_FT = 600         # lost further below the glide path than this: not landing on this runway
 
 
 def end_frame(tg, p, rw, end):
@@ -157,6 +158,12 @@ def end_frame(tg, p, rw, end):
     before = -(along + half) if first else along - half
     hdg = rw["true_track"] if first else rw["true_track"] + 180.0
     return before, abs(cross), hdg
+
+
+def gate_km(tg, rwy):
+    """How far before the threshold of runway end rwy its gate reaches."""
+    rw = tg.runway_of(rwy)
+    return rw["gate_along_km"] - (rw["length_m"] or 3000) / 2000.0
 
 
 def glide_ft(km):
@@ -190,12 +197,15 @@ def _num(v):
     return isinstance(v, (int, float)) and not isinstance(v, bool)
 
 
-def episodes(tg, doc, off, look_s=LOOK_S, gap_s=GAP_S):
+def episodes(tg, doc, off, now=None, look_s=LOOK_S, gap_s=GAP_S):
     """The finals of one trace: [{"hex", "flight", "category", "rwy", "start",
     "outcome" (see above), "reason", "t" (when it was decided: the climb, the
     ground point or the loss), "final_t" (when a landing by loss is final:
     t + look_s), "low_ft", "low_km", "gs" (at the lowest point), "release"}].
-    off is added to the pressure altitudes (QNH and airport elevation)."""
+    off is added to the pressure altitudes (QNH and airport elevation).
+    now: where the data ends (the time of the call when live, the end of
+    the day's data in a replay); an episode whose points stop look_s or more
+    before it is lost there, a later one is still "open"."""
     ts = doc.get("timestamp")
     if not _num(ts):
         return []
@@ -227,7 +237,7 @@ def episodes(tg, doc, off, look_s=LOOK_S, gap_s=GAP_S):
             if gap:
                 lost_ft = 0.0 if prev[3] == "ground" else prev[3] + off
                 if t - (ts + prev[0]) > look_s:
-                    close("landed", "lost_low", ts + prev[0])
+                    close(*lost_outcome(tg, prev, lost_ft, ep["rwy"]), ts + prev[0])
                     ep = None
                 elif ground:
                     close("landed", "seen_on_ground", ts + prev[0])
@@ -252,7 +262,7 @@ def episodes(tg, doc, off, look_s=LOOK_S, gap_s=GAP_S):
                     # DEP_CONFIRM_S near the runway (as a gate departure), or
                     # MA_CLIMB_FT within MA_WITHIN_S (as a missed approach)
                     up, since = ft - ep["low_ft"], t - ep["low_t"]
-                    near = ep["low_ft"] <= tg.GATE_ARR_ALT_FT
+                    near = ep["low_ft"] <= tg.GATE_ARR_ALT_FT and ep["low_km"] <= gate_km(tg, ep["rwy"])
                     if ep["low_ft"] <= tg.MA_MAX_FT and (
                             (near and up >= tg.DEP_CONFIRM_FT and since <= tg.DEP_CONFIRM_S)
                             or (up >= tg.MA_CLIMB_FT and since <= tg.MA_WITHIN_S)):
@@ -305,16 +315,29 @@ def episodes(tg, doc, off, look_s=LOOK_S, gap_s=GAP_S):
         if ep.get("climbed") is not None:
             ep["release"] = ts + prev[0]
             out.append(ep)
-        elif prev is not None and prev[3] != "ground" and any(e == ep["rwy"] for e, _ in in_band(tg, prev, prev[3] + off)):
-            # the trace ends in the band: lost there (the next day's file may go on)
-            close("landed", "lost_low", ts + prev[0])
+        elif now is not None and now - (ts + prev[0]) >= look_s and prev[3] != "ground":
+            close(*lost_outcome(tg, prev, prev[3] + off, ep["rwy"]), ts + prev[0])
         else:
+            # the points stop near the end of the data: the aircraft may still
+            # be heard (live) or go on in the next day's file
             close("open", "trace_ends", ts + prev[0])
     for e in out:
         e["flight"] = e["flight"] or flight
         for k in ("climbed", "out_since", "ground_t"):
             e.pop(k, None)
     return out
+
+
+def lost_outcome(tg, p, ft, rwy):
+    """(outcome, reason) of an episode whose aircraft was last seen at point
+    p (ft above the airport) and not again within LOOK_S: landed, unless it
+    was far below the glide path (coming down somewhere else, e.g. a
+    helicopter to a heliport under the final)."""
+    rw = tg.runway_of(rwy)
+    km = end_frame(tg, p, rw, rwy)[0]
+    if ft < glide_ft(km) - LOST_BELOW_FT:
+        return "left", "lost_below_path"
+    return "landed", "lost_low"
 
 
 def owned(eps, t):
