@@ -43,7 +43,7 @@ class Compare(unittest.TestCase):
             with open(p("s.jsonl"), "w") as f:
                 f.write(json.dumps({"t": T, "hex": "aaaaaa", "rwy": "16", "outcome": "landed", "run": T}) + "\nnot json\n")
             with open(p("m.json"), "w") as f:
-                json.dump({"movements": [{"t": T - 60, "kind": "arr", "rwy": "16", "hex": "aaaaaa", "src": "adsb"}]}, f)
+                json.dump({"now": T + 900, "movements": [{"t": T - 60, "kind": "arr", "rwy": "16", "hex": "aaaaaa", "src": "adsb"}]}, f)
             with open(p("g.json"), "w") as f:
                 json.dump({"go_arounds": []}, f)
             self.assertEqual(cs.main(["--shadow", p("s.jsonl"), "--movements", p("m.json"),
