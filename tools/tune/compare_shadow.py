@@ -17,7 +17,9 @@ import sys
 import time
 
 MATCH_S = 300           # one event on both sides: same hex, this near in time
-PENDING_S = 600         # a landing lost low is decided this long later (finals.LOOK_S)
+# a landing lost low is decided LOOK_S (600 s) after its last point, which
+# may come up to MATCH_S after the current detection's time for it
+PENDING_S = 600 + MATCH_S
 SHOWN = ("go_around", "touch_and_go", "ga_or_tg")
 
 
