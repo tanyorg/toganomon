@@ -246,6 +246,25 @@ shows where the receiver is. Step by step, tar1090 included: [Turning on
 COVERAGE](#turning-on-coverage).
 
 
+### `[finals]` (defaults; 1.0 work, experimental)
+
+```toml
+[finals]
+shadow = false              # also decide each final by how it ends, logged only
+window_s = 1800             # the recent trace recomputed every run (900-7200 s)
+```
+
+The go-around detection for 1.0 decides each final by how it ends
+(`finals.py`: landed, go-around, touch-and-go, go-around or touch-and-go
+when the receiver did not see the touchdown zone, left the final, or not
+decided yet). With `shadow = true` every run recomputes the finals of the
+aircraft near and low in the last `window_s` from their traces and
+appends the newly decided ones, one JSON line each, to
+`finals-shadow.jsonl` next to the state file. Nothing else changes: the
+go-arounds, movements and the console still come from the current
+detection. Docker: `TOGANOMON_FINALS_SHADOW=1`.
+
+
 ### `[stats]` (defaults)
 
 ```toml

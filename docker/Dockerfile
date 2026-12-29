@@ -8,7 +8,7 @@ RUN apk add --no-cache git \
  && addgroup -S toganomon && adduser -S -G toganomon -H -h /var/lib/toganomon toganomon \
  && install -d -o toganomon -g toganomon -m 0755 /var/lib/toganomon /srv/toganomon
 
-COPY toganomon.py fetch_wx.py airports.json /app/
+COPY toganomon.py finals.py fetch_wx.py airports.json /app/
 COPY tools/make_routes.py /app/make_routes.py
 COPY maps/ /app/maps/
 COPY docker/entrypoint.sh /app/entrypoint.sh
