@@ -253,6 +253,10 @@ DEFAULTS = {
     "tracks": {"keep_days": 7, "coverage": False},
     # keep_days: days of daily statistics (update_stats) kept; 0 keeps them all.
     "stats": {"keep_days": 35},
+    # shadow: also decide each final by how it ends (finals.py) and log the
+    # decided episodes to finals-shadow.jsonl next to the state; nothing
+    # else changes. window_s: the recent trace recomputed every run.
+    "finals": {"shadow": False, "window_s": 1800},
     # ignore: callsign beginnings that are usual here though not an
     # airline's ICAO callsign (three letters, then the number): "JL" leaves
     # out JL3550 and every JL followed by a digit (catch.json, update_catch).
@@ -304,6 +308,11 @@ MOVES_LOG = AIRCRAFT_DB = None
 TRACKS_DIR, TRACKS_KEEP_DAYS = None, 0
 STATS_DIR, STATS_KEEP_DAYS = None, 35
 COVERAGE_ON = False
+FINALS_SHADOW, FINALS_WINDOW_S = False, 1800
+# how near and low an aircraft is kept for the shadow episodes (a final
+# begins MA_FINAL_KM before the threshold, up to some 3500 ft)
+FINALS_KM_PAST_FINAL = 5.0
+FINALS_SHADOW_FILE = "finals-shadow.jsonl"
 CATCH_IGNORE, CATCH_PATH, CATCH_CHIME = [], None, ["MIL"]
 FLIGHT_LINKS = DEFAULTS["web"]["flight_links"]
 
@@ -440,6 +449,11 @@ def parse_config(doc, airports=None):
         raise ConfigError("[tracks] keep_days must be a whole number of days (0 = save no tracks)")
     if not isinstance(cfg["tracks"]["coverage"], bool):
         raise ConfigError("[tracks] coverage must be true or false")
+    if not isinstance(cfg["finals"]["shadow"], bool):
+        raise ConfigError("[finals] shadow must be true or false")
+    w = cfg["finals"]["window_s"]
+    if not isinstance(w, int) or isinstance(w, bool) or not 900 <= w <= 7200:
+        raise ConfigError("[finals] window_s must be a whole number of seconds, 900 to 7200")
     kd = cfg["stats"]["keep_days"]
     if not isinstance(kd, int) or isinstance(kd, bool) or not 0 <= kd <= 36600:
         raise ConfigError("[stats] keep_days must be a whole number of days (0 = keep them all)")
@@ -525,6 +539,7 @@ def configure(cfg):
     global AIRCRAFT_JSON, TRACES_DIR, STATE_PATH, GA_HISTORY, OUT_PATH, GA_OUT, METAR_PATH, GA_LOG
     global MOVES_LOG, MOVES_OUT, AIRCRAFT_DB, MLAT_ON, TRACKS_DIR, TRACKS_KEEP_DAYS, COVERAGE_ON, FLIGHT_LINKS
     global STATS_DIR, STATS_KEEP_DAYS, CATCH_IGNORE, CATCH_PATH, CATCH_CHIME
+    global FINALS_SHADOW, FINALS_WINDOW_S
     ICAO = cfg["airport"]["icao"]
     ARP_LAT, ARP_LON = cfg["airport"]["arp"]
     ELEVATION_FT = cfg["airport"]["elevation_ft"]
@@ -552,6 +567,7 @@ def configure(cfg):
     FLIGHT_LINKS = cfg["web"]["flight_links"]
     CATCH_IGNORE, CATCH_PATH = cfg["catch"]["ignore"], p["catch"]
     CATCH_CHIME = cfg["catch"]["chime"]
+    FINALS_SHADOW, FINALS_WINDOW_S = cfg["finals"]["shadow"], cfg["finals"]["window_s"]
 
 
 def write_atomic(path, text, mode=0o644):
@@ -1178,6 +1194,48 @@ def update_movements(state, snapshot, alt_offset=0.0):
             record_missed(state, hx, detect_missed(doc, alt_offset), now)
     record_missed(state, "", [], now)
     return record_movements(state, "", [], now)
+
+
+def update_finals_shadow(state, snapshot, alt_offset, out_path,
+                         loader=None, recent_loader=None):
+    """[finals] shadow: recompute the episodes (finals.py) of the aircraft
+    near and low in the last FINALS_WINDOW_S from their traces (trace_full
+    with trace_recent joined after it, else trace_recent alone) and append
+    the newly decided ones to out_path as JSON lines. Keeps only which hex
+    to look at (state["finals_near"]) and which episodes were written
+    (state["finals_emitted"]); no episode state. Returns the new records."""
+    import finals
+    loader = loader or (lambda hx: load_trace(trace_path(hx, "full")))
+    recent_loader = recent_loader or (lambda hx: load_trace(trace_path(hx, "recent")))
+    now = snapshot["now"]
+    near = state.get("finals_near")
+    if not isinstance(near, dict):
+        near = state["finals_near"] = {}
+    for a in snapshot.get("aircraft", []):
+        hx, lat, lon, alt = a.get("hex"), a.get("lat"), a.get("lon"), a.get("alt_baro")
+        if not good_hex(hx) or not _isnum(lat) or not _isnum(lon):
+            continue
+        if alt != "ground" and not (_isnum(alt) and alt + alt_offset <= CANDIDATE_ALT_FT):
+            continue
+        if arp_distance_km(lat, lon) <= MA_FINAL_KM + FINALS_KM_PAST_FINAL:
+            near[hx] = now
+    for hx in [h for h, t in near.items() if not _isnum(t) or now - t > FINALS_WINDOW_S]:
+        del near[hx]
+    docs = {}
+    for hx in near:
+        full, recent = loader(hx), recent_loader(hx)
+        doc = (lost_trace(full, recent) if full and recent else None) or recent or full
+        if isinstance(doc, dict):
+            docs[hx] = dict(doc, icao=hx)
+    emitted = state.get("finals_emitted")
+    if not isinstance(emitted, dict):
+        emitted = state["finals_emitted"] = {}
+    new = finals.shadow_run(sys.modules[__name__], docs, alt_offset, now, emitted, FINALS_WINDOW_S)
+    if new:
+        with open(out_path, "a", encoding="utf-8") as f:
+            for r in new:
+                f.write(json.dumps(dict(r, run=now), separators=(",", ":"), ensure_ascii=False) + "\n")
+    return new
 
 
 def _ga_capable(m):
@@ -2888,6 +2946,12 @@ def main(argv=None):
     known = {movement_key(m) for m in state.get("movements", []) if isinstance(m, list) and len(m) >= 4}
     # The gates and the candidate altitude are heights above the airport.
     update_movements(state, snapshot, qnh_offset_ft(qnh) - ELEVATION_FT)
+    if FINALS_SHADOW:
+        try:
+            update_finals_shadow(state, snapshot, qnh_offset_ft(qnh) - ELEVATION_FT,
+                                 os.path.join(os.path.dirname(STATE_PATH), FINALS_SHADOW_FILE))
+        except Exception as e:      # the shadow never stops the run
+            print(f"[{stamp}] finals shadow: {type(e).__name__}: {e}", file=sys.stderr)
     if MOVES_LOG:
         try:
             with open(MOVES_LOG, "a", encoding="utf-8") as log:

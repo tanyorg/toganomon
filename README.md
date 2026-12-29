@@ -197,6 +197,7 @@ its own, the full console expects the Docker layout (`docker/nginx.conf`).
 | `WEB_PORT` | port of the console on this host (8080) |
 | `TOGANOMON_ROUTES` | flight routes by callsign (1, on): once a day the container pulls [Virtual Radar Server's standing data](https://github.com/vradarserver/standing-data) (CC0) from GitHub, about 35 MB the first time; nothing is sent. 0 turns it off |
 | `TOGANOMON_COVERAGE` | TRACK 3D COVERAGE (0, off); see [Turning on COVERAGE](docs/INSTALL.md#turning-on-coverage) |
+| `TOGANOMON_FINALS_SHADOW` | 1.0 work: also log each final decided by how it ends, nothing else changes (0, off); see [`[finals]`](docs/INSTALL.md#finals-defaults-10-work-experimental) |
 | `TRACE_HISTORY_DAYS` | days of readsb day traces kept for **TRACE** (2, the least that covers the previous UTC day; about 10 MB a day at RJFF). ultrafeeder removes older days whole, heatmap included |
 
 The console shows times in the browser's zone; add `?tz=Asia/Tokyo` to the

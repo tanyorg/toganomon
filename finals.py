@@ -1,5 +1,7 @@
 """Final-outcome prototype, stage 1: how far down the receiver sees an
-arrival on each runway end (feat/final-outcome; not used by toganomon.py).
+arrival on each runway end. toganomon.py uses it only in shadow mode
+([finals] shadow: the episodes are logged next to the state, nothing else
+changes; see shadow_run).
 
 The go-around redesign decides each final by how it ends (landed, went
 around, touch-and-go, lost low). At most receivers a landing leaves no
@@ -402,3 +404,41 @@ def key(e):
     goes back to where the aircraft entered the band, which a window that
     begins later cuts off. Only decided episodes have one."""
     return (e["hex"], e["rwy"], round(e["t"])) if e["outcome"] in DECIDED else None
+
+
+def window_doc(doc, now, window_s):
+    """doc with only the points of the last window_s before now: what a
+    stateless live run sees (the same trace, cut where the window begins)."""
+    ts = doc.get("timestamp")
+    tr = doc.get("trace")
+    if not isinstance(ts, (int, float)) or not isinstance(tr, list):
+        return None
+    pts = [p for p in tr if isinstance(p, list) and p and isinstance(p[0], (int, float))
+           and now - window_s <= ts + p[0] <= now]
+    return dict(doc, trace=pts) if pts else None
+
+
+def shadow_run(tg, docs, off, now, emitted, window_s=1800):
+    """One live run in shadow mode: the episodes of each doc (hex -> trace
+    doc) in the last window_s, recomputed from scratch, and the decided
+    ones not emitted before (emitted: key string -> decision time, updated
+    here; entries older than 2 * window_s dropped). Returns the new
+    records, oldest first: the episode's fields plus "key"."""
+    out = []
+    for hx in sorted(docs):
+        sub = window_doc(docs[hx], now, window_s)
+        if sub is None:
+            continue
+        for e in episodes(tg, sub, off, now=now):
+            k = key(e)
+            if k is None:
+                continue
+            ks = "%s|%s|%d" % k
+            if ks in emitted:
+                continue
+            emitted[ks] = k[2]
+            out.append(dict({f: v for f, v in e.items() if not f.startswith("_")}, key=ks))
+    for ks in [ks for ks, t in emitted.items() if not isinstance(t, (int, float)) or t < now - 2 * window_s]:
+        del emitted[ks]
+    return sorted(out, key=lambda r: r["t"])
+

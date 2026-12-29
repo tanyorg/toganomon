@@ -15,6 +15,7 @@ import finals  # noqa: E402
 
 spec = importlib.util.spec_from_file_location("toganomon", os.path.join(HERE, "..", "toganomon.py"))
 tg = importlib.util.module_from_spec(spec)
+sys.modules["toganomon"] = tg         # as when imported: update_finals_shadow passes itself on
 spec.loader.exec_module(tg)
 with open(os.path.join(HERE, "..", "examples", "rjff.toml"), "rb") as _f:
     tg.configure(tg.parse_config(tomllib.load(_f)))
@@ -157,6 +158,50 @@ def climb(dt0, past0, alt0, n=12, **kw):
 
 def eps_of(points):
     return finals.episodes(tg, doc(points), 0.0)
+
+
+class Shadow(unittest.TestCase):
+    """shadow_run and toganomon's update_finals_shadow: one record per
+    decided episode however many runs see it."""
+
+    def go_around(self):
+        a = [pt(10 * i, -40.0 + 0.1 * i, 3000, rate=0, trk=0) for i in range(150)] + approach(1500, 15.0, 0.1)
+        return a + climb(a[-1][0] + 5, 0.1, 120)
+
+    def test_window_doc(self):
+        d = doc(self.go_around())
+        sub = finals.window_doc(d, T0 + 600, 300)
+        self.assertTrue(all(T0 + 300 <= T0 + p[0] <= T0 + 600 for p in sub["trace"]))
+        self.assertIsNone(finals.window_doc(d, T0 - 10, 300))
+
+    def test_one_record_over_many_runs(self):
+        pts = self.go_around()
+        d, emitted, out = doc(pts), {}, []
+        now = T0 + 60
+        while now <= T0 + pts[-1][0] + 2 * 1800 + 120:     # until it has left the window twice
+            out += finals.shadow_run(tg, {"abcdef": d}, 0.0, now, emitted)
+            now += 60
+        self.assertEqual([(r["outcome"], r["key"]) for r in out],
+                         [("go_around", "abcdef|16|%d" % round(out[0]["t"]))])
+        self.assertEqual(emitted, {})           # dropped after 2 windows
+
+    def test_update_finals_shadow_writes_once(self):
+        import json
+        import tempfile
+        pts = self.go_around()
+        d = doc(pts)
+        end = T0 + pts[-1][0]
+        last = pts[-1]
+        snap = lambda now: {"now": now, "aircraft": [{"hex": "abcdef", "lat": last[1], "lon": last[2], "alt_baro": 900}]}
+        state = {}
+        with tempfile.TemporaryDirectory() as tmp:
+            out = os.path.join(tmp, "finals-shadow.jsonl")
+            for now in (end + 60, end + 120, end + 180):
+                tg.update_finals_shadow(state, snap(now), 0.0, out, loader=lambda hx: d, recent_loader=lambda hx: None)
+            with open(out) as f:
+                rows = [json.loads(line) for line in f]
+        self.assertEqual([(r["outcome"], r["rwy"], r["run"]) for r in rows], [("go_around", "16", end + 60)])
+        self.assertIn("abcdef", state["finals_near"])
 
 
 class LiveWindow(unittest.TestCase):
