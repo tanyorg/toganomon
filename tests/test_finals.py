@@ -126,5 +126,124 @@ class Drift(unittest.TestCase):
         self.assertEqual(finals.drift(a, b), [])
 
 
+# ---------- stage 2: episodes ----------
+
+def pt(dt, past_km, alt, rate=-700, gs=140.0, trk=None, cross_km=0.0, cat=None):
+    """A point past_km past the 16 threshold (negative: before it), cross_km
+    to the right of the centre line; alt "ground" or ft."""
+    along = past_km - HALF_KM
+    r = math.radians(RW["true_track"])
+    ux, uy = math.sin(r), math.cos(r)
+    x, y = along * ux + cross_km * uy, along * uy - cross_km * ux
+    lat = RW["lat"] + y / 111.2
+    lon = RW["lon"] + x / (111.2 * math.cos(math.radians(RW["lat"])))
+    trk = RW["true_track"] if trk is None else trk
+    return [dt, lat, lon, alt, gs, trk, 0, rate, {"category": cat} if cat else None, "adsb_icao", alt, rate]
+
+
+def approach(dt0, from_km, to_km, step_km=0.35, **kw):
+    """Points down the 3-degree path from from_km to to_km before the threshold, 5 s apart."""
+    out, k, dt = [], from_km, dt0
+    while k >= to_km - 1e-9:
+        out.append(pt(dt, -k, round(finals.glide_ft(k)), **kw))
+        k, dt = k - step_km, dt + 5
+    return out
+
+
+def climb(dt0, past0, alt0, n=12, **kw):
+    """n points climbing 150 ft every 5 s along the runway heading."""
+    return [pt(dt0 + 5 * i, past0 + 0.4 * i, alt0 + 150 * i, rate=1800, **kw) for i in range(n)]
+
+
+def eps_of(points):
+    return finals.episodes(tg, doc(points), 0.0)
+
+
+class Episodes(unittest.TestCase):
+    def test_landed_on_the_ground(self):
+        a = approach(0, 10.0, 0.1)
+        t = a[-1][0]
+        e, = eps_of(a + [pt(t + 5, 0.5, "ground", gs=120), pt(t + 10, 1.0, "ground", gs=90),
+                         pt(t + 20, 1.6, "ground", gs=30)])
+        self.assertEqual((e["outcome"], e["reason"], e["rwy"]), ("landed", "ground", "16"))
+        self.assertEqual(e["t"], T0 + t + 5)            # the first ground point
+        self.assertLess(e["start"], T0 + 60)            # opened back at the start of the run
+
+    def test_landed_by_loss_is_final_later(self):
+        a = approach(0, 10.0, 0.8)
+        e, = eps_of(a + [pt(a[-1][0] + 4000, -40.0, 3000)])    # heard again much later
+        self.assertEqual((e["outcome"], e["reason"]), ("landed", "lost_low"))
+        self.assertEqual(e["final_t"], e["t"] + finals.LOOK_S)
+        e, = eps_of(a)                                          # the trace ends in the band
+        self.assertEqual((e["outcome"], e["reason"]), ("landed", "lost_low"))
+
+    def test_short_gap_on_the_way_down(self):
+        a = approach(0, 10.0, 3.0)
+        b = approach(a[-1][0] + 65, 2.0, 0.1)                   # 65 s unheard, then lower
+        t = b[-1][0]
+        e, = eps_of(a + b + [pt(t + 5, 0.5, "ground", gs=40)])
+        self.assertEqual(e["outcome"], "landed")
+
+    def test_go_around_seen(self):
+        a = approach(0, 10.0, 0.2)
+        e, = eps_of(a + climb(a[-1][0] + 5, 0.3, 150))
+        self.assertEqual((e["outcome"], e["reason"]), ("go_around", "seen_climb"))
+        self.assertLessEqual(e["low_ft"], 100)
+        self.assertTrue(finals.owned([e], e["t"] + 30))         # its climb is not a departure
+        self.assertEqual(finals.go_arounds(tg, [e]), [e])
+
+    def test_touch_and_go(self):
+        a = approach(0, 10.0, 0.1)
+        t = a[-1][0]
+        g = [pt(t + 5, 0.5, "ground", gs=125), pt(t + 10, 1.0, "ground", gs=120)]
+        e, = eps_of(a + g + climb(t + 15, 1.4, 100))
+        self.assertEqual((e["outcome"], e["reason"]), ("touch_and_go", "ground_then_climb"))
+
+    def test_lost_low_then_seen_climbing(self):
+        a = approach(0, 10.0, 0.8)
+        e, = eps_of(a + climb(a[-1][0] + 70, 3.5, 1200))
+        self.assertEqual((e["outcome"], e["reason"]), ("ga_or_tg", "unseen_low"))
+
+    def test_missed_approach_above_the_gate(self):
+        a = approach(0, 12.0, 6.0)                              # down to about 1100 ft, 6 km out
+        e, = eps_of(a + climb(a[-1][0] + 5, -5.8, 1150, n=8))
+        self.assertEqual(e["outcome"], "go_around")
+        self.assertGreater(e["low_ft"], tg.GATE_ARR_ALT_FT)
+
+    def test_repeated_approaches_are_episodes_each(self):
+        a = approach(0, 10.0, 0.2)
+        c = climb(a[-1][0] + 5, 0.3, 150)
+        b = approach(c[-1][0] + 400, 10.0, 0.2)
+        c2 = climb(b[-1][0] + 5, 0.3, 150)
+        es = eps_of(a + c + b + c2)
+        self.assertEqual([e["outcome"] for e in es], ["go_around", "go_around"])
+        self.assertLessEqual(es[0]["release"], es[1]["start"])
+
+    def test_broke_off_high(self):
+        a = approach(0, 12.0, 8.0)
+        t = a[-1][0]
+        away = [pt(t + 5 * i, -8.0, 1500, rate=0, trk=RW["true_track"] + 90, cross_km=0.4 * i) for i in range(1, 12)]
+        e, = eps_of(a + away)
+        self.assertEqual((e["outcome"], e["reason"]), ("left", "out_of_band"))
+
+    def test_not_a_final(self):
+        across = [pt(5 * i, -5.0, 3000, rate=0, trk=RW["true_track"] + 90, cross_km=-3 + 0.4 * i) for i in range(15)]
+        self.assertEqual(eps_of(across), [])
+        roll = [pt(0, 0.3, "ground", gs=60), pt(10, 1.0, "ground", gs=130)]
+        self.assertEqual(eps_of(roll + climb(20, 1.6, 100)), [])     # a departure
+
+    def test_rotorcraft_is_no_go_around(self):
+        a = approach(0, 10.0, 0.2, cat="A7")
+        es = eps_of(a + climb(a[-1][0] + 5, 0.3, 150))
+        self.assertEqual(es[0]["outcome"], "go_around")
+        self.assertEqual(finals.go_arounds(tg, es), [])
+
+    def test_mlat_points_are_not_judged(self):
+        a = approach(0, 10.0, 0.2)
+        for p in a:
+            p[9] = "mlat"
+        self.assertEqual(eps_of(a + climb(a[-1][0] + 5, 0.3, 150)), [])
+
+
 if __name__ == "__main__":
     unittest.main()
