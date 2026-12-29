@@ -331,6 +331,13 @@ class TestCoverage(Base):
         with open(os.path.join(self.out, cs.COV_FILE)) as f:
             return json.load(f)
 
+    def test_update_without_the_tracks_dir_yet(self):
+        # a new installation: the tracks directory appears with the first
+        # saved track (at night, hours later); until then nothing to do
+        missing = os.path.join(self.out, "tracks")
+        self.assertFalse(cs.update_coverage(missing, T))
+        self.assertFalse(os.path.exists(missing))
+
     def test_update_sums_days_and_filters_cells_with_few_tracks(self):
         long = rec([(t, 0.5, 0.5, 500, 0) for t in range(0, 101, 10)])          # 100 s
         short = rec([(0, 4.5, 0.5, 500, 0), (5, 4.5, 0.5, 500, 0)])                # 5 s

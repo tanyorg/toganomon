@@ -2076,7 +2076,10 @@ def update_coverage(out_dir, now, force=False):
     {"v", "t", "params", "days": [first, last], "n_days", "complete",
      "cells": [[i, j, k, adsb_s, gap_s, tracks], ...]}
     (cell i east, j north from the reference point; k height band above
-    the airport). Returns True if coverage.json was written."""
+    the airport). Returns True if coverage.json was written. No out_dir yet
+    (a new installation before its first track is saved): nothing to sum."""
+    if not os.path.isdir(out_dir):
+        return False
     params = cov_params()
     out = os.path.join(out_dir, COV_FILE)
     old = _read_json(out)
