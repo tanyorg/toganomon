@@ -194,3 +194,63 @@ they keep each day's movement counts and go-arounds and list every change,
 also where no case says anything (a change is for a person to judge, not a
 failure). Add a case when a go-around is confirmed (on FlightAware, or by
 ear) or a false one is fixed, with `basis` saying how it is known.
+
+## How far down the receiver sees (experimental)
+
+`visibility.py` is stage 1 of a planned rework of the go-around detection
+(each final judged by how it ends; `finals.py`, not used by toganomon.py
+yet). It replays trace days with the current detection and, for each
+runway end, says how the ordinary arrivals were last seen: a ground point,
+lost (no point for 60 s), or still airborne after 10 minutes; and for the
+lost ones, the height above the airport and the distance past the
+threshold where they were lost (10th, 50th and 90th percentile), then the
+median week by week.
+
+```sh
+tools/tune/visibility.py RJFF --data ~/archive/globe-history \
+    --metar metar-2026-11.txt --metar metar-2026-12.txt [--json FILE]
+```
+
+```
+RJFF: 33 days, 7096 arrivals, QNH yes
+  end        n  ground   lost  air   lost ft p10/50/90   m past thr p10/50/90  usable
+  16      5547       0   5547    0         101/162/225         -948/-829/-667  yes
+  34      1549       0   1549    0         144/219/346       -1744/-1020/-947  yes
+```
+
+Most receivers never see a landing aircraft on the ground: it drops out of
+sight a little before the threshold, at a height set by the receiver and
+the runway end (above: a home receiver some kilometres away; adsb.lol's
+feeders for the same days lose them at about 400-500 ft). Receivers near a
+large airport see the ground instead (KLAX, RJBB, RJTT: 97-99% ground
+points). A runway end is `usable` with at least 100 arrivals and either
+mostly ground points or a median floor between -200 and 1500 ft; a median
+that moves by more than 100 ft from one week to the next is marked MOVED
+(the antenna or the receiver may have changed). Counts and percentiles
+only: no position is printed.
+
+## Each final by how it ends (experimental)
+
+`compare_finals.py` is stage 2 of the same rework. `finals.episodes()`
+opens an episode when an aircraft comes down a runway end's descent-path
+band and closes it by how it ends: landed (a slow ground point, or lost in
+the band and not seen climbing within 10 minutes), go-around (a climb from
+the lowest point with no ground point), touch-and-go (a ground point, then
+a climb), ga_or_tg (lost low, seen again climbing: the receiver cannot
+tell), left (out of the band first, or lost far below the glide path) or
+open (undecided where the data ends). The episode owns its climb, so it is
+never also a departure. The tool replays trace days with the current
+detection and with the episodes side by side, and lists what differs:
+
+```sh
+tools/tune/compare_finals.py RJFF --data ~/archive/globe-history \
+    --metar metar-2026-11.txt --metar metar-2026-12.txt \
+    [--cases tools/tune/cases.jsonl --source own=DIR --source adsblol=DIR] [--save FILE]
+```
+
+```
+2026-12-03: go-arounds current 1 new 1; 16 arr 207/208 (+0 open) dep 206/206 34 arr 6/6 (+0 open) dep 5/5; episodes go_around 1 landed 214
+```
+
+A difference is for a person to judge, not a failure. Callsigns, hex,
+times and runway ends only: no position is printed.
