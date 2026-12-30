@@ -252,7 +252,7 @@ COVERAGE](#turning-on-coverage).
 [finals]
 shadow = false              # also decide each final by how it ends, logged only
 window_s = 1800             # the recent trace recomputed every run (900-7200 s)
-look_s = 600                # a final lost low waits this long for a climb (60-900 s)
+look_s = 180                # a final lost low waits this long for a climb (60-900 s)
 glide_drift = true          # learn each runway end's glide angle (see below)
 glide_deg = {}              # angles set by hand, e.g. { "16R" = 3.45 }; they win
 ```
@@ -271,7 +271,8 @@ A final the receiver loses low (most landings: the last points are a
 little before the runway) is a landing once `look_s` has passed without
 it being seen again climbing; one seen climbing is decided at once. A
 shorter `look_s` decides landings sooner; replays of several receivers
-lost no go-around down to 120 s and lost some at 60 s.
+lost no go-around down to 120 s and lost some at 60 s. The default, 180 s,
+keeps a minute above that.
 Docker: `TOGANOMON_FINALS_LOOK_S`.
 
 A final is an aircraft coming down a band around each runway end's glide

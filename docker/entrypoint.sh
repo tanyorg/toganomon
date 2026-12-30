@@ -65,7 +65,7 @@ else
     CONFIG=$STATE/toganomon.toml
     if [ "${TOGANOMON_COVERAGE:-0}" = 1 ]; then COVERAGE=true; else COVERAGE=false; fi
     if [ "${TOGANOMON_FINALS_SHADOW:-0}" = 1 ]; then FINALS_SHADOW=true; else FINALS_SHADOW=false; fi
-    FINALS_LOOK_S=${TOGANOMON_FINALS_LOOK_S:-600}
+    FINALS_LOOK_S=${TOGANOMON_FINALS_LOOK_S:-180}
     case $FINALS_LOOK_S in
         ''|*[!0-9]*) log 'TOGANOMON_FINALS_LOOK_S: whole seconds, 60 to 900' >&2; exit 2 ;;
     esac
