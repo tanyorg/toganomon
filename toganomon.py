@@ -258,7 +258,10 @@ DEFAULTS = {
     # else changes. window_s: the recent trace recomputed every run;
     # look_s: how long a final lost low waits for a climb before it is a
     # landing (finals.LOOK_S).
-    "finals": {"shadow": False, "window_s": 1800, "look_s": 600},
+    # glide_drift: learn each runway end's glide angle from the long finals
+    # that landed (finals.drift_angles, kept in glide-drift.json next to the
+    # state); glide_deg: angles set by hand, runway end -> degrees, which win.
+    "finals": {"shadow": False, "window_s": 1800, "look_s": 600, "glide_drift": True, "glide_deg": {}},
     # ignore: callsign beginnings that are usual here though not an
     # airline's ICAO callsign (three letters, then the number): "JL" leaves
     # out JL3550 and every JL followed by a digit (catch.json, update_catch).
@@ -311,6 +314,8 @@ TRACKS_DIR, TRACKS_KEEP_DAYS = None, 0
 STATS_DIR, STATS_KEEP_DAYS = None, 35
 COVERAGE_ON = False
 FINALS_SHADOW, FINALS_WINDOW_S, FINALS_LOOK_S = False, 1800, 600
+FINALS_GLIDE_DRIFT, FINALS_GLIDE_DEG = True, {}
+FINALS_DRIFT_FILE = "glide-drift.json"
 # how near and low an aircraft is kept for the shadow episodes (a final
 # begins MA_FINAL_KM before the threshold, up to some 3500 ft)
 FINALS_KM_PAST_FINAL = 5.0
@@ -456,6 +461,14 @@ def parse_config(doc, airports=None):
     w = cfg["finals"]["window_s"]
     if not isinstance(w, int) or isinstance(w, bool) or not 900 <= w <= 7200:
         raise ConfigError("[finals] window_s must be a whole number of seconds, 900 to 7200")
+    if not isinstance(cfg["finals"]["glide_drift"], bool):
+        raise ConfigError("[finals] glide_drift must be true or false")
+    gd = cfg["finals"]["glide_deg"]
+    if not isinstance(gd, dict) or not all(
+            isinstance(k, str) and k and isinstance(v, (int, float)) and not isinstance(v, bool) and 2.0 <= v <= 6.0
+            for k, v in gd.items()):
+        raise ConfigError('[finals] glide_deg: runway end = degrees (2.0 to 6.0), e.g. { "16R" = 3.45 }')
+    cfg["finals"]["glide_deg"] = {k: float(v) for k, v in gd.items()}
     ls = cfg["finals"]["look_s"]
     if not isinstance(ls, int) or isinstance(ls, bool) or not 60 <= ls <= 900:
         raise ConfigError("[finals] look_s must be a whole number of seconds, 60 to 900")
@@ -544,7 +557,7 @@ def configure(cfg):
     global AIRCRAFT_JSON, TRACES_DIR, STATE_PATH, GA_HISTORY, OUT_PATH, GA_OUT, METAR_PATH, GA_LOG
     global MOVES_LOG, MOVES_OUT, AIRCRAFT_DB, MLAT_ON, TRACKS_DIR, TRACKS_KEEP_DAYS, COVERAGE_ON, FLIGHT_LINKS
     global STATS_DIR, STATS_KEEP_DAYS, CATCH_IGNORE, CATCH_PATH, CATCH_CHIME
-    global FINALS_SHADOW, FINALS_WINDOW_S, FINALS_LOOK_S
+    global FINALS_SHADOW, FINALS_WINDOW_S, FINALS_LOOK_S, FINALS_GLIDE_DRIFT, FINALS_GLIDE_DEG
     ICAO = cfg["airport"]["icao"]
     ARP_LAT, ARP_LON = cfg["airport"]["arp"]
     ELEVATION_FT = cfg["airport"]["elevation_ft"]
@@ -574,6 +587,7 @@ def configure(cfg):
     CATCH_CHIME = cfg["catch"]["chime"]
     FINALS_SHADOW, FINALS_WINDOW_S = cfg["finals"]["shadow"], cfg["finals"]["window_s"]
     FINALS_LOOK_S = cfg["finals"]["look_s"]
+    FINALS_GLIDE_DRIFT, FINALS_GLIDE_DEG = cfg["finals"]["glide_drift"], dict(cfg["finals"]["glide_deg"])
 
 
 def write_atomic(path, text, mode=0o644):
@@ -1241,8 +1255,20 @@ def update_finals_shadow(state, snapshot, alt_offset, out_path,
     last_ga = state.get("finals_last_ga")
     if not isinstance(last_ga, dict):
         last_ga = state["finals_last_ga"] = {}
+    drift_path = os.path.join(os.path.dirname(out_path), FINALS_DRIFT_FILE)
+    drift = _read_json(drift_path) if FINALS_GLIDE_DRIFT else None
+    drift = drift if isinstance(drift, dict) else {}
+    glide, logs = finals.drift_angles(drift, now, FINALS_GLIDE_DEG) if FINALS_GLIDE_DRIFT \
+        else ({e: {"deg": d, "src": "fixed"} for e, d in FINALS_GLIDE_DEG.items()}, [])
+    for line in logs:
+        print(line, file=sys.stderr)
     new = finals.shadow_run(sys.modules[__name__], docs, alt_offset, now, emitted, FINALS_WINDOW_S,
-                            FINALS_LOOK_S, last_ga)
+                            FINALS_LOOK_S, last_ga, glide)
+    if FINALS_GLIDE_DRIFT:
+        for r in new:
+            if "approach_deg" in r:
+                finals.drift_add(drift, r["rwy"], r["t"], r["approach_deg"])
+        write_atomic(drift_path, json.dumps(drift, separators=(",", ":")) + "\n")
     if new:
         with open(out_path, "a", encoding="utf-8") as f:
             for r in new:

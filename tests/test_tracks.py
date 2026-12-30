@@ -492,11 +492,15 @@ class TestConfig(unittest.TestCase):
             self.parse("[tracks]\ncoverage = 1\n")
 
     def test_finals_shadow(self):
-        self.assertEqual(self.parse()["finals"], {"shadow": False, "window_s": 1800, "look_s": 600})
-        cfg = self.parse("[finals]\nshadow = true\nwindow_s = 3600\nlook_s = 180\n")
-        self.assertEqual(cfg["finals"], {"shadow": True, "window_s": 3600, "look_s": 180})
+        self.assertEqual(self.parse()["finals"], {"shadow": False, "window_s": 1800, "look_s": 600,
+                                                  "glide_drift": True, "glide_deg": {}})
+        cfg = self.parse('[finals]\nshadow = true\nwindow_s = 3600\nlook_s = 180\nglide_drift = false\n'
+                         'glide_deg = { "16R" = 3.45, "34" = 3 }\n')
+        self.assertEqual(cfg["finals"], {"shadow": True, "window_s": 3600, "look_s": 180,
+                                         "glide_drift": False, "glide_deg": {"16R": 3.45, "34": 3.0}})
         for bad in ("shadow = 1", "window_s = 600", "window_s = 1800.0", "window_s = true", "other = 1",
-                    "look_s = 30", "look_s = 1200", "look_s = 180.0"):
+                    "look_s = 30", "look_s = 1200", "look_s = 180.0", "glide_drift = 1",
+                    'glide_deg = { "16" = 7.0 }', 'glide_deg = { "16" = "3.0" }', "glide_deg = 3.0"):
             with self.assertRaises(cs.ConfigError, msg=bad):
                 self.parse(f"[finals]\n{bad}\n")
 

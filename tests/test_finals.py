@@ -276,6 +276,103 @@ class AfterGoAround(unittest.TestCase):
                          [("go_around", None), ("landed", out[0]["key"])])
 
 
+class GlideDrift(unittest.TestCase):
+    """approach_angle, drift_add and drift_angles: each runway end's glide
+    angle learned from long landed finals, like ntpd's drift."""
+
+    def steep(self, deg, dt0=0, from_km=14.0):
+        out, k, dt = [], from_km, dt0
+        while k >= 0.6 - 1e-9:
+            out.append(pt(dt, -k, round(finals.glide_ft(k, deg))))
+            k, dt = k - 0.35, dt + 5
+        return out
+
+    def test_glide_ft_default_and_angle(self):
+        self.assertAlmostEqual(finals.glide_ft(10.0), finals.glide_ft(10.0, 3.0), delta=3)
+        self.assertGreater(finals.glide_ft(10.0, 3.45), finals.glide_ft(10.0) + 250)
+
+    def test_approach_angle_of_a_long_landed_final(self):
+        for deg in (3.0, 3.45):
+            pts = self.steep(deg)
+            d = doc(pts)
+            es = finals.episodes(tg, d, 0.0, now=T0 + pts[-1][0] + 900)
+            self.assertEqual(es[0]["outcome"], "landed")
+            self.assertAlmostEqual(finals.approach_angle(tg, d, es[0], 0.0), deg, delta=0.05)
+
+    def test_short_final_gives_no_angle(self):
+        pts = self.steep(3.0, from_km=8.0)
+        d = doc(pts)
+        es = finals.episodes(tg, d, 0.0, now=T0 + pts[-1][0] + 900)
+        self.assertIsNone(finals.approach_angle(tg, d, es[0], 0.0))
+
+    def test_drift_waits_for_enough_finals_then_takes_the_median(self):
+        drift = {}
+        for i in range(finals.DRIFT_MIN_N - 1):
+            finals.drift_add(drift, "16", T0 + i, 3.45)
+        self.assertEqual(finals.drift_angles(drift, T0 + 100)[0], {})
+        finals.drift_add(drift, "16", T0 + 200, 3.45)
+        self.assertEqual(finals.drift_angles(drift, T0 + 300)[0], {})        # once a day
+        g, logs = finals.drift_angles(drift, T0 + 86400)
+        self.assertEqual(g["16"]["deg"], 3.45)
+        self.assertEqual(g["16"]["src"], "drift")
+        self.assertEqual(len(logs), 1)
+        self.assertIn("3.00 -> 3.45", logs[0])
+
+    def test_drift_held_in_range_and_warns(self):
+        drift = {}
+        for i in range(finals.DRIFT_MIN_N):
+            finals.drift_add(drift, "34", T0 + i, 4.5)
+        g, logs = finals.drift_angles(drift, T0 + 100)
+        self.assertEqual(g["34"]["deg"], finals.DRIFT_RANGE_DEG[1])
+        self.assertTrue(any("outside" in line for line in logs))
+
+    def test_old_samples_drop_and_fixed_wins(self):
+        drift = {}
+        for i in range(finals.DRIFT_MIN_N):
+            finals.drift_add(drift, "16", T0 + i, 3.3)
+        finals.drift_angles(drift, T0 + 100)
+        g, _ = finals.drift_angles(drift, T0 + 100 + (finals.DRIFT_DAYS + 1) * 86400)
+        self.assertEqual(drift["samples"]["16"], [])
+        self.assertEqual(g["16"]["deg"], 3.3)                # kept until enough new ones come
+        g, _ = finals.drift_angles(drift, T0 + 200, fixed={"16": 3.45})
+        self.assertEqual((g["16"]["deg"], g["16"]["src"]), (3.45, "fixed"))
+
+    def test_shadow_records_the_angle_used_and_measured(self):
+        pts = self.steep(3.45)
+        d, end = doc(pts), T0 + pts[-1][0]
+        emitted, out, now = {}, [], end + 60
+        while not out and now < end + 900:
+            out = finals.shadow_run(tg, {"abcdef": d}, 0.0, now, emitted,
+                                    glide={"16": {"deg": 3.45, "src": "drift"}})
+            now += 60
+        r = out[0]
+        self.assertEqual((r["outcome"], r["glide_deg"], r["glide_src"]), ("landed", 3.45, "drift"))
+        self.assertAlmostEqual(r["approach_deg"], 3.45, delta=0.05)
+        emitted, out, now = {}, [], end + 60
+        while not out and now < end + 900:
+            out = finals.shadow_run(tg, {"abcdef": d}, 0.0, now, emitted)
+            now += 60
+        self.assertEqual((out[0]["glide_deg"], out[0]["glide_src"]), (3.0, "default"))
+
+    def test_update_finals_shadow_keeps_the_drift(self):
+        import json
+        import tempfile
+        pts = self.steep(3.3)
+        d = doc(pts)
+        last = pts[-1]
+        end = T0 + last[0]
+        with tempfile.TemporaryDirectory() as tmp:
+            out = os.path.join(tmp, "finals-shadow.jsonl")
+            state = {}
+            for now in range(int(end) + 60, int(end) + 900, 60):
+                snap = {"now": now, "aircraft": [{"hex": "abcdef", "lat": last[1], "lon": last[2], "alt_baro": 200}]}
+                tg.update_finals_shadow(state, snap, 0.0, out, loader=lambda hx: d, recent_loader=lambda hx: None)
+            with open(os.path.join(tmp, "glide-drift.json")) as f:
+                drift = json.load(f)
+        self.assertEqual(len(drift["samples"]["16"]), 1)
+        self.assertAlmostEqual(drift["samples"]["16"][0][1], 3.3, delta=0.05)
+
+
 class LiveWindow(unittest.TestCase):
     """A stateless live run recomputes every minute from the last 30 minutes:
     a decided episode must keep its key from one run to the next."""

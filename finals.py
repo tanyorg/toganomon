@@ -18,6 +18,9 @@ geometry); nothing here reads files or keeps state. Output is counts and
 percentiles only, never positions.
 """
 
+import math
+import statistics
+
 GAP_S = 60                  # no point for this long: the aircraft is lost
 LOOK_S = 600                # still airborne this long after the arrival: neither
 MIN_N = 100                 # arrivals on a runway end before its floor is used
@@ -145,6 +148,7 @@ def drift(prev, cur, ft=DRIFT_FT):
 # (GA_EXCLUDE_CATEGORIES: helicopters, which set down anywhere: KJFK N84BL).
 
 GLIDE_FT_PER_KM = 172.0     # 3 degrees
+FT_PER_KM = 3280.84
 TCH_FT = 50.0               # over the threshold on the glide path
 BAND_ABOVE_FT = 800.0       # how far above the glide path the band reaches
 BAND_SPLAY = 0.1            # the band's half width grows this much per km out
@@ -173,18 +177,21 @@ def gate_km(tg, rwy):
     return rw["gate_along_km"] - (rw["length_m"] or 3000) / 2000.0
 
 
-def glide_ft(km):
-    """Height above the airport of the 3-degree glide path km before the threshold."""
-    return TCH_FT + GLIDE_FT_PER_KM * max(km, 0.0)
+def glide_ft(km, deg=None):
+    """Height above the airport of the glide path km before the threshold
+    (3 degrees unless deg says otherwise)."""
+    per_km = GLIDE_FT_PER_KM if deg is None else math.tan(math.radians(deg)) * FT_PER_KM
+    return TCH_FT + per_km * max(km, 0.0)
 
 
-def in_band(tg, p, ft):
+def in_band(tg, p, ft, angles=None):
     """[(runway end, km before its threshold)] of the bands point p is in,
     nearest the centre line first (parallel runways' bands overlap far out):
     within MA_FINAL_KM before the threshold (or over the runway), inside the
     band's width, not more than BAND_ABOVE_FT above the glide path nor
     LOST_BELOW_FT below it (a low crossing far out is no final), and
-    heading towards the runway within BAND_TRACK_DEG."""
+    heading towards the runway within BAND_TRACK_DEG. angles: runway end ->
+    glide angle in degrees (3 for an end not in it)."""
     out = []
     if not isinstance(p[5], (int, float)):
         return out
@@ -196,7 +203,7 @@ def in_band(tg, p, ft):
                 continue
             if cross > max(rw["gate_cross_km"], BAND_SPLAY * before):
                 continue
-            g = glide_ft(before)
+            g = glide_ft(before, (angles or {}).get(end))
             if not g - LOST_BELOW_FT <= ft <= g + BAND_ABOVE_FT or tg._angdiff(p[5], hdg) > BAND_TRACK_DEG:
                 continue
             out.append((cross, end, before))
@@ -207,7 +214,7 @@ def _num(v):
     return isinstance(v, (int, float)) and not isinstance(v, bool)
 
 
-def episodes(tg, doc, off, now=None, look_s=LOOK_S, gap_s=GAP_S):
+def episodes(tg, doc, off, now=None, look_s=LOOK_S, gap_s=GAP_S, angles=None):
     """The finals of one trace: [{"hex", "flight", "category", "rwy", "start",
     "outcome" (see above), "reason", "t" (when it was decided: the climb, the
     ground point or the loss), "final_t" (when a landing by loss is final:
@@ -215,7 +222,8 @@ def episodes(tg, doc, off, now=None, look_s=LOOK_S, gap_s=GAP_S):
     off is added to the pressure altitudes (QNH and airport elevation).
     now: where the data ends (the time of the call when live, the end of
     the day's data in a replay); an episode whose points stop look_s or more
-    before it is lost there, a later one is still "open"."""
+    before it is lost there, a later one is still "open". angles: runway end
+    -> glide angle (see in_band)."""
     ts = doc.get("timestamp")
     if not _num(ts):
         return []
@@ -250,19 +258,19 @@ def episodes(tg, doc, off, now=None, look_s=LOOK_S, gap_s=GAP_S):
             if gap:
                 lost_ft = 0.0 if prev[3] == "ground" else prev[3] + off
                 if t - (ts + prev[0]) > look_s:
-                    close(*lost_outcome(tg, prev, lost_ft, ep["rwy"]), ts + prev[0])
+                    close(*lost_outcome(tg, prev, lost_ft, ep["rwy"], (angles or {}).get(ep["rwy"])), ts + prev[0])
                     ep = None
                 elif ground:
                     close("landed", "seen_on_ground", ts + prev[0])
                     ep = None
-                elif ft >= lost_ft + tg.DEP_CONFIRM_FT and not in_band(tg, p, ft):
+                elif ft >= lost_ft + tg.DEP_CONFIRM_FT and not in_band(tg, p, ft, angles):
                     close("ga_or_tg", "unseen_low", t, release=None)
                     ep["climbed"] = t
                     out.pop()
                 elif t - (ts + prev[0]) > SHORT_GAP_S:
                     # unheard too long to be the same descent: it ended unseen
                     # (KJFK 2026-11-20 N69F: 9 minutes, then low over the runway)
-                    close(*lost_outcome(tg, prev, lost_ft, ep["rwy"]), ts + prev[0])
+                    close(*lost_outcome(tg, prev, lost_ft, ep["rwy"], (angles or {}).get(ep["rwy"])), ts + prev[0])
                     ep = None
                 else:
                     # a short gap on the way down: go on, but if it spans the
@@ -279,7 +287,7 @@ def episodes(tg, doc, off, now=None, look_s=LOOK_S, gap_s=GAP_S):
                         ep = None
                 else:
                     if ft <= ep["low_ft"]:
-                        band = in_band(tg, p, ft)
+                        band = in_band(tg, p, ft, angles)
                         km = next((k for e, k in band if e == ep["rwy"]), ep["low_km"])
                         ep.update(low_ft=ft, low_t=t, low_km=km, gs=gs)
                     # a climb from the lowest point: DEP_CONFIRM_FT within
@@ -309,7 +317,7 @@ def episodes(tg, doc, off, now=None, look_s=LOOK_S, gap_s=GAP_S):
                     elif ep["low_km"] > 0:
                         # on the approach side: still in the band? Once over
                         # the runway, an episode waits for the climb or the ground
-                        band = in_band(tg, p, ft)
+                        band = in_band(tg, p, ft, angles)
                         if any(e == ep["rwy"] for e, _ in band):
                             ep.pop("out_since", None)
                         elif band and parallel(tg, ep["rwy"], band[0][0]):
@@ -330,7 +338,7 @@ def episodes(tg, doc, off, now=None, look_s=LOOK_S, gap_s=GAP_S):
 
         # a new episode: a run of band points coming down OPEN_DESCENT_FT
         if ep is None or ep.get("climbed") is not None:
-            band = [] if ground else in_band(tg, p, ft)
+            band = [] if ground else in_band(tg, p, ft, angles)
             if band and (run is None or gap or run["rwy"] not in [e for e, _ in band]):
                 run = {"rwy": band[0][0], "start": t, "top": ft, "km": band[0][1]}
             elif not band:
@@ -362,7 +370,7 @@ def episodes(tg, doc, off, now=None, look_s=LOOK_S, gap_s=GAP_S):
             ep["release"] = ts + prev[0]
             out.append(ep)
         elif now is not None and now - (ts + prev[0]) >= look_s and prev[3] != "ground":
-            close(*lost_outcome(tg, prev, prev[3] + off, ep["rwy"]), ts + prev[0])
+            close(*lost_outcome(tg, prev, prev[3] + off, ep["rwy"], (angles or {}).get(ep["rwy"])), ts + prev[0])
         else:
             # the points stop near the end of the data: the aircraft may still
             # be heard (live) or go on in the next day's file
@@ -382,14 +390,14 @@ def parallel(tg, a, b):
     return a != b and tg._angdiff(hdg(a), hdg(b)) <= 10.0
 
 
-def lost_outcome(tg, p, ft, rwy):
+def lost_outcome(tg, p, ft, rwy, deg=None):
     """(outcome, reason) of an episode whose aircraft was last seen at point
     p (ft above the airport) and not again within LOOK_S: landed, unless it
     was far below the glide path (coming down somewhere else, e.g. a
     helicopter to a heliport under the final)."""
     rw = tg.runway_of(rwy)
     km = end_frame(tg, p, rw, rwy)[0]
-    if ft < glide_ft(km) - LOST_BELOW_FT:
+    if ft < glide_ft(km, deg) - LOST_BELOW_FT:
         return "left", "lost_below_path"
     return "landed", "lost_low"
 
@@ -472,20 +480,25 @@ def link_after(eps, last_ga=None, now=None):
     return eps
 
 
-def shadow_run(tg, docs, off, now, emitted, window_s=1800, look_s=LOOK_S, last_ga=None):
+def shadow_run(tg, docs, off, now, emitted, window_s=1800, look_s=LOOK_S, last_ga=None, glide=None):
     """One live run in shadow mode: the episodes of each doc (hex -> trace
     doc) in the last window_s, recomputed from scratch, and the decided
     ones not emitted before (emitted: key string -> decision time, updated
     here; entries older than 2 * window_s dropped). Returns the new
     records, oldest first: the episode's fields plus "key", "look_s" and,
     after a go-around of the same aircraft, "after" (see link_after;
-    last_ga carries the go-arounds between runs)."""
+    last_ga carries the go-arounds between runs). glide: runway end ->
+    {"deg", "src"} (drift_angles); each record says the angle its end was
+    judged with ("glide_deg", "glide_src": fixed, drift or default) and a
+    long final that landed its own measured angle ("approach_deg")."""
+    glide = glide or {}
+    angles = {end: g["deg"] for end, g in glide.items()}
     out = []
     for hx in sorted(docs):
         sub = window_doc(docs[hx], now, window_s)
         if sub is None:
             continue
-        for e in episodes(tg, sub, off, now=now, look_s=look_s):
+        for e in episodes(tg, sub, off, now=now, look_s=look_s, angles=angles):
             k = key(e)
             if k is None:
                 continue
@@ -493,9 +506,100 @@ def shadow_run(tg, docs, off, now, emitted, window_s=1800, look_s=LOOK_S, last_g
             if ks in emitted:
                 continue
             emitted[ks] = k[2]
-            out.append(dict({f: v for f, v in e.items() if not f.startswith("_")}, key=ks, look_s=look_s))
+            g = glide.get(e["rwy"]) or {"deg": GLIDE_DEFAULT_DEG, "src": "default"}
+            r = dict({f: v for f, v in e.items() if not f.startswith("_")}, key=ks, look_s=look_s,
+                     glide_deg=g["deg"], glide_src=g["src"])
+            a = approach_angle(tg, sub, e, off)
+            if a is not None:
+                r["approach_deg"] = round(a, 3)
+            out.append(r)
     for ks in [ks for ks, t in emitted.items() if not isinstance(t, (int, float)) or t < now - 2 * window_s]:
         del emitted[ks]
     out.sort(key=lambda r: r["t"])
     return link_after(out, {} if last_ga is None else last_ga, now)
+
+
+# ---------- the glide angle of each runway end, learned like ntpd's drift ----------
+#
+# Every end starts at GLIDE_DEFAULT_DEG. Each long final that landed (in the
+# band from DRIFT_LONG_KM or further out) gives the angle of its heights
+# DRIFT_AT_KM before the threshold (the median of the three; further out
+# the aircraft are often still level, below the glide slope). Once a day
+# (UTC) an end with DRIFT_MIN_N of them in the last DRIFT_DAYS takes their
+# median, held within DRIFT_RANGE_DEG; a value set by hand (glide_deg)
+# always wins. Replays: RJTT 16L went from 3.0 to 3.42 (published 3.45),
+# RJFF stayed within 2.88-3.00.
+
+GLIDE_DEFAULT_DEG = 3.0
+DRIFT_LONG_KM = 10.0
+DRIFT_AT_KM = (3.0, 6.0, 9.0)
+DRIFT_MIN_N = 30
+DRIFT_DAYS = 7
+DRIFT_RANGE_DEG = (2.5, 3.8)    # 3.8: the band still holds the default path (+800 ft) out to 15 km
+DRIFT_LOG_DEG = 0.1             # a change this big is logged
+
+
+def approach_angle(tg, doc, e, off):
+    """The glide angle (degrees) of a landed episode e of trace doc, from its
+    heights DRIFT_AT_KM before the threshold, or None when it is no long
+    final (first band point nearer than DRIFT_LONG_KM) or a height is missing."""
+    if e.get("outcome") != "landed":
+        return None
+    ts, rw = doc.get("timestamp"), tg.runway_of(e["rwy"])
+    if not _num(ts) or rw is None:
+        return None
+    seg = [(end_frame(tg, p, rw, e["rwy"])[0], p[3] + off) for p in doc.get("trace") or []
+           if isinstance(p, list) and len(p) > 5 and _num(p[0]) and _num(p[1]) and _num(p[2])
+           and _num(p[3]) and not tg.is_mlat(p) and e["start"] - 5 <= ts + p[0] <= e["t"] + 1]
+    if not seg or seg[0][0] < DRIFT_LONG_KM:
+        return None
+    out = []
+    for k in DRIFT_AT_KM:
+        for (a, ha), (b, hb) in zip(seg, seg[1:]):
+            if a >= k >= b and a != b:
+                h = ha + (hb - ha) * (a - k) / (a - b)
+                out.append(math.degrees(math.atan((h - TCH_FT) / (k * FT_PER_KM))))
+                break
+    return statistics.median(out) if len(out) == len(DRIFT_AT_KM) else None
+
+
+def drift_add(drift, end, t, deg):
+    """Note one long final's angle for runway end `end` at time t."""
+    drift.setdefault("samples", {}).setdefault(end, []).append([round(t), round(deg, 3)])
+
+
+def drift_angles(drift, now, fixed=None):
+    """-> ({runway end: {"deg", "src" ("fixed", "drift", "default"), "n"}},
+    [log lines]). Once per UTC day (drift["day"]) the samples older than
+    DRIFT_DAYS are dropped and each end with DRIFT_MIN_N left takes their
+    median, held within DRIFT_RANGE_DEG; between days the angles stay.
+    fixed: runway end -> degrees set by hand."""
+    fixed = fixed or {}
+    logs = []
+    day = int(now // 86400)
+    if drift.get("day") != day:
+        drift["day"] = day
+        lo, hi = DRIFT_RANGE_DEG
+        samples = drift.setdefault("samples", {})
+        used = drift.setdefault("deg", {})
+        for end in list(samples):
+            v = [s for s in samples[end] if isinstance(s, list) and len(s) == 2 and now - s[0] <= DRIFT_DAYS * 86400]
+            samples[end] = v
+            if len(v) < DRIFT_MIN_N:
+                continue
+            med = statistics.median(a for _, a in v)
+            deg = min(hi, max(lo, med))
+            old = used.get(end, GLIDE_DEFAULT_DEG)
+            if abs(deg - old) >= DRIFT_LOG_DEG:
+                logs.append(f"glide drift: runway {end} {old:.2f} -> {deg:.2f} deg ({len(v)} long finals in {DRIFT_DAYS} days)")
+            if deg != med:
+                logs.append(f"glide drift: runway {end} measures {med:.2f} deg, outside {lo}-{hi}: "
+                            f"held at {deg:.2f}; check this end's approach ([finals] glide_deg)")
+            used[end] = round(deg, 3)
+    out = {}
+    for end, deg in drift.get("deg", {}).items():
+        out[end] = {"deg": deg, "src": "drift", "n": len(drift.get("samples", {}).get(end, []))}
+    for end, deg in fixed.items():
+        out[end] = {"deg": deg, "src": "fixed", "n": 0}
+    return out, logs
 
