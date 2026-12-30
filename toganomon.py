@@ -261,7 +261,7 @@ DEFAULTS = {
     # glide_drift: learn each runway end's glide angle from the long finals
     # that landed (finals.drift_angles, kept in glide-drift.json next to the
     # state); glide_deg: angles set by hand, runway end -> degrees, which win.
-    "finals": {"shadow": False, "window_s": 1800, "look_s": 600, "glide_drift": True, "glide_deg": {}},
+    "finals": {"shadow": False, "window_s": 1800, "look_s": 180, "glide_drift": True, "glide_deg": {}},
     # ignore: callsign beginnings that are usual here though not an
     # airline's ICAO callsign (three letters, then the number): "JL" leaves
     # out JL3550 and every JL followed by a digit (catch.json, update_catch).
@@ -313,7 +313,7 @@ MOVES_LOG = AIRCRAFT_DB = None
 TRACKS_DIR, TRACKS_KEEP_DAYS = None, 0
 STATS_DIR, STATS_KEEP_DAYS = None, 35
 COVERAGE_ON = False
-FINALS_SHADOW, FINALS_WINDOW_S, FINALS_LOOK_S = False, 1800, 600
+FINALS_SHADOW, FINALS_WINDOW_S, FINALS_LOOK_S = False, 1800, 180
 FINALS_GLIDE_DRIFT, FINALS_GLIDE_DEG = True, {}
 FINALS_DRIFT_FILE = "glide-drift.json"
 FINALS_JSON_FILE = "finals.json"

@@ -492,7 +492,7 @@ class TestConfig(unittest.TestCase):
             self.parse("[tracks]\ncoverage = 1\n")
 
     def test_finals_shadow(self):
-        self.assertEqual(self.parse()["finals"], {"shadow": False, "window_s": 1800, "look_s": 600,
+        self.assertEqual(self.parse()["finals"], {"shadow": False, "window_s": 1800, "look_s": 180,
                                                   "glide_drift": True, "glide_deg": {}})
         cfg = self.parse('[finals]\nshadow = true\nwindow_s = 3600\nlook_s = 180\nglide_drift = false\n'
                          'glide_deg = { "16R" = 3.45, "34" = 3 }\n')

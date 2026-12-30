@@ -29,7 +29,10 @@ import math
 import statistics
 
 GAP_S = 60                  # no point for this long: the aircraft is lost
-LOOK_S = 600                # still airborne this long after the arrival: neither
+LOOK_S = 180                # a final lost low and not seen climbing this long: landed
+                            # (replays: the go-arounds are the same from 120 to 600 s; at 60 s
+                            # some seen again 1-2 minutes later are lost). [finals] look_s
+FLOOR_LOOK_S = 600          # still airborne this long after the arrival: neither
 MIN_N = 100                 # arrivals on a runway end before its floor is used
 FLOOR_RANGE_FT = (-200.0, 1500.0)   # a floor outside this is not believed
 DRIFT_FT = 100.0            # a median floor moving more than this is reported
@@ -57,7 +60,7 @@ def past_threshold_km(tg, p, rwy):
     return along + half if rwy == rw["ends"][0] else -along + half
 
 
-def arrival_end(tg, doc, t, rwy, off, gap_s=GAP_S, look_s=LOOK_S):
+def arrival_end(tg, doc, t, rwy, off, gap_s=GAP_S, look_s=FLOOR_LOOK_S):
     """How the receiver last saw an arrival at time t on rwy: {"end":
     "ground" (a ground point), "lost" (no point for gap_s, or the trace
     ends) or "airborne" (still in the air look_s later), "ft" (height above
