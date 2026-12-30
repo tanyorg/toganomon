@@ -41,6 +41,31 @@ def matched(a, others):
     return any(o["hex"] == a["hex"] and abs(o["t"] - a["t"]) <= MATCH_S for o in others)
 
 
+# the current detection's outcome statuses, as the shadow's next final says them
+CURRENT_AS = {"landed": "landed", "again": "go_around"}
+
+
+def ga_outcomes(shadow, gas, since, until=float("inf")):
+    """[(current go-around, its shadow go-around or None, current outcome,
+    shadow outcome)] for the current go-arounds from since to until; the
+    shadow's outcome is the next final's (the record whose "after" names
+    its go-around): landed, go_around (again), ..., or "pending"."""
+    by_after = {}
+    for r in shadow:
+        if r.get("after"):
+            by_after.setdefault(r["after"], []).append(r)
+    out = []
+    for g in gas:
+        if not (isinstance(g.get("t"), (int, float)) and since <= g["t"] <= until):
+            continue
+        s = next((r for r in shadow if r.get("outcome") in SHOWN and r["hex"] == g["hex"]
+                  and abs(r["t"] - g["t"]) <= MATCH_S), None)
+        nxt = [r for r in by_after.get(s["key"], []) if r.get("outcome") != "left"] if s else []
+        cur = (g.get("outcome") or {}).get("status") or "-"
+        out.append((g, s, cur, nxt[0]["outcome"] if nxt else ("pending" if s else "-")))
+    return out
+
+
 def compare(shadow, movements, gas, since, until=float("inf")):
     """{"counts": {rwy: [current arrivals, shadow landed]}, "ga": [(side, row)],
     "arr": [(side, row)]} for events from since to until."""
@@ -111,6 +136,10 @@ def main(argv=None):
           f" shadow {d['n_ga'][1]}; " + " ".join(f"{k} arr {v[0]}/{v[1]}" for k, v in sorted(d["counts"].items(), key=str)))
     for side, r in d["ga"]:
         print(line(side, r))
+    for g, s, cur, new in ga_outcomes(shadow, gas, since):
+        same = "same" if CURRENT_AS.get(cur, cur) == new else "differs"
+        print(f"  go-around    {time.strftime('%H:%M:%SZ', time.gmtime(g['t']))} {g.get('flight') or '-':9s} "
+              f"{g.get('hex')} RWY{g.get('rwy')} outcome current {cur}, shadow {new} ({same})")
     for side, r in d["arr"][:40]:
         print(line(side, r))
     return 0

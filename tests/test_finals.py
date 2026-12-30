@@ -217,6 +217,65 @@ class Shadow(unittest.TestCase):
         self.assertIn("abcdef", state["finals_near"])
 
 
+class AfterGoAround(unittest.TestCase):
+    """link_after: the next final of the same aircraft is a go-around's outcome."""
+
+    def ep(self, hx, outcome, t, rwy="16"):
+        return {"hex": hx, "rwy": rwy, "outcome": outcome, "t": T0 + t}
+
+    def test_landing_after_a_go_around(self):
+        ga, other, land = self.ep("a", "go_around", 0), self.ep("b", "landed", 300), self.ep("a", "landed", 900)
+        finals.link_after([land, other, ga])
+        self.assertEqual(land["after"], finals.key_str(ga))
+        self.assertNotIn("after", other)
+        self.assertNotIn("after", ga)
+
+    def test_repeated_approaches_chain(self):
+        # a flight inspection's low approaches (CKSTR12): each one after the last
+        eps = [self.ep("c", "go_around", 600 * i) for i in range(4)] + [self.ep("c", "landed", 2700)]
+        finals.link_after(eps)
+        self.assertEqual([e.get("after") for e in eps], [None] + [finals.key_str(e) for e in eps[:4]])
+
+    def test_left_passes_the_link_on(self):
+        ga, left, land = self.ep("a", "go_around", 0), self.ep("a", "left", 400), self.ep("a", "landed", 1200)
+        finals.link_after([ga, left, land])
+        self.assertEqual((left["after"], land["after"]), (finals.key_str(ga), finals.key_str(ga)))
+
+    def test_too_late_or_landed_first_is_no_outcome(self):
+        ga, late = self.ep("a", "go_around", 0), self.ep("a", "landed", finals.AFTER_S + 60)
+        finals.link_after([ga, late])
+        self.assertNotIn("after", late)
+        land, next_day = self.ep("b", "landed", 0), self.ep("b", "landed", 600)
+        finals.link_after([land, next_day])
+        self.assertNotIn("after", next_day)
+
+    def test_carried_between_runs_and_dropped(self):
+        last = {}
+        ga = self.ep("a", "go_around", 0)
+        finals.link_after([ga], last, now=T0 + 60)
+        land = self.ep("a", "landed", 1500)
+        finals.link_after([land], last, now=T0 + 1600)
+        self.assertEqual((land["after"], last), (finals.key_str(ga), {}))
+        finals.link_after([self.ep("x", "go_around", 0)], last, now=T0 + 60)
+        finals.link_after([], last, now=T0 + finals.AFTER_S + 120)
+        self.assertEqual(last, {})
+
+    def test_shadow_links_the_second_approach(self):
+        # go around, fly a 12-minute circuit, land (lost low): over live runs
+        a = approach(0, 15.0, 0.6)
+        up = climb(a[-1][0] + 5, 0.6, 200)
+        t2 = up[-1][0] + 720
+        b = approach(t2, 15.0, 0.6)
+        d, end = doc(a + up + b), T0 + b[-1][0]
+        emitted, last, out = {}, {}, []
+        now = T0 + 60
+        while now <= end + 400:
+            out += finals.shadow_run(tg, {"abcdef": d}, 0.0, now, emitted, look_s=180, last_ga=last)
+            now += 60
+        self.assertEqual([(r["outcome"], r.get("after")) for r in out],
+                         [("go_around", None), ("landed", out[0]["key"])])
+
+
 class LiveWindow(unittest.TestCase):
     """A stateless live run recomputes every minute from the last 30 minutes:
     a decided episode must keep its key from one run to the next."""

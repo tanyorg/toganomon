@@ -1209,7 +1209,9 @@ def update_finals_shadow(state, snapshot, alt_offset, out_path,
     with trace_recent joined after it, else trace_recent alone) and append
     the newly decided ones to out_path as JSON lines. Keeps only which hex
     to look at (state["finals_near"]) and which episodes were written
-    (state["finals_emitted"]); no episode state. Returns the new records."""
+    (state["finals_emitted"]) and the last go-around of each aircraft not
+    followed yet (state["finals_last_ga"], for "after"); no episode state.
+    Returns the new records."""
     import finals
     loader = loader or (lambda hx: load_trace(trace_path(hx, "full")))
     recent_loader = recent_loader or (lambda hx: load_trace(trace_path(hx, "recent")))
@@ -1236,8 +1238,11 @@ def update_finals_shadow(state, snapshot, alt_offset, out_path,
     emitted = state.get("finals_emitted")
     if not isinstance(emitted, dict):
         emitted = state["finals_emitted"] = {}
+    last_ga = state.get("finals_last_ga")
+    if not isinstance(last_ga, dict):
+        last_ga = state["finals_last_ga"] = {}
     new = finals.shadow_run(sys.modules[__name__], docs, alt_offset, now, emitted, FINALS_WINDOW_S,
-                            FINALS_LOOK_S)
+                            FINALS_LOOK_S, last_ga)
     if new:
         with open(out_path, "a", encoding="utf-8") as f:
             for r in new:

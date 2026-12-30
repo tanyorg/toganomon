@@ -14,6 +14,21 @@ T = 1_800_000_000.0
 
 
 class Compare(unittest.TestCase):
+    def test_go_around_outcomes(self):
+        gas = [{"t": T, "hex": "aaaaaa", "rwy": "16", "outcome": {"status": "landed"}},
+               {"t": T + 50, "hex": "bbbbbb", "rwy": "16", "outcome": {"status": "pending"}},
+               {"t": T + 90, "hex": "cccccc", "rwy": "16", "outcome": {"status": "again"}}]
+        shadow = [{"t": T + 5, "hex": "aaaaaa", "rwy": "16", "outcome": "go_around", "key": "aaaaaa|16|1"},
+                  {"t": T + 400, "hex": "aaaaaa", "rwy": "16", "outcome": "left", "after": "aaaaaa|16|1"},
+                  {"t": T + 900, "hex": "aaaaaa", "rwy": "16", "outcome": "landed", "after": "aaaaaa|16|1"},
+                  {"t": T + 55, "hex": "bbbbbb", "rwy": "16", "outcome": "go_around", "key": "bbbbbb|16|2"},
+                  {"t": T + 95, "hex": "cccccc", "rwy": "16", "outcome": "go_around", "key": "cccccc|16|3"},
+                  {"t": T + 700, "hex": "cccccc", "rwy": "16", "outcome": "go_around", "key": "cccccc|16|4",
+                   "after": "cccccc|16|3"}]
+        got = [(g["hex"], cur, new) for g, s, cur, new in cs.ga_outcomes(shadow, gas, T - 10)]
+        self.assertEqual(got, [("aaaaaa", "landed", "landed"), ("bbbbbb", "pending", "pending"),
+                               ("cccccc", "again", "go_around")])
+
     def test_counts_and_differences(self):
         moves = [{"t": T, "kind": "arr", "rwy": "16", "hex": "aaaaaa", "src": "adsb", "ga": None},
                  {"t": T + 50, "kind": "arr", "rwy": "16", "hex": "bbbbbb", "src": "mlat", "ga": None},
