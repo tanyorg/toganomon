@@ -1227,7 +1227,9 @@ def update_finals_shadow(state, snapshot, alt_offset, out_path,
     (state["finals_emitted"]) and the last go-around of each aircraft not
     followed yet (state["finals_last_ga"], for "after"); no episode state.
     Also rewrites finals.json beside out_path (finals.finals_doc: the last
-    day's finals, open ones included). Returns the new records."""
+    day's finals, open ones included) and the lists made from it,
+    go-arounds-shadow.json and movements-shadow.json (finals.lists_from).
+    Returns the new records."""
     import finals
     loader = loader or (lambda hx: load_trace(trace_path(hx, "full")))
     recent_loader = recent_loader or (lambda hx: load_trace(trace_path(hx, "recent")))
@@ -1276,6 +1278,12 @@ def update_finals_shadow(state, snapshot, alt_offset, out_path,
     fj_path = os.path.join(os.path.dirname(out_path), FINALS_JSON_FILE)
     fdoc = finals.finals_doc(_read_json(fj_path), new, opens, now)
     write_atomic(fj_path, json.dumps(fdoc, separators=(",", ":"), ensure_ascii=False) + "\n")
+    # the lists made from it, beside the current ones (the last run's) to compare
+    gdoc, mdoc = finals.lists_from(fdoc, _read_json(MOVES_OUT) if MOVES_OUT else None,
+                                   _read_json(GA_OUT) if GA_OUT else None, now, GATE_ARR_ALT_FT)
+    base = os.path.dirname(out_path)
+    write_atomic(os.path.join(base, "go-arounds-shadow.json"), json.dumps(gdoc, separators=(",", ":"), ensure_ascii=False) + "\n")
+    write_atomic(os.path.join(base, "movements-shadow.json"), json.dumps(mdoc, separators=(",", ":"), ensure_ascii=False) + "\n")
     if new:
         with open(out_path, "a", encoding="utf-8") as f:
             for r in new:
