@@ -279,8 +279,13 @@ path, 3 degrees by default. With `glide_drift` the angle of each end is
 learned from the long finals that landed, like ntpd's drift: once a day,
 an end with 30 or more of them in the last 7 days takes their median
 (kept between 2.5 and 3.8 degrees), stored in `glide-drift.json` next to
-the state. A change of 0.1 degree or more, and an end held at the edge of
-that range, are logged. Nothing needs setting for most airports; to fix
+the state. The angle in use moves towards that median by at most 0.1
+degree a day; once it has reached it, it settles there, and a median 0.4
+degree or more from the settled angle is not followed but logged every
+day: a runway's glide path does not move, so heights that seem to (a
+receiver or QNH correction going wrong) are reported, not learned. A
+change of 0.1 degree or more, and an end held at the edge of that range,
+are logged too. Nothing needs setting for most airports; to fix
 an end's angle (say, from its approach chart), set it in `glide_deg`.
 Each shadow record says the angle its runway end was judged with
 (`glide_deg`, `glide_src`: fixed, drift or default) and, for a long final

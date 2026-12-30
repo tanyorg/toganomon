@@ -392,13 +392,18 @@ def parallel(tg, a, b):
 
 def lost_outcome(tg, p, ft, rwy, deg=None):
     """(outcome, reason) of an episode whose aircraft was last seen at point
-    p (ft above the airport) and not again within LOOK_S: landed, unless it
-    was far below the glide path (coming down somewhere else, e.g. a
-    helicopter to a heliport under the final)."""
+    p (ft above the airport) and not again within LOOK_S: landed when it was
+    lost inside the runway end's arrival gate (gate_km before the threshold
+    or nearer, GATE_ARR_ALT_FT or lower: where the current detection counts
+    an arrival); left when it was lost before it (reception lost on the
+    final, not a landing) or far below the glide path (coming down
+    somewhere else, e.g. a helicopter to a heliport under the final)."""
     rw = tg.runway_of(rwy)
     km = end_frame(tg, p, rw, rwy)[0]
     if ft < glide_ft(km, deg) - LOST_BELOW_FT:
         return "left", "lost_below_path"
+    if km > gate_km(tg, rwy) or ft > tg.GATE_ARR_ALT_FT:
+        return "left", "lost_before_gate"
     return "landed", "lost_low"
 
 
@@ -568,7 +573,9 @@ DRIFT_AT_KM = (3.0, 6.0, 9.0)
 DRIFT_MIN_N = 30
 DRIFT_DAYS = 7
 DRIFT_RANGE_DEG = (2.5, 3.8)    # 3.8: the band still holds the default path (+800 ft) out to 15 km
-DRIFT_LOG_DEG = 0.1             # a change this big is logged
+DRIFT_LOG_DEG = 0.1
+DRIFT_SLEW_DEG = 0.1        # the angle in use moves at most this far a day (like ntpd's slew)
+DRIFT_PANIC_DEG = 0.4       # once settled, a median this far from where it settled is not followed             # a change this big is logged
 
 
 def approach_angle(tg, doc, e, off):
@@ -605,7 +612,15 @@ def drift_angles(drift, now, fixed=None):
     [log lines]). Once per UTC day (drift["day"]) the samples older than
     DRIFT_DAYS are dropped and each end with DRIFT_MIN_N left takes their
     median, held within DRIFT_RANGE_DEG; between days the angles stay.
-    fixed: runway end -> degrees set by hand."""
+    The angle in use moves towards that median at most DRIFT_SLEW_DEG a
+    day. Once it has reached it, the angle it settled at is kept
+    (drift["settled"]): a median DRIFT_PANIC_DEG or more from that is not
+    followed but warned about every day (a runway's glide path does not
+    move; heights that do are the receiver or the QNH correction), and
+    followed again when it comes back. A slow change is caught as well as
+    a sudden one, since the settled angle does not follow it. To move a
+    settled end for good, set it in glide_deg or remove its samples from
+    the drift file. fixed: runway end -> degrees set by hand."""
     fixed = fixed or {}
     logs = []
     day = int(now // 86400)
@@ -614,20 +629,34 @@ def drift_angles(drift, now, fixed=None):
         lo, hi = DRIFT_RANGE_DEG
         samples = drift.setdefault("samples", {})
         used = drift.setdefault("deg", {})
+        settled = drift.setdefault("settled", {})
         for end in list(samples):
             v = [s for s in samples[end] if isinstance(s, list) and len(s) == 2 and now - s[0] <= DRIFT_DAYS * 86400]
             samples[end] = v
             if len(v) < DRIFT_MIN_N:
                 continue
             med = statistics.median(a for _, a in v)
-            deg = min(hi, max(lo, med))
+            target = min(hi, max(lo, med))
             old = used.get(end, GLIDE_DEFAULT_DEG)
-            if abs(deg - old) >= DRIFT_LOG_DEG:
-                logs.append(f"glide drift: runway {end} {old:.2f} -> {deg:.2f} deg ({len(v)} long finals in {DRIFT_DAYS} days)")
-            if deg != med:
+            if target != med:
                 logs.append(f"glide drift: runway {end} measures {med:.2f} deg, outside {lo}-{hi}: "
-                            f"held at {deg:.2f}; check this end's approach ([finals] glide_deg)")
+                            f"held at {target:.2f}; check this end's approach ([finals] glide_deg)")
+            anchor = settled.get(end)
+            if isinstance(anchor, (int, float)) and not isinstance(anchor, bool) \
+                    and abs(target - anchor) >= DRIFT_PANIC_DEG:
+                logs.append(f"glide drift: runway {end} measures {med:.2f} deg, {abs(target - anchor):.2f} from "
+                            f"{anchor:.2f} where it settled: not followed; check the receiver and the QNH correction")
+                continue
+            deg = old + max(-DRIFT_SLEW_DEG, min(DRIFT_SLEW_DEG, target - old))
+            if abs(target - deg) < 1e-9 and not isinstance(anchor, (int, float)):
+                settled[end] = round(deg, 3)
             used[end] = round(deg, 3)
+            # a log line each time the angle has moved DRIFT_LOG_DEG since the last one
+            moved = drift.setdefault("logged", {})
+            if abs(deg - moved.get(end, GLIDE_DEFAULT_DEG)) >= DRIFT_LOG_DEG - 1e-9:
+                logs.append(f"glide drift: runway {end} {moved.get(end, GLIDE_DEFAULT_DEG):.2f} -> {deg:.2f} deg "
+                            f"(median {med:.2f} of {len(v)} long finals in {DRIFT_DAYS} days)")
+                moved[end] = round(deg, 3)
     out = {}
     for end, deg in drift.get("deg", {}).items():
         out[end] = {"deg": deg, "src": "drift", "n": len(drift.get("samples", {}).get(end, []))}

@@ -305,35 +305,84 @@ class GlideDrift(unittest.TestCase):
         es = finals.episodes(tg, d, 0.0, now=T0 + pts[-1][0] + 900)
         self.assertIsNone(finals.approach_angle(tg, d, es[0], 0.0))
 
-    def test_drift_waits_for_enough_finals_then_takes_the_median(self):
+    def fill(self, drift, end, t, deg, n=None):
+        for i in range(finals.DRIFT_MIN_N if n is None else n):
+            finals.drift_add(drift, end, t + i, deg)
+
+    def days(self, drift, t, n, fixed=None):
+        """drift_angles once a day for n days from t: [(angles, logs)]"""
+        return [finals.drift_angles(drift, t + d * 86400, fixed) for d in range(n)]
+
+    def test_drift_waits_for_enough_finals_then_slews(self):
         drift = {}
-        for i in range(finals.DRIFT_MIN_N - 1):
-            finals.drift_add(drift, "16", T0 + i, 3.45)
+        self.fill(drift, "16", T0, 3.45, finals.DRIFT_MIN_N - 1)
         self.assertEqual(finals.drift_angles(drift, T0 + 100)[0], {})
         finals.drift_add(drift, "16", T0 + 200, 3.45)
         self.assertEqual(finals.drift_angles(drift, T0 + 300)[0], {})        # once a day
-        g, logs = finals.drift_angles(drift, T0 + 86400)
-        self.assertEqual(g["16"]["deg"], 3.45)
-        self.assertEqual(g["16"]["src"], "drift")
-        self.assertEqual(len(logs), 1)
-        self.assertIn("3.00 -> 3.45", logs[0])
+        got = [round(a["16"]["deg"], 2) for a, _ in self.days(drift, T0 + 86400, 6)]
+        self.assertEqual(got, [3.1, 3.2, 3.3, 3.4, 3.45, 3.45])               # DRIFT_SLEW_DEG a day
+        self.assertEqual(drift["settled"]["16"], 3.45)
+
+    def test_first_learning_is_no_panic(self):
+        drift = {}
+        self.fill(drift, "16R", T0, 3.8)
+        got = [a["16R"]["deg"] for a, _ in self.days(drift, T0 + 100, 6)]
+        self.assertEqual([round(x, 2) for x in got], [3.1, 3.2, 3.3, 3.4, 3.5, 3.6])  # never stopped by panic
+
+    def test_panic_once_settled(self):
+        drift = {}
+        self.fill(drift, "34", T0, 3.0)
+        a, _ = finals.drift_angles(drift, T0 + 100)
+        self.assertEqual(drift["settled"]["34"], 3.0)
+        # heights 300 ft off (a broken QNH correction) read 3.87 deg
+        later = T0 + (finals.DRIFT_DAYS + 1) * 86400
+        self.fill(drift, "34", later, 3.87, 60)
+        a, logs = finals.drift_angles(drift, later + 100)
+        self.assertEqual(a["34"]["deg"], 3.0)
+        self.assertTrue(any("not followed" in line for line in logs))
+        # it comes back: followed again, no warning
+        back = later + (finals.DRIFT_DAYS + 1) * 86400
+        self.fill(drift, "34", back, 3.05)
+        a, logs = finals.drift_angles(drift, back + 100)
+        self.assertEqual(a["34"]["deg"], 3.05)
+        self.assertFalse(any("not followed" in line for line in logs))
+
+    def test_slow_change_is_caught_too(self):
+        drift = {}
+        self.fill(drift, "16", T0, 2.93)
+        finals.drift_angles(drift, T0 + 100)
+        got = []
+        for d in range(1, 8):           # heights creeping up: each week's median 0.15 deg higher
+            t = T0 + d * (finals.DRIFT_DAYS + 1) * 86400
+            self.fill(drift, "16", t, 2.93 + 0.15 * d)
+            a, logs = finals.drift_angles(drift, t + 100)
+            got.append((round(a["16"]["deg"], 2), any("not followed" in line for line in logs)))
+        self.assertEqual(got[:2], [(3.03, False), (3.13, False)])     # slewing after it
+        self.assertEqual(got[2], (3.13, True))      # 0.45 from where it settled: held there
+        self.assertTrue(all(w for _, w in got[2:]))
 
     def test_drift_held_in_range_and_warns(self):
         drift = {}
-        for i in range(finals.DRIFT_MIN_N):
-            finals.drift_add(drift, "34", T0 + i, 4.5)
-        g, logs = finals.drift_angles(drift, T0 + 100)
-        self.assertEqual(g["34"]["deg"], finals.DRIFT_RANGE_DEG[1])
-        self.assertTrue(any("outside" in line for line in logs))
+        out = []
+        for d in range(10):                                     # new finals every day
+            self.fill(drift, "34", T0 + d * 86400, 4.5)
+            out.append(finals.drift_angles(drift, T0 + d * 86400 + 100))
+        self.assertEqual(out[-1][0]["34"]["deg"], finals.DRIFT_RANGE_DEG[1])
+        self.assertTrue(any("outside" in line for line in out[0][1]))
+
+    def test_log_each_tenth_of_a_degree(self):
+        drift = {}
+        self.fill(drift, "16", T0, 3.25)
+        logs = [line for _, ls in self.days(drift, T0 + 100, 4) for line in ls]
+        self.assertEqual([line.split(" deg")[0][-12:] for line in logs], ["3.00 -> 3.10", "3.10 -> 3.20"])
 
     def test_old_samples_drop_and_fixed_wins(self):
         drift = {}
-        for i in range(finals.DRIFT_MIN_N):
-            finals.drift_add(drift, "16", T0 + i, 3.3)
+        self.fill(drift, "16", T0, 3.1)
         finals.drift_angles(drift, T0 + 100)
         g, _ = finals.drift_angles(drift, T0 + 100 + (finals.DRIFT_DAYS + 1) * 86400)
         self.assertEqual(drift["samples"]["16"], [])
-        self.assertEqual(g["16"]["deg"], 3.3)                # kept until enough new ones come
+        self.assertEqual(g["16"]["deg"], 3.1)                # kept until enough new ones come
         g, _ = finals.drift_angles(drift, T0 + 200, fixed={"16": 3.45})
         self.assertEqual((g["16"]["deg"], g["16"]["src"]), (3.45, "fixed"))
 
@@ -424,6 +473,15 @@ class FinalsDoc(unittest.TestCase):
         es = [e for e in finals.episodes(tg, d, 0.0, now=T0 + pts[-1][0] + 900) if e["outcome"] == "go_around"]
         self.assertTrue(es)
         self.assertIsNone(finals.gate_time(tg, d, es[0], 0.0))
+
+    def test_lost_before_the_gate_is_no_landing(self):
+        far = finals.gate_km(tg, "16") + 2.0
+        a = approach(0, 15.0, far)
+        es = finals.episodes(tg, doc(a), 0.0, now=T0 + a[-1][0] + 900)
+        self.assertEqual((es[0]["outcome"], es[0]["reason"]), ("left", "lost_before_gate"))
+        a = approach(0, 15.0, 0.6)
+        es = finals.episodes(tg, doc(a), 0.0, now=T0 + a[-1][0] + 900)
+        self.assertEqual((es[0]["outcome"], es[0]["reason"]), ("landed", "lost_low"))
 
     def test_gate_time_and_shadow_opens(self):
         a = approach(0, 15.0, 0.6)
