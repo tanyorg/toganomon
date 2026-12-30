@@ -33,6 +33,12 @@ class CompareLists(unittest.TestCase):
         self.assertEqual((d["ga"]["matched"], len(d["ga"]["outcome"]), len(d["ga"]["missed"])), (1, 1, 1))
         self.assertEqual((d["dep"]["current_only"], d["dep"]["shadow_only"]), ([], []))
 
+    def test_edge_cut_by_gate_time(self):
+        cm = [{"t": T, "kind": "arr", "hex": "a", "rwy": "16", "src": "adsb"}]
+        sm = [{"t": T + 60, "kind": "arr", "hex": "a", "rwy": "16", "src": "adsb", "gate_t": T}]
+        d = cl.compare(cm, [], sm, [], T - 100, T + 30)       # the shadow's t is past until, its gate_t is not
+        self.assertEqual((d["arr"]["current_only"], d["arr"]["shadow_only"], d["arr"]["dt"]), ([], [], [60]))
+
     def test_main(self):
         cm, cg, sm, sg = self.data()
         with tempfile.TemporaryDirectory() as tmp:

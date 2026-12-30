@@ -50,7 +50,11 @@ def pair(a, b):
 
 
 def compare(cm, cg, sm, sg, since, until):
-    inside = lambda r: since <= r["t"] <= until
+    # an arrival made from finals.json is windowed by its gate time, the
+    # time the current detection gives the same arrival, so the two sides
+    # are cut at the same moment
+    when = lambda r: r["gate_t"] if isinstance(r.get("gate_t"), (int, float)) else r["t"]
+    inside = lambda r: since <= when(r) <= until
     arr = lambda rows: [r for r in rows if r.get("kind") == "arr" and r.get("src") != "mlat" and inside(r)]
     dep = lambda rows: [r for r in rows if r.get("kind") == "dep" and inside(r)]
     res = {}
