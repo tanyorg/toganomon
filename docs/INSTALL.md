@@ -253,6 +253,8 @@ COVERAGE](#turning-on-coverage).
 shadow = false              # also decide each final by how it ends, logged only
 window_s = 1800             # the recent trace recomputed every run (900-7200 s)
 look_s = 600                # a final lost low waits this long for a climb (60-900 s)
+glide_drift = true          # learn each runway end's glide angle (see below)
+glide_deg = {}              # angles set by hand, e.g. { "16R" = 3.45 }; they win
 ```
 
 The go-around detection for 1.0 decides each final by how it ends
@@ -271,6 +273,18 @@ it being seen again climbing; one seen climbing is decided at once. A
 shorter `look_s` decides landings sooner; replays of several receivers
 lost no go-around down to 120 s and lost some at 60 s.
 Docker: `TOGANOMON_FINALS_LOOK_S`.
+
+A final is an aircraft coming down a band around each runway end's glide
+path, 3 degrees by default. With `glide_drift` the angle of each end is
+learned from the long finals that landed, like ntpd's drift: once a day,
+an end with 30 or more of them in the last 7 days takes their median
+(kept between 2.5 and 3.8 degrees), stored in `glide-drift.json` next to
+the state. A change of 0.1 degree or more, and an end held at the edge of
+that range, are logged. Nothing needs setting for most airports; to fix
+an end's angle (say, from its approach chart), set it in `glide_deg`.
+Each shadow record says the angle its runway end was judged with
+(`glide_deg`, `glide_src`: fixed, drift or default) and, for a long final
+that landed, the angle it measured (`approach_deg`).
 
 
 ### `[stats]` (defaults)
