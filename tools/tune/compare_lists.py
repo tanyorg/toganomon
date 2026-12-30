@@ -81,14 +81,18 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     for name in ("movements", "go-arounds", "shadow-movements", "shadow-go-arounds"):
         ap.add_argument("--" + name, required=True)
-    ap.add_argument("--since", type=float, help="epoch seconds (default: the shadow's first finals-made arrival)")
+    ap.add_argument("--since", type=float, help="epoch seconds (default: the shadow's first finals-made event, "
+                    "at its gate time when earlier)")
     ap.add_argument("--until", type=float, help="epoch seconds (default: PENDING_S before the shadow's run)")
     a = ap.parse_args(argv)
     _, cm = load(a.movements, "movements")
     _, cg = load(a.go_arounds, "go_arounds")
     smdoc, sm = load(a.shadow_movements, "movements")
     _, sg = load(a.shadow_go_arounds, "go_arounds")
-    made = [r["t"] for r in sm if "gate_t" in r or r.get("kind") == "ga"]
+    # from the first event made from finals.json: its gate time, when earlier
+    # (the current detection counts an arrival at the gate, before t)
+    made = [min(r["t"], r["gate_t"]) if isinstance(r.get("gate_t"), (int, float)) else r["t"]
+            for r in sm if "gate_t" in r or r.get("kind") == "ga"]
     since = a.since if a.since is not None else min(made, default=0)
     until = a.until if a.until is not None else smdoc.get("now", 0) - PENDING_S
     d = compare(cm, cg, sm, sg, since, until)
