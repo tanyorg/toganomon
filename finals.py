@@ -430,12 +430,56 @@ def window_doc(doc, now, window_s):
     return dict(doc, trace=pts) if pts else None
 
 
-def shadow_run(tg, docs, off, now, emitted, window_s=1800, look_s=LOOK_S):
+# ---------- after a go-around: how the aircraft's next final ended ----------
+#
+# A go-around (or touch-and-go, or one this receiver cannot tell apart) has
+# no outcome of its own: what happened next is the aircraft's next final.
+# Each decided episode that comes within AFTER_S of a go-around of the same
+# aircraft names it in "after" (its key string). A left final passes the
+# link on (the aircraft broke off and may come round again); a landing or
+# another go-around takes it (a second go-around starts the next link).
+
+GA_KINDS = ("go_around", "touch_and_go", "ga_or_tg")
+AFTER_S = 3600              # a next final this long after the go-around is not its outcome
+
+
+def key_str(e):
+    k = key(e)
+    return None if k is None else "%s|%s|%d" % k
+
+
+def link_after(eps, last_ga=None, now=None):
+    """Set "after" on the episodes (decided ones, oldest first by "t") that
+    follow a go-around of the same aircraft. last_ga: hex -> [key string,
+    decision time] of the last go-around not followed yet, carried between
+    calls when live (updated here; entries older than AFTER_S before now
+    dropped). Returns eps."""
+    last_ga = {} if last_ga is None else last_ga
+    for e in sorted(eps, key=lambda x: x["t"]):
+        ks = key_str(e)
+        if ks is None:
+            continue
+        prev = last_ga.get(e["hex"])
+        if prev and e["t"] > prev[1] and e["t"] - prev[1] <= AFTER_S:
+            e["after"] = prev[0]
+        if e["outcome"] in GA_KINDS:
+            last_ga[e["hex"]] = [ks, e["t"]]
+        elif e["outcome"] == "landed":
+            last_ga.pop(e["hex"], None)
+    if now is not None:
+        for hx in [h for h, v in last_ga.items() if not isinstance(v, list) or now - v[1] > AFTER_S]:
+            del last_ga[hx]
+    return eps
+
+
+def shadow_run(tg, docs, off, now, emitted, window_s=1800, look_s=LOOK_S, last_ga=None):
     """One live run in shadow mode: the episodes of each doc (hex -> trace
     doc) in the last window_s, recomputed from scratch, and the decided
     ones not emitted before (emitted: key string -> decision time, updated
     here; entries older than 2 * window_s dropped). Returns the new
-    records, oldest first: the episode's fields plus "key"."""
+    records, oldest first: the episode's fields plus "key", "look_s" and,
+    after a go-around of the same aircraft, "after" (see link_after;
+    last_ga carries the go-arounds between runs)."""
     out = []
     for hx in sorted(docs):
         sub = window_doc(docs[hx], now, window_s)
@@ -452,5 +496,6 @@ def shadow_run(tg, docs, off, now, emitted, window_s=1800, look_s=LOOK_S):
             out.append(dict({f: v for f, v in e.items() if not f.startswith("_")}, key=ks, look_s=look_s))
     for ks in [ks for ks, t in emitted.items() if not isinstance(t, (int, float)) or t < now - 2 * window_s]:
         del emitted[ks]
-    return sorted(out, key=lambda r: r["t"])
+    out.sort(key=lambda r: r["t"])
+    return link_after(out, {} if last_ga is None else last_ga, now)
 
