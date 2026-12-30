@@ -430,7 +430,7 @@ def window_doc(doc, now, window_s):
     return dict(doc, trace=pts) if pts else None
 
 
-def shadow_run(tg, docs, off, now, emitted, window_s=1800):
+def shadow_run(tg, docs, off, now, emitted, window_s=1800, look_s=LOOK_S):
     """One live run in shadow mode: the episodes of each doc (hex -> trace
     doc) in the last window_s, recomputed from scratch, and the decided
     ones not emitted before (emitted: key string -> decision time, updated
@@ -441,7 +441,7 @@ def shadow_run(tg, docs, off, now, emitted, window_s=1800):
         sub = window_doc(docs[hx], now, window_s)
         if sub is None:
             continue
-        for e in episodes(tg, sub, off, now=now):
+        for e in episodes(tg, sub, off, now=now, look_s=look_s):
             k = key(e)
             if k is None:
                 continue
@@ -449,7 +449,7 @@ def shadow_run(tg, docs, off, now, emitted, window_s=1800):
             if ks in emitted:
                 continue
             emitted[ks] = k[2]
-            out.append(dict({f: v for f, v in e.items() if not f.startswith("_")}, key=ks))
+            out.append(dict({f: v for f, v in e.items() if not f.startswith("_")}, key=ks, look_s=look_s))
     for ks in [ks for ks, t in emitted.items() if not isinstance(t, (int, float)) or t < now - 2 * window_s]:
         del emitted[ks]
     return sorted(out, key=lambda r: r["t"])

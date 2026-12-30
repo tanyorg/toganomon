@@ -41,7 +41,8 @@ class Compare(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             p = lambda n: os.path.join(tmp, n)
             with open(p("s.jsonl"), "w") as f:
-                f.write(json.dumps({"t": T, "hex": "aaaaaa", "rwy": "16", "outcome": "landed", "run": T}) + "\nnot json\n")
+                f.write(json.dumps({"t": T, "hex": "aaaaaa", "rwy": "16", "outcome": "landed", "run": T, "look_s": 180})
+                        + "\nnot json\n")
             with open(p("m.json"), "w") as f:
                 json.dump({"now": T + 900, "movements": [{"t": T - 60, "kind": "arr", "rwy": "16", "hex": "aaaaaa", "src": "adsb"}]}, f)
             with open(p("g.json"), "w") as f:

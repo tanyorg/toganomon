@@ -255,8 +255,10 @@ DEFAULTS = {
     "stats": {"keep_days": 35},
     # shadow: also decide each final by how it ends (finals.py) and log the
     # decided episodes to finals-shadow.jsonl next to the state; nothing
-    # else changes. window_s: the recent trace recomputed every run.
-    "finals": {"shadow": False, "window_s": 1800},
+    # else changes. window_s: the recent trace recomputed every run;
+    # look_s: how long a final lost low waits for a climb before it is a
+    # landing (finals.LOOK_S).
+    "finals": {"shadow": False, "window_s": 1800, "look_s": 600},
     # ignore: callsign beginnings that are usual here though not an
     # airline's ICAO callsign (three letters, then the number): "JL" leaves
     # out JL3550 and every JL followed by a digit (catch.json, update_catch).
@@ -308,7 +310,7 @@ MOVES_LOG = AIRCRAFT_DB = None
 TRACKS_DIR, TRACKS_KEEP_DAYS = None, 0
 STATS_DIR, STATS_KEEP_DAYS = None, 35
 COVERAGE_ON = False
-FINALS_SHADOW, FINALS_WINDOW_S = False, 1800
+FINALS_SHADOW, FINALS_WINDOW_S, FINALS_LOOK_S = False, 1800, 600
 # how near and low an aircraft is kept for the shadow episodes (a final
 # begins MA_FINAL_KM before the threshold, up to some 3500 ft)
 FINALS_KM_PAST_FINAL = 5.0
@@ -454,6 +456,9 @@ def parse_config(doc, airports=None):
     w = cfg["finals"]["window_s"]
     if not isinstance(w, int) or isinstance(w, bool) or not 900 <= w <= 7200:
         raise ConfigError("[finals] window_s must be a whole number of seconds, 900 to 7200")
+    ls = cfg["finals"]["look_s"]
+    if not isinstance(ls, int) or isinstance(ls, bool) or not 60 <= ls <= 900:
+        raise ConfigError("[finals] look_s must be a whole number of seconds, 60 to 900")
     kd = cfg["stats"]["keep_days"]
     if not isinstance(kd, int) or isinstance(kd, bool) or not 0 <= kd <= 36600:
         raise ConfigError("[stats] keep_days must be a whole number of days (0 = keep them all)")
@@ -539,7 +544,7 @@ def configure(cfg):
     global AIRCRAFT_JSON, TRACES_DIR, STATE_PATH, GA_HISTORY, OUT_PATH, GA_OUT, METAR_PATH, GA_LOG
     global MOVES_LOG, MOVES_OUT, AIRCRAFT_DB, MLAT_ON, TRACKS_DIR, TRACKS_KEEP_DAYS, COVERAGE_ON, FLIGHT_LINKS
     global STATS_DIR, STATS_KEEP_DAYS, CATCH_IGNORE, CATCH_PATH, CATCH_CHIME
-    global FINALS_SHADOW, FINALS_WINDOW_S
+    global FINALS_SHADOW, FINALS_WINDOW_S, FINALS_LOOK_S
     ICAO = cfg["airport"]["icao"]
     ARP_LAT, ARP_LON = cfg["airport"]["arp"]
     ELEVATION_FT = cfg["airport"]["elevation_ft"]
@@ -568,6 +573,7 @@ def configure(cfg):
     CATCH_IGNORE, CATCH_PATH = cfg["catch"]["ignore"], p["catch"]
     CATCH_CHIME = cfg["catch"]["chime"]
     FINALS_SHADOW, FINALS_WINDOW_S = cfg["finals"]["shadow"], cfg["finals"]["window_s"]
+    FINALS_LOOK_S = cfg["finals"]["look_s"]
 
 
 def write_atomic(path, text, mode=0o644):
@@ -1230,7 +1236,8 @@ def update_finals_shadow(state, snapshot, alt_offset, out_path,
     emitted = state.get("finals_emitted")
     if not isinstance(emitted, dict):
         emitted = state["finals_emitted"] = {}
-    new = finals.shadow_run(sys.modules[__name__], docs, alt_offset, now, emitted, FINALS_WINDOW_S)
+    new = finals.shadow_run(sys.modules[__name__], docs, alt_offset, now, emitted, FINALS_WINDOW_S,
+                            FINALS_LOOK_S)
     if new:
         with open(out_path, "a", encoding="utf-8") as f:
             for r in new:
