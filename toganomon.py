@@ -316,6 +316,7 @@ COVERAGE_ON = False
 FINALS_SHADOW, FINALS_WINDOW_S, FINALS_LOOK_S = False, 1800, 600
 FINALS_GLIDE_DRIFT, FINALS_GLIDE_DEG = True, {}
 FINALS_DRIFT_FILE = "glide-drift.json"
+FINALS_JSON_FILE = "finals.json"
 # how near and low an aircraft is kept for the shadow episodes (a final
 # begins MA_FINAL_KM before the threshold, up to some 3500 ft)
 FINALS_KM_PAST_FINAL = 5.0
@@ -1225,7 +1226,8 @@ def update_finals_shadow(state, snapshot, alt_offset, out_path,
     to look at (state["finals_near"]) and which episodes were written
     (state["finals_emitted"]) and the last go-around of each aircraft not
     followed yet (state["finals_last_ga"], for "after"); no episode state.
-    Returns the new records."""
+    Also rewrites finals.json beside out_path (finals.finals_doc: the last
+    day's finals, open ones included). Returns the new records."""
     import finals
     loader = loader or (lambda hx: load_trace(trace_path(hx, "full")))
     recent_loader = recent_loader or (lambda hx: load_trace(trace_path(hx, "recent")))
@@ -1262,13 +1264,18 @@ def update_finals_shadow(state, snapshot, alt_offset, out_path,
         else ({e: {"deg": d, "src": "fixed"} for e, d in FINALS_GLIDE_DEG.items()}, [])
     for line in logs:
         print(line, file=sys.stderr)
+    opens = []
     new = finals.shadow_run(sys.modules[__name__], docs, alt_offset, now, emitted, FINALS_WINDOW_S,
-                            FINALS_LOOK_S, last_ga, glide)
+                            FINALS_LOOK_S, last_ga, glide, opens)
     if FINALS_GLIDE_DRIFT:
         for r in new:
             if "approach_deg" in r:
                 finals.drift_add(drift, r["rwy"], r["t"], r["approach_deg"])
         write_atomic(drift_path, json.dumps(drift, separators=(",", ":")) + "\n")
+    # finals.json: the last day's finals (shadow: next to the state, not served)
+    fj_path = os.path.join(os.path.dirname(out_path), FINALS_JSON_FILE)
+    fdoc = finals.finals_doc(_read_json(fj_path), new, opens, now)
+    write_atomic(fj_path, json.dumps(fdoc, separators=(",", ":"), ensure_ascii=False) + "\n")
     if new:
         with open(out_path, "a", encoding="utf-8") as f:
             for r in new:

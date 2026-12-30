@@ -286,6 +286,14 @@ Each shadow record says the angle its runway end was judged with
 (`glide_deg`, `glide_src`: fixed, drift or default) and, for a long final
 that landed, the angle it measured (`approach_deg`).
 
+The shadow also keeps `finals.json` next to the state: the last day's
+finals, one entry each (`"schema": 2`), the ones still open last. Each
+says how it ended and why, when that became final (`final`, `final_t`),
+the time it came into the arrival gate (`gate_t`, the current detection's
+arrival time) and, for a go-around, the final that came next (`next`) and
+its place among repeated ones (`series`, `series_n`). It is not served
+yet: the go-around and movement lists will be made from it in 1.0.
+
 
 ### `[stats]` (defaults)
 
