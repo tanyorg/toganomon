@@ -1,21 +1,28 @@
-"""Final-outcome prototype, stage 1: how far down the receiver sees an
-arrival on each runway end. toganomon.py uses it only in shadow mode
-([finals] shadow: the episodes are logged next to the state, nothing else
-changes; see shadow_run).
+"""The go-around redesign (toganomon 1.0): each final is one episode,
+decided by how it ends. toganomon.py runs it only in shadow mode ([finals]
+shadow), beside the current detection: the episodes, finals.json and the
+lists made from it are written next to the state, nothing served changes.
 
-The go-around redesign decides each final by how it ends (landed, went
-around, touch-and-go, lost low). At most receivers a landing leaves no
-ground point: the aircraft drops out of sight a little before the
-threshold, and how low that is depends on the receiver and the runway end
-(RJFF from a home receiver: about 170 ft, 0.8 km before the threshold; from
-other feeders: about 440 ft, 2.4 km). So the floor is measured from the
-ordinary arrivals instead of fixed, with guard rails: a floor outside
-FLOOR_RANGE_FT or one that moves by more than DRIFT_FT is reported, not
-used.
+In this module, in order:
+- the receiver's floor per runway end (arrival_end, summarize, drift): how
+  far down it sees an arrival, measured from the ordinary arrivals with
+  guard rails (FLOOR_RANGE_FT, DRIFT_FT). tools/tune/visibility.py prints
+  it; the episodes do not use it.
+- the episodes (episodes, lost_outcome): a band around each runway end's
+  glide path; landed, go-around, touch-and-go, go-around or touch-and-go
+  (touchdown unseen), left, open, each with a reason.
+- the live shadow (shadow_run, key, link_after): recomputed every run from
+  the last window of trace, no episode state; a go-around's outcome is the
+  aircraft's next final.
+- the glide angle per runway end (approach_angle, drift_add,
+  drift_angles): learned from long landed finals like ntpd's drift, with
+  slew and panic.
+- the output (gate_time, finals_doc, lists_from): finals.json, the one
+  source, and the go-around and movement lists made from it.
 
 Every function takes the configured toganomon module as tg (its runway
-geometry); nothing here reads files or keeps state. Output is counts and
-percentiles only, never positions.
+geometry and settings); nothing here reads files. Output is runway-relative
+numbers, counts and percentiles only, never positions.
 """
 
 import math
