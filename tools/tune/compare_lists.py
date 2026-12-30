@@ -33,15 +33,22 @@ def load(path, key):
     return doc, [r for r in doc.get(key, []) if isinstance(r, dict) and isinstance(r.get("t"), (int, float))]
 
 
+def when(r):
+    """An arrival made from finals.json counts at its gate time, the time the
+    current detection gives the same arrival; anything else at its t."""
+    return r["gate_t"] if isinstance(r.get("gate_t"), (int, float)) else r["t"]
+
+
 def pair(a, b):
-    """[(row of a, its row of b or None)]: same hex within MATCH_S, each b row used once."""
+    """[(row of a, its row of b or None)]: same hex within MATCH_S (b at its
+    gate time when it has one), each b row used once."""
     used, out = set(), []
     for r in sorted(a, key=lambda x: x["t"]):
         best = None
         for i, s in enumerate(b):
-            if i in used or s.get("hex") != r.get("hex") or abs(s["t"] - r["t"]) > MATCH_S:
+            if i in used or s.get("hex") != r.get("hex") or abs(when(s) - r["t"]) > MATCH_S:
                 continue
-            if best is None or abs(s["t"] - r["t"]) < abs(b[best]["t"] - r["t"]):
+            if best is None or abs(when(s) - r["t"]) < abs(when(b[best]) - r["t"]):
                 best = i
         if best is not None:
             used.add(best)
@@ -50,10 +57,7 @@ def pair(a, b):
 
 
 def compare(cm, cg, sm, sg, since, until):
-    # an arrival made from finals.json is windowed by its gate time, the
-    # time the current detection gives the same arrival, so the two sides
-    # are cut at the same moment
-    when = lambda r: r["gate_t"] if isinstance(r.get("gate_t"), (int, float)) else r["t"]
+    # the two sides are cut at the same moment (when)
     inside = lambda r: since <= when(r) <= until
     arr = lambda rows: [r for r in rows if r.get("kind") == "arr" and r.get("src") != "mlat" and inside(r)]
     dep = lambda rows: [r for r in rows if r.get("kind") == "dep" and inside(r)]

@@ -409,6 +409,22 @@ class FinalsDoc(unittest.TestCase):
                                 "outcome": "open", "t": T0 + 89990}], T0 + 90010)
         self.assertEqual([(x["hex"], x["final"]) for x in doc["finals"]], [("b", True), ("e", False)])
 
+    def test_gate_time_is_the_current_arrival_time(self):
+        a = approach(0, 15.0, 0.6)
+        d = doc(a)
+        es = finals.episodes(tg, d, 0.0, now=T0 + a[-1][0] + 900)
+        arr = [m for m in tg.detect_movements(d) if m[1] == "arr"]
+        self.assertEqual(finals.gate_time(tg, d, es[0], 0.0), arr[0][0])
+
+    def test_no_gate_time_when_given_up_before_the_gate(self):
+        far = finals.gate_km(tg, "16") + 1.5          # given up outside the gate
+        a = approach(0, 15.0, far)
+        pts = a + climb(a[-1][0] + 5, -far, round(finals.glide_ft(far)))
+        d = doc(pts)
+        es = [e for e in finals.episodes(tg, d, 0.0, now=T0 + pts[-1][0] + 900) if e["outcome"] == "go_around"]
+        self.assertTrue(es)
+        self.assertIsNone(finals.gate_time(tg, d, es[0], 0.0))
+
     def test_gate_time_and_shadow_opens(self):
         a = approach(0, 15.0, 0.6)
         d, end = doc(a), T0 + a[-1][0]
@@ -460,7 +476,7 @@ class ListsFrom(unittest.TestCase):
             {"t": T0 + 3100, "kind": "arr", "rwy": "16", "hex": "mmm", "src": "mlat"}]}
         cur_gas = {"airport": {"icao": "RJFF"}, "links": [], "go_arounds": [
             {"t": T0 + 95, "hex": "abc", "wind": {"dir": 140}, "qnh": 1025.0}]}
-        gdoc, mdoc = finals.lists_from(fdoc, cur_moves, cur_gas, now, 1000)
+        gdoc, mdoc = finals.lists_from(fdoc, cur_moves, cur_gas, now)
         self.assertEqual((gdoc["schema"], gdoc["airport"]), (2, {"icao": "RJFF"}))
         by = {g["hex"]: g for g in gdoc["go_arounds"]}
         self.assertEqual((by["abc"]["outcome"]["status"], by["abc"]["missed"], by["abc"]["climb_after_s"],
@@ -471,7 +487,7 @@ class ListsFrom(unittest.TestCase):
                                  ("ga", "abc", "adsb"), ("ga", "def", "adsb")])
         arr = next(m for m in mdoc["movements"] if m["kind"] == "arr" and m["hex"] == "abc")
         self.assertEqual((arr["gate_t"], arr["decided"]), (T0 + 950, True))
-        later = finals.lists_from(fdoc, cur_moves, cur_gas, T0 + 200 + finals.AFTER_S + 10, 1000)[0]
+        later = finals.lists_from(fdoc, cur_moves, cur_gas, T0 + 200 + finals.AFTER_S + 10)[0]
         self.assertEqual({g["hex"]: g["outcome"]["status"] for g in later["go_arounds"]}["def"], "not_landed")
 
 
