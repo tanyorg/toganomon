@@ -181,9 +181,22 @@ class Shadow(unittest.TestCase):
         while now <= T0 + pts[-1][0] + 2 * 1800 + 120:     # until it has left the window twice
             out += finals.shadow_run(tg, {"abcdef": d}, 0.0, now, emitted)
             now += 60
-        self.assertEqual([(r["outcome"], r["key"]) for r in out],
-                         [("go_around", "abcdef|16|%d" % round(out[0]["t"]))])
+        self.assertEqual([(r["outcome"], r["key"], r["look_s"]) for r in out],
+                         [("go_around", "abcdef|16|%d" % round(out[0]["t"]), finals.LOOK_S)])
         self.assertEqual(emitted, {})           # dropped after 2 windows
+
+    def test_look_s_decides_a_lost_landing_sooner(self):
+        a = approach(0, 15.0, 0.6)                  # lost 0.6 km out, never seen again
+        d, end = doc(a), T0 + a[-1][0]
+        for look in (600, 180):
+            emitted, got = {}, None
+            now = end + 60
+            while got is None and now < end + 900:
+                new = finals.shadow_run(tg, {"abcdef": d}, 0.0, now, emitted, look_s=look)
+                got = (now, new[0]) if new else None
+                now += 60
+            self.assertEqual((got[1]["outcome"], got[1]["look_s"]), ("landed", look))
+            self.assertLessEqual(got[0] - end, look + 60)
 
     def test_update_finals_shadow_writes_once(self):
         import json

@@ -17,9 +17,10 @@ import sys
 import time
 
 MATCH_S = 300           # one event on both sides: same hex, this near in time
-# a landing lost low is decided LOOK_S (600 s) after its last point, which
-# may come up to MATCH_S after the current detection's time for it
-PENDING_S = 600 + MATCH_S
+# a landing lost low is decided look_s (the records', else 600 s) after
+# its last point, which may come up to MATCH_S after the current
+# detection's time for it
+LOOK_S = 600
 SHOWN = ("go_around", "touch_and_go", "ga_or_tg")
 
 
@@ -90,7 +91,7 @@ def main(argv=None):
     ap.add_argument("--go-arounds", required=True)
     ap.add_argument("--since", type=float, help="epoch seconds (default: the shadow's first run)")
     ap.add_argument("--until", type=float,
-                    help="epoch seconds (default: PENDING_S before movements.json's run: later landings are not decided yet)")
+                    help="epoch seconds (default: look_s + MATCH_S before movements.json's run: later landings are not decided yet)")
     args = ap.parse_args(argv)
     shadow = read_shadow(args.shadow)
     with open(args.movements, encoding="utf-8") as f:
@@ -102,7 +103,8 @@ def main(argv=None):
     since = args.since if args.since is not None else min(runs, default=0)
     # the run that wrote movements.json ran the shadow too, records or not
     last = mdoc.get("now") if isinstance(mdoc.get("now"), (int, float)) else max(runs, default=0)
-    until = args.until if args.until is not None else last - PENDING_S
+    look = max((r["look_s"] for r in shadow if isinstance(r.get("look_s"), (int, float))), default=LOOK_S)
+    until = args.until if args.until is not None else last - look - MATCH_S
     d = compare(shadow, movements, gas, since, until)
     print(f"{time.strftime('%Y-%m-%d %H:%M:%SZ', time.gmtime(since))} to "
           f"{time.strftime('%H:%M:%SZ', time.gmtime(until))}: go-arounds current {d['n_ga'][0]}"

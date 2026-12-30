@@ -252,6 +252,7 @@ COVERAGE](#turning-on-coverage).
 [finals]
 shadow = false              # also decide each final by how it ends, logged only
 window_s = 1800             # the recent trace recomputed every run (900-7200 s)
+look_s = 600                # a final lost low waits this long for a climb (60-900 s)
 ```
 
 The go-around detection for 1.0 decides each final by how it ends
@@ -263,6 +264,13 @@ appends the newly decided ones, one JSON line each, to
 `finals-shadow.jsonl` next to the state file. Nothing else changes: the
 go-arounds, movements and the console still come from the current
 detection. Docker: `TOGANOMON_FINALS_SHADOW=1`.
+
+A final the receiver loses low (most landings: the last points are a
+little before the runway) is a landing once `look_s` has passed without
+it being seen again climbing; one seen climbing is decided at once. A
+shorter `look_s` decides landings sooner; replays of several receivers
+lost no go-around down to 120 s and lost some at 60 s.
+Docker: `TOGANOMON_FINALS_LOOK_S`.
 
 
 ### `[stats]` (defaults)

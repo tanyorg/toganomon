@@ -17,6 +17,8 @@
 #   TOGANOMON_FINALS_SHADOW  1 = [finals] shadow = true in that configuration
 #                    (log each final decided by how it ends, next to the
 #                    state; nothing else changes; default 0)
+#   TOGANOMON_FINALS_LOOK_S  [finals] look_s: seconds a final lost low waits
+#                    for a climb before it is a landing (60-900; default 600)
 #   TOGANOMON_CATCH_IGNORE  callsign beginnings usual here, comma separated,
 #                    e.g. JL,OC: [catch] ignore in that configuration
 #                    (CATCH; default none)
@@ -63,6 +65,10 @@ else
     CONFIG=$STATE/toganomon.toml
     if [ "${TOGANOMON_COVERAGE:-0}" = 1 ]; then COVERAGE=true; else COVERAGE=false; fi
     if [ "${TOGANOMON_FINALS_SHADOW:-0}" = 1 ]; then FINALS_SHADOW=true; else FINALS_SHADOW=false; fi
+    FINALS_LOOK_S=${TOGANOMON_FINALS_LOOK_S:-600}
+    case $FINALS_LOOK_S in
+        ''|*[!0-9]*) log 'TOGANOMON_FINALS_LOOK_S: whole seconds, 60 to 900' >&2; exit 2 ;;
+    esac
     if ! CATCH_IGNORE=$(catch_list "${TOGANOMON_CATCH_IGNORE:-}"); then
         log 'TOGANOMON_CATCH_IGNORE: callsign beginnings, letters and digits, separated by commas ("JL,OC")' >&2
         exit 2
@@ -92,6 +98,7 @@ coverage = $COVERAGE
 
 [finals]
 shadow = $FINALS_SHADOW
+look_s = $FINALS_LOOK_S
 
 [catch]
 ignore = [$CATCH_IGNORE]
