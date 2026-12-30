@@ -185,6 +185,32 @@ class Shadow(unittest.TestCase):
                          [("go_around", "abcdef|16|%d" % round(out[0]["t"]), finals.LOOK_S)])
         self.assertEqual(emitted, {})           # dropped after 2 windows
 
+    def test_one_record_when_the_time_crosses_a_second(self):
+        # The same point's time differs by milliseconds between trace_full
+        # and the trace_recent joined to it (live: JAL327, JAL331 written
+        # twice); round() of the decision time then crossed a second.
+        a = approach(0, 15.0, 0.6)                  # lost 0.6 km out: landed (lost_low)
+        last = a[-1][0]
+        base = T0 + 0.4995 - ((T0 + last) % 1.0)
+        d1 = dict(doc(a), timestamp=base)
+        d2 = dict(doc(a), timestamp=base + 0.007)   # .4995 -> .5065: the next second
+        now = base + last + 300
+        emitted = {}
+        first = finals.shadow_run(tg, {"abcdef": d1}, 0.0, now, emitted, look_s=180)
+        self.assertEqual([r["outcome"] for r in first], ["landed"])
+        self.assertNotEqual(finals.key(dict(first[0], t=first[0]["t"] + 0.007))[2], finals.key(first[0])[2])
+        self.assertEqual(finals.shadow_run(tg, {"abcdef": d2}, 0.0, now + 60, emitted, look_s=180), [])
+        self.assertEqual(len(emitted), 1)
+
+    def test_emitted_as(self):
+        em = {"abcdef|16|1000": 1000.4, "abcdef|34|2000": 2000.0}
+        self.assertEqual(finals.emitted_as(em, ("abcdef", "16", 1001), 1000.6), "abcdef|16|1000")
+        self.assertIsNone(finals.emitted_as(em, ("abcdef", "16", 1003), 1003.0))   # beyond 2 s: another one
+        self.assertIsNone(finals.emitted_as(em, ("abcdef", "34", 1000), 1000.4))   # another runway end
+        self.assertIsNone(finals.emitted_as(em, ("123456", "16", 1000), 1000.4))   # another aircraft
+        self.assertEqual(finals.emitted_as({"abcdef|16|1000": 1000}, ("abcdef", "16", 1000), 1000.0),
+                         "abcdef|16|1000")      # an older state kept whole seconds
+
     def test_look_s_decides_a_lost_landing_sooner(self):
         a = approach(0, 15.0, 0.6)                  # lost 0.6 km out, never seen again
         d, end = doc(a), T0 + a[-1][0]

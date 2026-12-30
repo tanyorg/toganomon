@@ -466,6 +466,27 @@ GA_KINDS = ("go_around", "touch_and_go", "ga_or_tg")
 AFTER_S = 3600              # a next final this long after the go-around is not its outcome
 
 
+KEY_MATCH_S = 2.0           # a decided episode this near in time to an emitted one of the
+                            # same aircraft and runway end is that one: the same point's
+                            # time differs by milliseconds between trace_full and the
+                            # trace_recent joined to it, and round() may then cross a second
+
+
+def emitted_as(emitted, k, t):
+    """The key string under which the decided episode k (key(e)) with
+    decision time t was emitted before, or None. Keys are compared by
+    aircraft and runway end, times within KEY_MATCH_S: a recomputation
+    does not always land on the same rounded second."""
+    ks = "%s|%s|%d" % k
+    if ks in emitted:
+        return ks
+    head = "%s|%s|" % k[:2]
+    for old, ot in emitted.items():
+        if old.startswith(head) and isinstance(ot, (int, float)) and abs(ot - t) <= KEY_MATCH_S:
+            return old
+    return None
+
+
 def key_str(e):
     k = key(e)
     return None if k is None else "%s|%s|%d" % k
@@ -548,10 +569,10 @@ def shadow_run(tg, docs, off, now, emitted, window_s=1800, look_s=LOOK_S, last_g
                     opens.append(dict({f: v for f, v in e.items() if not f.startswith("_")}, look_s=look_s,
                                       glide_deg=g["deg"], glide_src=g["src"], gate_t=gate_time(tg, sub, e, off)))
                 continue
-            ks = "%s|%s|%d" % k
-            if ks in emitted:
+            if emitted_as(emitted, k, e["t"]) is not None:
                 continue
-            emitted[ks] = k[2]
+            ks = "%s|%s|%d" % k
+            emitted[ks] = e["t"]
             g = glide.get(e["rwy"]) or {"deg": GLIDE_DEFAULT_DEG, "src": "default"}
             r = dict({f: v for f, v in e.items() if not f.startswith("_")}, key=ks, look_s=look_s,
                      glide_deg=g["deg"], glide_src=g["src"])
