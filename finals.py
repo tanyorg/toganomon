@@ -126,9 +126,11 @@ def drift(prev, cur, ft=DRIFT_FT):
 #
 # An episode opens when an aircraft comes down a runway end's descent-path
 # band and is decided by how it ends:
-#   "landed"        a ground point slower than GA_MIN_GS_KT, or lost in the
-#                   band and not seen climbing within LOOK_S (provisional
-#                   when lost, final LOOK_S later)
+#   "landed"        a ground point slower than GA_MIN_GS_KT, past the
+#                   threshold low and slower than that though airborne by its
+#                   altitude (some transponders never say "ground": KLAX
+#                   N57111), or lost in the band and not seen climbing within
+#                   LOOK_S (provisional when lost, final LOOK_S later)
 #   "go_around"     climbed away from its lowest point with no ground point
 #   "touch_and_go"  a ground point (faster than GA_MIN_GS_KT), then a climb
 #   "ga_or_tg"      lost low in the band, seen again climbing within LOOK_S:
@@ -138,7 +140,9 @@ def drift(prev, cur, ft=DRIFT_FT):
 # The episode owns its points from its start until it is released (landed;
 # after a climb: GATE_DEP_ALT_FT above the airport, RELEASE_S after the
 # climb, or a new episode); a departure is only looked for outside them.
-# Only ADS-B positions are used (MLAT is never judged).
+# Only ADS-B positions are used (MLAT is never judged), and no episode is
+# opened for the categories the go-around detection leaves out
+# (GA_EXCLUDE_CATEGORIES: helicopters, which set down anywhere: KJFK N84BL).
 
 GLIDE_FT_PER_KM = 172.0     # 3 degrees
 TCH_FT = 50.0               # over the threshold on the glide path
@@ -293,6 +297,12 @@ def episodes(tg, doc, off, now=None, look_s=LOOK_S, gap_s=GAP_S):
                         else:
                             kind, why = "go_around", "seen_climb"
                         ep.update(outcome=kind, reason=why, t=t, final_t=t, climbed=t)
+                    elif ep["low_km"] <= 0 and ft <= tg.GATE_ARR_ALT_FT and gs is not None \
+                            and gs < tg.GA_MIN_GS_KT:
+                        # over the runway and too slow to fly: down, whatever
+                        # the altitude says
+                        close("landed", "slow_past_threshold", t)
+                        ep = None
                     elif ep["low_km"] <= 0 and t - ep["low_t"] > look_s:
                         close("left", "no_climb_past_threshold", ep["low_t"])
                         ep = None
@@ -334,6 +344,8 @@ def episodes(tg, doc, off, now=None, look_s=LOOK_S, gap_s=GAP_S):
             coming_down = run is not None and km_here > 0 and (
                 top - ft >= OPEN_DESCENT_FT
                 or (ft <= tg.GATE_ARR_ALT_FT and rate is not None and rate <= -tg.RATE_FPM))
+            if coming_down and cat in tg.GA_EXCLUDE_CATEGORIES:
+                coming_down = False
             if coming_down and (ep is None or run["start"] > ep["climbed"]):
                 if ep is not None:          # a new final ends the climbed-away one
                     ep["release"] = t

@@ -401,11 +401,29 @@ class Episodes(unittest.TestCase):
         pts = [pt(5 * i, -(14.0 - 0.25 * i), 450) for i in range(10)] + climb(50, -11.5, 450)
         self.assertEqual(eps_of(pts), [])
 
-    def test_rotorcraft_is_no_go_around(self):
+    def test_rotorcraft_is_no_final(self):
+        # helicopters set down anywhere (KJFK 2026-11-15 N84BL): no episode
         a = approach(0, 10.0, 0.2, cat="A7")
-        es = eps_of(a + climb(a[-1][0] + 5, 0.3, 150))
-        self.assertEqual(es[0]["outcome"], "go_around")
-        self.assertEqual(finals.go_arounds(tg, es), [])
+        self.assertEqual(eps_of(a + climb(a[-1][0] + 5, 0.3, 150, cat="A7")), [])
+
+    def test_slow_past_threshold_is_landed(self):
+        # a transponder that never says "ground" and keeps an altitude
+        # (KLAX 2026-11-13 N57111: 225 ft at 10 kt; its lowest point was past
+        # the threshold): down once slow
+        a = approach(0, 10.0, 0.2)
+        t = a[-1][0]
+        roll = [pt(t + 5 * i, 0.3 + 0.15 * i, 60, rate=0, gs=gs)
+                for i, gs in enumerate((130, 110, 90, 70, 55, 40, 25, 15))]
+        es = eps_of(a + roll + [pt(t + 60 + 30 * i, 1.5, 60, rate=0, gs=10) for i in range(30)])
+        self.assertEqual([(e["outcome"], e["reason"]) for e in es], [("landed", "slow_past_threshold")])
+        self.assertEqual(es[0]["t"], T0 + roll[4][0])
+
+    def test_fast_roll_then_climb_is_still_touch_and_go(self):
+        a = approach(0, 10.0, 0.2)
+        t = a[-1][0]
+        roll = [pt(t + 5 * i, 0.3 + 0.3 * i, "ground", rate=0, gs=120) for i in range(4)]
+        es = eps_of(a + roll + climb(t + 25, 1.6, 100))
+        self.assertEqual(es[0]["outcome"], "touch_and_go")
 
     def test_mlat_points_are_not_judged(self):
         a = approach(0, 10.0, 0.2)
