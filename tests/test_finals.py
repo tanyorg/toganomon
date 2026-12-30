@@ -438,6 +438,43 @@ class FinalsDoc(unittest.TestCase):
         self.assertIsNotNone(fj["finals"][0]["gate_t"])
 
 
+class ListsFrom(unittest.TestCase):
+    """lists_from: go-arounds.json and movements.json made from finals.json."""
+
+    def test_lists(self):
+        now = T0 + 3500
+        g1 = {"key": "abc|16|%d" % (T0 + 100), "hex": "abc", "rwy": "16", "outcome": "go_around", "t": T0 + 100,
+              "start": T0, "release": T0 + 300, "gate_t": T0 + 60, "low_ft": 158, "low_km": 0.7, "gs": 127,
+              "flight": "XYZ1", "final": True, "series": "abc|16|%d" % (T0 + 100), "series_n": 1}
+        land = {"key": "abc|16|%d" % (T0 + 1000), "hex": "abc", "rwy": "16", "outcome": "landed", "t": T0 + 1000,
+                "start": T0 + 800, "release": T0 + 1000, "gate_t": T0 + 950, "after": g1["key"], "final": True}
+        g1["next"] = land["key"]
+        hi = {"key": "def|34|%d" % (T0 + 200), "hex": "def", "rwy": "34", "outcome": "go_around", "t": T0 + 200,
+              "start": T0 + 50, "release": T0 + 400, "gate_t": None, "low_ft": 1500, "low_km": 6.0, "final": True,
+              "next": None}
+        fdoc = {"finals": [g1, hi, land, {"hex": "zzz", "rwy": "16", "outcome": "open", "t": T0 + 3400}]}
+        cur_moves = {"movements": [
+            {"t": T0 + 950, "kind": "arr", "rwy": "16", "hex": "abc", "src": "adsb", "reg": "JA000X", "type": "A20N"},
+            {"t": T0 + 250, "kind": "dep", "rwy": "34", "hex": "def", "src": "adsb"},      # inside its final: dropped
+            {"t": T0 + 3000, "kind": "dep", "rwy": "16", "hex": "ggg", "src": "adsb"},
+            {"t": T0 + 3100, "kind": "arr", "rwy": "16", "hex": "mmm", "src": "mlat"}]}
+        cur_gas = {"airport": {"icao": "RJFF"}, "links": [], "go_arounds": [
+            {"t": T0 + 95, "hex": "abc", "wind": {"dir": 140}, "qnh": 1025.0}]}
+        gdoc, mdoc = finals.lists_from(fdoc, cur_moves, cur_gas, now, 1000)
+        self.assertEqual((gdoc["schema"], gdoc["airport"]), (2, {"icao": "RJFF"}))
+        by = {g["hex"]: g for g in gdoc["go_arounds"]}
+        self.assertEqual((by["abc"]["outcome"]["status"], by["abc"]["missed"], by["abc"]["climb_after_s"],
+                          by["abc"]["wind"], by["abc"]["reg"]), ("landed", None, 40, {"dir": 140}, "JA000X"))
+        self.assertEqual((by["def"]["outcome"]["status"], by["def"]["missed"]), ("pending", {"low_ft": 1500, "km": 6.0}))
+        kinds = sorted((m["kind"], m["hex"], m["src"]) for m in mdoc["movements"])
+        self.assertEqual(kinds, [("arr", "abc", "adsb"), ("arr", "mmm", "mlat"), ("dep", "ggg", "adsb"),
+                                 ("ga", "abc", "adsb"), ("ga", "def", "adsb")])
+        arr = next(m for m in mdoc["movements"] if m["kind"] == "arr" and m["hex"] == "abc")
+        self.assertEqual((arr["gate_t"], arr["decided"]), (T0 + 950, True))
+        later = finals.lists_from(fdoc, cur_moves, cur_gas, T0 + 200 + finals.AFTER_S + 10, 1000)[0]
+        self.assertEqual({g["hex"]: g["outcome"]["status"] for g in later["go_arounds"]}["def"], "not_landed")
+
+
 class LiveWindow(unittest.TestCase):
     """A stateless live run recomputes every minute from the last 30 minutes:
     a decided episode must keep its key from one run to the next."""

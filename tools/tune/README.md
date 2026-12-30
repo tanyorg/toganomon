@@ -273,3 +273,18 @@ tools/tune/compare_shadow.py --shadow finals-shadow.jsonl \
 It counts, per runway end, the current ADS-B arrivals that were not
 go-arounds against the shadow's landed episodes, and lists the go-arounds
 and arrivals only one side has (same hex within 300 s is one event).
+
+## compare_lists.py: the lists made from finals.json against the current ones
+
+With `[finals] shadow`, toganomon also writes `go-arounds-shadow.json` and
+`movements-shadow.json` next to the state: the console's two lists made
+from `finals.json`, in the readers' own shape. `compare_lists.py` puts them
+beside the current `go-arounds.json` and `movements.json`: the arrivals,
+go-arounds and departures only one side has, the go-arounds whose outcome
+or missed differs, and how the arrival times compare (`t`, and `gate_t`,
+the current detection's arrival time). Callsigns, hex, times and runway
+ends only.
+
+    tools/tune/compare_lists.py --movements movements.json --go-arounds go-arounds.json \
+        --shadow-movements movements-shadow.json --shadow-go-arounds go-arounds-shadow.json
+

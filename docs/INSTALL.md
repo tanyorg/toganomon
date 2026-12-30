@@ -292,7 +292,10 @@ says how it ended and why, when that became final (`final`, `final_t`),
 the time it came into the arrival gate (`gate_t`, the current detection's
 arrival time) and, for a go-around, the final that came next (`next`) and
 its place among repeated ones (`series`, `series_n`). It is not served
-yet: the go-around and movement lists will be made from it in 1.0.
+yet: the go-around and movement lists will be made from it in 1.0. Until
+then the shadow writes those two lists made from it as
+`go-arounds-shadow.json` and `movements-shadow.json` beside it, to be
+compared with the served ones (`tools/tune/compare_lists.py`).
 
 
 ### `[stats]` (defaults)
