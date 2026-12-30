@@ -1280,7 +1280,7 @@ def update_finals_shadow(state, snapshot, alt_offset, out_path,
     write_atomic(fj_path, json.dumps(fdoc, separators=(",", ":"), ensure_ascii=False) + "\n")
     # the lists made from it, beside the current ones (the last run's) to compare
     gdoc, mdoc = finals.lists_from(fdoc, _read_json(MOVES_OUT) if MOVES_OUT else None,
-                                   _read_json(GA_OUT) if GA_OUT else None, now, GATE_ARR_ALT_FT)
+                                   _read_json(GA_OUT) if GA_OUT else None, now)
     base = os.path.dirname(out_path)
     write_atomic(os.path.join(base, "go-arounds-shadow.json"), json.dumps(gdoc, separators=(",", ":"), ensure_ascii=False) + "\n")
     write_atomic(os.path.join(base, "movements-shadow.json"), json.dumps(mdoc, separators=(",", ":"), ensure_ascii=False) + "\n")

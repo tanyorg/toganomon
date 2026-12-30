@@ -289,8 +289,9 @@ that landed, the angle it measured (`approach_deg`).
 The shadow also keeps `finals.json` next to the state: the last day's
 finals, one entry each (`"schema": 2`), the ones still open last. Each
 says how it ended and why, when that became final (`final`, `final_t`),
-the time it came into the arrival gate (`gate_t`, the current detection's
-arrival time) and, for a go-around, the final that came next (`next`) and
+the time the current detection counted it as an arrival in the gate
+(`gate_t`, by the same test; none for a go-around given up before the
+gate, which the lists call a missed approach) and, for a go-around, the final that came next (`next`) and
 its place among repeated ones (`series`, `series_n`). It is not served
 yet: the go-around and movement lists will be made from it in 1.0. Until
 then the shadow writes those two lists made from it as

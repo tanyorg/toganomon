@@ -481,23 +481,25 @@ def link_after(eps, last_ga=None, now=None):
 
 
 def gate_time(tg, doc, e, off):
-    """When episode e first came into its runway end's arrival gate (GATE_ARR_ALT_FT
-    and below, gate_km before the threshold or nearer, within gate_cross_km
-    of the centre line): the current detection's arrival time, kept as
-    "gate_t" beside the episode's own times. None when it never did."""
-    ts, rw = doc.get("timestamp"), tg.runway_of(e["rwy"])
-    if not _num(ts) or rw is None:
+    """When episode e was first counted as an arrival in its runway end's
+    gate by the current detection's own test (classify_point: the gate,
+    its height, the track and the descent), inside the episode: the
+    current detection's arrival time, kept as "gate_t" beside the
+    episode's own times. None when it never was (a go-around given up
+    before the gate: the current detection's missed approach)."""
+    ts = doc.get("timestamp")
+    if not _num(ts):
         return None
-    near_km = gate_km(tg, e["rwy"])
-    for p in doc.get("trace") or []:
-        if not (isinstance(p, list) and len(p) > 5 and _num(p[0]) and _num(p[1]) and _num(p[2])) or tg.is_mlat(p):
+    for p in tg.fill_tracks(doc.get("trace")):
+        if not (isinstance(p, list) and p and _num(p[0])) or tg.is_mlat(p):
             continue
         t = ts + p[0]
-        if t < e["start"] - 5 or t > e["t"] + 1:
+        if t < e["start"] - 5:
             continue
-        ft = 0.0 if p[3] == "ground" else (p[3] + off if _num(p[3]) else None)
-        before, cross, _ = end_frame(tg, p, rw, e["rwy"])
-        if ft is not None and ft <= tg.GATE_ARR_ALT_FT and before <= near_km and cross <= rw["gate_cross_km"]:
+        if t > e["t"] + 1:
+            break
+        hit = tg.classify_point(p, off)
+        if hit and hit[0] == "arr" and hit[1] == e["rwy"]:
             return t
     return None
 
@@ -702,7 +704,7 @@ def ga_outcome(r, by_key, now):
     return {"status": "pending"}
 
 
-def lists_from(fdoc, cur_moves, cur_gas, now, gate_alt_ft, keep_s=FINALS_KEEP_S):
+def lists_from(fdoc, cur_moves, cur_gas, now, keep_s=FINALS_KEEP_S):
     """(go-arounds doc, movements doc) made from finals.json document fdoc;
     cur_moves / cur_gas: the current movements.json / go-arounds.json
     documents (departures, MLAT rows, registrations and the go-arounds'
@@ -727,8 +729,8 @@ def lists_from(fdoc, cur_moves, cur_gas, now, gate_alt_ft, keep_s=FINALS_KEEP_S)
                           "reason": r.get("reason")})
         elif r["outcome"] in GA_KINDS:
             gid = f"{r['hex']}-{int(r['t'])}"
-            high = _num(r.get("low_ft")) and r["low_ft"] > gate_alt_ft
-            missed = {"low_ft": r["low_ft"], "km": r.get("low_km")} if high else None
+            # missed: given up before the gate (never counted there), as now
+            missed = {"low_ft": r.get("low_ft"), "km": r.get("low_km")} if r.get("gate_t") is None else None
             cur = next((g for g in cgas if g.get("hex") == r["hex"] and abs(g["t"] - r["t"]) <= LIST_MATCH_S), {})
             out = ga_outcome(r, by_key, now)
             gas.append({"id": gid, "t": r["t"], "arr_t": r.get("gate_t"), "hex": r["hex"], "flight": r.get("flight"),
