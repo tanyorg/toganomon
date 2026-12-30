@@ -480,7 +480,30 @@ def link_after(eps, last_ga=None, now=None):
     return eps
 
 
-def shadow_run(tg, docs, off, now, emitted, window_s=1800, look_s=LOOK_S, last_ga=None, glide=None):
+def gate_time(tg, doc, e, off):
+    """When episode e first came into its runway end's arrival gate (GATE_ARR_ALT_FT
+    and below, gate_km before the threshold or nearer, within gate_cross_km
+    of the centre line): the current detection's arrival time, kept as
+    "gate_t" beside the episode's own times. None when it never did."""
+    ts, rw = doc.get("timestamp"), tg.runway_of(e["rwy"])
+    if not _num(ts) or rw is None:
+        return None
+    near_km = gate_km(tg, e["rwy"])
+    for p in doc.get("trace") or []:
+        if not (isinstance(p, list) and len(p) > 5 and _num(p[0]) and _num(p[1]) and _num(p[2])) or tg.is_mlat(p):
+            continue
+        t = ts + p[0]
+        if t < e["start"] - 5 or t > e["t"] + 1:
+            continue
+        ft = 0.0 if p[3] == "ground" else (p[3] + off if _num(p[3]) else None)
+        before, cross, _ = end_frame(tg, p, rw, e["rwy"])
+        if ft is not None and ft <= tg.GATE_ARR_ALT_FT and before <= near_km and cross <= rw["gate_cross_km"]:
+            return t
+    return None
+
+
+def shadow_run(tg, docs, off, now, emitted, window_s=1800, look_s=LOOK_S, last_ga=None, glide=None,
+               opens=None):
     """One live run in shadow mode: the episodes of each doc (hex -> trace
     doc) in the last window_s, recomputed from scratch, and the decided
     ones not emitted before (emitted: key string -> decision time, updated
@@ -490,7 +513,9 @@ def shadow_run(tg, docs, off, now, emitted, window_s=1800, look_s=LOOK_S, last_g
     last_ga carries the go-arounds between runs). glide: runway end ->
     {"deg", "src"} (drift_angles); each record says the angle its end was
     judged with ("glide_deg", "glide_src": fixed, drift or default) and a
-    long final that landed its own measured angle ("approach_deg")."""
+    long final that landed its own measured angle ("approach_deg"), and
+    "gate_t" (gate_time). opens: a list the episodes still open are added
+    to (the same fields, no key), for finals_doc."""
     glide = glide or {}
     angles = {end: g["deg"] for end, g in glide.items()}
     out = []
@@ -501,6 +526,10 @@ def shadow_run(tg, docs, off, now, emitted, window_s=1800, look_s=LOOK_S, last_g
         for e in episodes(tg, sub, off, now=now, look_s=look_s, angles=angles):
             k = key(e)
             if k is None:
+                if opens is not None and e.get("outcome") == "open":
+                    g = glide.get(e["rwy"]) or {"deg": GLIDE_DEFAULT_DEG, "src": "default"}
+                    opens.append(dict({f: v for f, v in e.items() if not f.startswith("_")}, look_s=look_s,
+                                      glide_deg=g["deg"], glide_src=g["src"], gate_t=gate_time(tg, sub, e, off)))
                 continue
             ks = "%s|%s|%d" % k
             if ks in emitted:
@@ -512,6 +541,7 @@ def shadow_run(tg, docs, off, now, emitted, window_s=1800, look_s=LOOK_S, last_g
             a = approach_angle(tg, sub, e, off)
             if a is not None:
                 r["approach_deg"] = round(a, 3)
+            r["gate_t"] = gate_time(tg, sub, e, off)
             out.append(r)
     for ks in [ks for ks, t in emitted.items() if not isinstance(t, (int, float)) or t < now - 2 * window_s]:
         del emitted[ks]
@@ -602,4 +632,49 @@ def drift_angles(drift, now, fixed=None):
     for end, deg in fixed.items():
         out[end] = {"deg": deg, "src": "fixed", "n": 0}
     return out, logs
+
+
+# ---------- finals.json: the last day's finals, the one source for the lists ----------
+
+FINALS_SCHEMA = 2
+FINALS_KEEP_S = 86400
+
+
+def finals_doc(prev, new, opens, now, keep_s=FINALS_KEEP_S):
+    """The finals.json document: the decided episodes of the last keep_s
+    (prev's, then the new records, one per key) and the ones still open
+    (opens, as this run sees them), oldest first, each with "final" (false
+    while a landing by loss waits for final_t, and for open ones), "next"
+    (the episode whose "after" names it), "series" (the key of the first
+    go-around of its chain) and "series_n" (its place in the chain); a
+    go-around with no next yet has "next": null."""
+    rows = {}
+    for r in (prev or {}).get("finals", []) if isinstance(prev, dict) else []:
+        if isinstance(r, dict) and r.get("key") and _num(r.get("t")) and now - r["t"] <= keep_s:
+            rows[r["key"]] = r
+    for r in new:
+        rows[r["key"]] = dict(r)
+    decided = sorted(rows.values(), key=lambda r: r["t"])
+    by_key = {r["key"]: r for r in decided}
+    for r in decided:
+        r.pop("next", None)
+        r["final"] = not (_num(r.get("final_t")) and r["final_t"] > now)
+    for r in decided:
+        prev_ga = by_key.get(r.get("after"))
+        # a go-around's next final: the first after it that is not left
+        # (a left final passes the link on, see link_after)
+        if prev_ga is not None and r["outcome"] != "left" and "next" not in prev_ga:
+            prev_ga["next"] = r["key"]
+        if r["outcome"] in GA_KINDS:
+            head = by_key.get(r.get("after"))
+            if head is not None and head["outcome"] in GA_KINDS:
+                r["series"], r["series_n"] = head.get("series", head["key"]), head.get("series_n", 1) + 1
+            else:
+                r["series"], r["series_n"] = r["key"], 1
+    for r in decided:
+        if r["outcome"] in GA_KINDS:
+            r.setdefault("next", None)
+    still = [dict(o, final=False) for o in opens]
+    return {"schema": FINALS_SCHEMA, "now": now, "window_s": keep_s,
+            "finals": decided + sorted(still, key=lambda r: r["t"])}
 

@@ -373,6 +373,71 @@ class GlideDrift(unittest.TestCase):
         self.assertAlmostEqual(drift["samples"]["16"][0][1], 3.3, delta=0.05)
 
 
+class FinalsDoc(unittest.TestCase):
+    """finals_doc and gate_time: finals.json, the last day's finals."""
+
+    def r(self, hx, outcome, t, after=None, final_t=None):
+        d = {"key": "%s|16|%d" % (hx, T0 + t), "hex": hx, "rwy": "16", "outcome": outcome, "t": T0 + t,
+             "final_t": T0 + (final_t if final_t is not None else t)}
+        if after:
+            d["after"] = after
+        return d
+
+    def test_next_series_and_final(self):
+        g1 = self.r("c", "go_around", 0)
+        left = self.r("c", "left", 300, after=g1["key"])
+        g2 = self.r("c", "go_around", 600, after=g1["key"])
+        land = self.r("c", "landed", 1200, after=g2["key"], final_t=1400)
+        other = self.r("d", "go_around", 100)
+        doc = finals.finals_doc(None, [land, g2, left, g1, other], [], T0 + 1300)
+        by = {x["key"]: x for x in doc["finals"]}
+        self.assertEqual(doc["schema"], 2)
+        self.assertEqual([x["t"] for x in doc["finals"]], sorted(x["t"] for x in doc["finals"]))
+        self.assertEqual(by[g1["key"]]["next"], g2["key"])           # the left one passes it on
+        self.assertEqual(by[g2["key"]]["next"], land["key"])
+        self.assertIsNone(by[other["key"]]["next"])
+        self.assertEqual([(by[k]["series"], by[k]["series_n"]) for k in (g1["key"], g2["key"])],
+                         [(g1["key"], 1), (g1["key"], 2)])
+        self.assertFalse(by[land["key"]]["final"])                   # waits for final_t
+        self.assertTrue(by[g1["key"]]["final"])
+        doc2 = finals.finals_doc(doc, [], [], T0 + 1500)
+        self.assertTrue({x["key"]: x for x in doc2["finals"]}[land["key"]]["final"])
+
+    def test_keeps_a_day_and_open_ones_last(self):
+        old, new = self.r("a", "landed", 0), self.r("b", "landed", 90000)
+        doc = finals.finals_doc(finals.finals_doc(None, [old], [], T0 + 10), [new], [{"hex": "e", "rwy": "16",
+                                "outcome": "open", "t": T0 + 89990}], T0 + 90010)
+        self.assertEqual([(x["hex"], x["final"]) for x in doc["finals"]], [("b", True), ("e", False)])
+
+    def test_gate_time_and_shadow_opens(self):
+        a = approach(0, 15.0, 0.6)
+        d, end = doc(a), T0 + a[-1][0]
+        es = finals.episodes(tg, d, 0.0, now=end + 900)
+        gt = finals.gate_time(tg, d, es[0], 0.0)
+        self.assertIsNotNone(gt)
+        self.assertLess(gt, end)
+        opens = []
+        out = finals.shadow_run(tg, {"abcdef": d}, 0.0, end + 30, {}, opens=opens)
+        self.assertEqual((out, [o["outcome"] for o in opens]), ([], ["open"]))
+
+    def test_update_finals_shadow_writes_finals_json(self):
+        import json
+        import tempfile
+        a = approach(0, 15.0, 0.6)
+        d, last = doc(a), a[-1]
+        end = T0 + last[0]
+        with tempfile.TemporaryDirectory() as tmp:
+            out = os.path.join(tmp, "finals-shadow.jsonl")
+            state = {}
+            for now in range(int(end) + 60, int(end) + 900, 60):
+                snap = {"now": now, "aircraft": [{"hex": "abcdef", "lat": last[1], "lon": last[2], "alt_baro": 200}]}
+                tg.update_finals_shadow(state, snap, 0.0, out, loader=lambda hx: d, recent_loader=lambda hx: None)
+            with open(os.path.join(tmp, "finals.json")) as f:
+                fj = json.load(f)
+        self.assertEqual([(x["outcome"], x["final"]) for x in fj["finals"]], [("landed", True)])
+        self.assertIsNotNone(fj["finals"][0]["gate_t"])
+
+
 class LiveWindow(unittest.TestCase):
     """A stateless live run recomputes every minute from the last 30 minutes:
     a decided episode must keep its key from one run to the next."""
