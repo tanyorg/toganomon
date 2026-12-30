@@ -41,8 +41,14 @@ class CompareLists(unittest.TestCase):
                                     ("sm", "movements", sm), ("sg", "go_arounds", sg)):
                 with open(p(name), "w") as f:
                     json.dump({"now": T + 2000, key: rows}, f)
-            self.assertEqual(cl.main(["--movements", p("m"), "--go-arounds", p("g"),
-                                      "--shadow-movements", p("sm"), "--shadow-go-arounds", p("sg")]), 0)
+            import contextlib
+            import io
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                self.assertEqual(cl.main(["--movements", p("m"), "--go-arounds", p("g"),
+                                          "--shadow-movements", p("sm"), "--shadow-go-arounds", p("sg")]), 0)
+            # the window starts at the first made arrival's gate time: the current one at T pairs
+            self.assertIn("arrivals (ADS-B): current 2, shadow 1", buf.getvalue())
 
 
 if __name__ == "__main__":
