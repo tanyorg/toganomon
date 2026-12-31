@@ -268,7 +268,10 @@ class Shadow(unittest.TestCase):
             with open(os.path.join(tmp, "ef", "trace_full_abcdef.json"), "w") as f:
                 json.dump(doc(pts), f)
             out = os.path.join(tmp, "finals-shadow.jsonl")
-            state = {}                          # far away now: only the rebuild can find it
+            # far away now: only the rebuild can find it; written before (a
+            # shadow before 1.0), it is still the state's
+            ga_t = next(e["t"] for e in finals.episodes(tg, doc(pts), 0.0, now=end + 3600) if e["outcome"] == "go_around")
+            state = {"finals_emitted": {"abcdef|16|%d" % round(ga_t): ga_t}}
             far = {"now": end + 4 * 3600, "aircraft": []}
             tg.update_finals_shadow(state, far, 0.0, out)
             self.assertEqual([r["outcome"] for r in state["finals"]], ["go_around"])

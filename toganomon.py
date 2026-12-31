@@ -1343,7 +1343,8 @@ def update_finals_shadow(state, snapshot, alt_offset, out_path,
         if isinstance(doc, dict):
             docs[hx] = dict(doc, icao=hx)
     emitted = state.get("finals_emitted")
-    if not isinstance(emitted, dict):
+    if not isinstance(emitted, dict) or rebuild:
+        # a rebuilt day is all new to the state (written or not before)
         emitted = state["finals_emitted"] = {}
     last_ga = state.get("finals_last_ga")
     if not isinstance(last_ga, dict):
