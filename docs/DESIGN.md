@@ -34,6 +34,7 @@ loses aircraft, from ADS-B positions only.
   (where the number came from) and §7 (how to check the change).
 - To change a judgement, read §4 first (the case that made the rule),
   then §1 (what the words mean).
+- To change how the console looks, read §8.
 
 ## 1. What the words mean, and what they do not
 
@@ -428,3 +429,48 @@ OpenStreetMap) for owners to use as a reference when they set up their
 own airport; a map is not support. An airport added by its owner from a
 `make_airports.py` draft is the owner's to check, with `--check-runways`
 and `tune_airport.py`.
+
+## 8. How it looks, and why
+
+The console is an instrument panel, not a web page. Each colour, button
+and gap must have a reason that can be said; what has none is taken away.
+
+### Colours
+
+The ground is black (dark grey): text and colours stand out on it, and it
+does not glare at night. Text is white, labels grey. A colour means one
+thing wherever it appears (TRACK 3D's own colours are still being brought
+in line; a track coloured by height is a scale, not one of these):
+
+| Colour | Means |
+|---|---|
+| Blue | an arrival; descending |
+| Green | a departure; climbing |
+| Amber | caution: a go-around, a route that does not fit, a report getting old |
+| Red | data stopped (a report or the aircraft feed); a gust |
+| Purple | MLAT: listed, never counted, never judged (§3) |
+| Orange | the wind (RWY/WIND's arrow and sector) |
+
+Anything else is white or grey. A colour that appears means something is
+there to see; a screen in colour everywhere would hide it.
+
+### Type
+
+Values (times, heights, callsigns, counts) are monospaced, so digits line
+up and a change can be followed down a column. Labels and headings use a
+proportional face, so a heading and what it heads tell apart at a glance.
+
+### Buttons
+
+A button is a separate key with rounded corners, as on a flight deck, not
+a joined bar. A key that is on, or the one chosen of several, is **white
+on green** (`#238636`): the convention of the Boeing 787 flight deck,
+where a selected key lights green. The green is darker than the
+departures' green so the white text reads. A key that is off is dim.
+This holds for the ground switch (tar1090 / 3D MAP / Cockpit), the
+window buttons (an open window) and TRACK 3D's switches (FOLLOW, LABELS,
+WIND, MLAT, AIRPORTS, TOUR, COVERAGE, COCKPIT). Two ways of looking at
+the same thing are one key, not two to choose from: TRACK 3D's 3D / 2D
+key names the view in use and switches it, so its state is read in one
+place.
+
