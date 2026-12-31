@@ -48,6 +48,8 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
+sys.path.insert(0, ROOT)                    # the modules toganomon.py imports
+import common  # noqa: E402
 import legacy012  # noqa: E402  (0.12's go-arounds, for the reports)
 
 MIN_PASSES = 30          # fewer: keep the entry's track and centre
@@ -115,7 +117,7 @@ def qnh_series(tg, path):
                 t = parse_iso(parts[0])
             except ValueError:
                 continue
-            q = tg.parse_metar_qnh(parts[1], t)
+            q = tg.airport.parse_metar_qnh(parts[1], t)
             if q is not None:
                 out.append((t, q))
     return sorted(out)
@@ -524,7 +526,7 @@ def tune(icao, traces, metar=None, airports=None, answer=None, min_passes=MIN_PA
             if win[0] <= m[0] <= win[1]:
                 for c in (counts.setdefault(m[2], {"arr": 0, "dep": 0}), totals.setdefault(m[2], {"arr": 0, "dep": 0})):
                     c[m[1]] += 1
-                if tg.move_src(m) == "mlat":
+                if common.move_src(m) == "mlat":
                     mlat[m[1]] += 1
         day = {"dir": d, "label": iso(win[0])[:10], "window": win, "traces": len(docs), "counts": counts, "mlat": mlat,
                "go_arounds": [g for g in legacy012.find_go_arounds(tg, moves, missed) if win[0] <= g["t"] <= win[1]],

@@ -24,6 +24,7 @@ sys.path.insert(0, os.path.join(HERE, ".."))     # the modules toganomon.py impo
 spec = importlib.util.spec_from_file_location("toganomon", os.path.join(HERE, "..", "toganomon.py"))
 cs = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(cs)
+import history  # noqa: E402
 import gates  # noqa: E402
 import airport  # noqa: E402
 import common  # noqa: E402
@@ -58,7 +59,7 @@ def summary(st, now, events=None):
     """summary.json of a state (its finals events, events_of when not given)."""
     st.setdefault("aircraft", {})
     st.setdefault("started", T0)
-    return cs.summary_from(st, events_of(st, now) if events is None else list(events), now)
+    return history.summary_from(st, events_of(st, now) if events is None else list(events), now)
 
 
 def events_of(st, now, rebuild=True):
@@ -77,7 +78,7 @@ def finals_rows(moves, now):
     arrival without one a landing; each after the go-around before it."""
     rows, last = [], None
     for i, m in enumerate(moves):
-        if m[1] != "arr" or cs.move_src(m) == "mlat":      # MLAT is never judged
+        if m[1] != "arr" or common.move_src(m) == "mlat":      # MLAT is never judged
             continue
         nxt = next((d for d in moves[i + 1:] if d[1] == "dep" and d[3] == m[3] and 0 < d[0] - m[0] <= 600), None)
         t = nxt[0] if nxt else m[0]
@@ -306,18 +307,18 @@ class Movements(unittest.TestCase):
         moves += [[now - 90, "arr", "23", "b"], [now - 1500, "arr", "23", "c"]]
         moves += [[now - 60 * i - 30, "dep", "16R", "d"] for i in range(6)]
         moves += [[now - 70 * i - 20, "dep", "16L", "e"] for i in range(5)]
-        self.assertEqual(cs.runways_in_use(moves, now), {"arr": ["22", "23"], "dep": ["16R", "16L"]})
+        self.assertEqual(history.runways_in_use(moves, now), {"arr": ["22", "23"], "dep": ["16R", "16L"]})
         # a stray pass next to a busy runway, and older movements, are left out
         moves = [[now - 60 * i, "arr", "04", "a"] for i in range(15)] + [[now - 100, "arr", "13R", "b"]]
-        moves += [[now - cs.RUNWAYS_RECENT_S - 1, "dep", "31L", "c"]]
-        self.assertEqual(cs.runways_in_use(moves, now), {"arr": ["04"], "dep": []})
+        moves += [[now - history.RUNWAYS_RECENT_S - 1, "dep", "31L", "c"]]
+        self.assertEqual(history.runways_in_use(moves, now), {"arr": ["04"], "dep": []})
         # a quiet half hour: one movement each is enough; the latest first on a tie
         moves = [[now - 600, "arr", "27", "a"], [now - 300, "arr", "09", "b"]]
-        self.assertEqual(cs.runways_in_use(moves, now)["arr"], ["09", "27"])
+        self.assertEqual(history.runways_in_use(moves, now)["arr"], ["09", "27"])
         # a change of direction on one runway: the end used last only, per kind
         moves = [[now - 60 * i - 600, "arr", "34", "a"] for i in range(5)] + [[now - 120, "arr", "16", "b"]]
         moves += [[now - 200, "dep", "34", "c"]]
-        self.assertEqual(cs.runways_in_use(moves, now), {"arr": ["16"], "dep": ["34"]})
+        self.assertEqual(history.runways_in_use(moves, now), {"arr": ["16"], "dep": ["34"]})
 
     def test_hex_in_file_names(self):
         # only readsb's form becomes part of a path: 6 hex digits, ~ for non-ICAO
@@ -553,26 +554,26 @@ class GoAround(unittest.TestCase):
                  [t, "arr", "16", "86d200", "ANA256", 140, "A3"],
                  [t + 30, "arr", "34", "abcdef", None, None, None],
                  [t + 90, "arr", "34", "123456"]]        # an older state: five or four fields
-        known = {cs.movement_key(moves[1])}
-        self.assertEqual(cs.movement_lines(moves, known), [
+        known = {history.movement_key(moves[1])}
+        self.assertEqual(history.movement_lines(moves, known), [
             "2026-11-13T08:00:30Z\tarr\t34\tabcdef\t-\t-\t-\tadsb\n",
             "2026-11-13T08:01:00Z\tdep\t16\t86d200\tANA256\t150\tA3\tadsb\n",
             "2026-11-13T08:01:30Z\tarr\t34\t123456\t-\t-\t-\tadsb\n",
         ])
-        self.assertEqual(cs.movement_lines(moves, {cs.movement_key(m) for m in moves}), [])
+        self.assertEqual(history.movement_lines(moves, {history.movement_key(m) for m in moves}), [])
 
     def test_log_line(self):
         t = calendar.timegm((2026, 11, 14, 2, 25, 0))
-        self.assertEqual(cs.log_line({"t": t, "hex": "86d200", "flight": "ANA256", "rwy": "16"}),
+        self.assertEqual(history.log_line({"t": t, "hex": "86d200", "flight": "ANA256", "rwy": "16"}),
                          "2026-11-14T02:25:00Z\tANA256\t16\t86d200\n")
-        self.assertEqual(cs.log_line({"t": t, "hex": "86d200", "flight": None, "rwy": "16"}),
+        self.assertEqual(history.log_line({"t": t, "hex": "86d200", "flight": None, "rwy": "16"}),
                          "2026-11-14T02:25:00Z\t-\t16\t86d200\n")
 
     def test_logged_once_and_summarised(self):
         st = cs.load_state("/nonexistent", T0)
         gates.record_movements(st, "abcdef", gates.detect_movements(self.go_around_doc()), T0 + 300)
         ga = events_of(st, T0 + 360)
-        lines = cs.log_line(next(r for r in st["finals"] if r["outcome"] == "go_around")).splitlines()
+        lines = history.log_line(next(r for r in st["finals"] if r["outcome"] == "go_around")).splitlines()
         self.assertTrue(lines[0].endswith("\tHGB308\t16\tabcdef"))
         s = summary(st, T0 + 360, ga)
         self.assertEqual(s["go_arounds"], 1)
@@ -591,20 +592,20 @@ class GoAround(unittest.TestCase):
         ga = {"t": T0, "hex": "abcdef", "flight": "HGB308", "rwy": "16"}
         with tempfile.TemporaryDirectory() as d:
             p = os.path.join(d, "ga.log")
-            self.assertTrue(cs.write_ga_log(p, [], "now"))
+            self.assertTrue(history.write_ga_log(p, [], "now"))
             self.assertFalse(os.path.exists(p))                 # nothing new, not even opened
-            self.assertTrue(cs.write_ga_log(p, [ga], "now"))
+            self.assertTrue(history.write_ga_log(p, [ga], "now"))
             with open(p) as f:
-                self.assertEqual(f.read(), cs.log_line(ga))
+                self.assertEqual(f.read(), history.log_line(ga))
             err, sys.stderr = sys.stderr, io.StringIO()
             try:
-                ok = cs.write_ga_log(os.path.join(d, "no", "ga.log"), [ga], "now")
+                ok = history.write_ga_log(os.path.join(d, "no", "ga.log"), [ga], "now")
                 out = sys.stderr.getvalue()
             finally:
                 sys.stderr = err
             self.assertFalse(ok)
             self.assertIn("cannot write", out)
-            self.assertTrue(out.endswith(cs.log_line(ga)))     # the line itself, not lost
+            self.assertTrue(out.endswith(history.log_line(ga)))     # the line itself, not lost
 
 def path(t0, legs, hx="71c510", flight="AAR132"):
     """A trace along RJFF's 16 final from (along km, alt ft) waypoints, one
@@ -657,9 +658,9 @@ class MlatMode(unittest.TestCase):
         s = summary(st, T0 + 300, ev)
         self.assertEqual((s["arrivals"], s["departures"], s["arrivals_mlat"], s["departures_mlat"], s["go_arounds"]),
                          (0, 0, 1, 1, 0))
-        rows = cs.public_movements_from(ev, T0 + 300)["movements"]
+        rows = history.public_movements_from(ev, T0 + 300)["movements"]
         self.assertEqual([(r["kind"], r["src"]) for r in rows], [("dep", "mlat"), ("arr", "mlat")])
-        self.assertTrue(cs.movement_lines(st["movements"], set())[0].endswith("\tmlat\n"))
+        self.assertTrue(history.movement_lines(st["movements"], set())[0].endswith("\tmlat\n"))
         # MLAT is never judged: no final of its own
         self.assertEqual(finals.episodes(self.doc(), 0.0, now=T0 + 900), [])
         # ADS-B is untouched
@@ -678,8 +679,8 @@ class MlatMode(unittest.TestCase):
         self.assertEqual(sorted(gates.candidates(snap)), ["8681b7", "86dd00"])
 
     def test_older_movements_read_as_adsb(self):
-        self.assertEqual(cs.move_src([T0, "arr", "16", "abcdef", None, None, None, False]), "adsb")
-        self.assertEqual(cs.move_src([T0, "arr", "16", "abcdef"]), "adsb")
+        self.assertEqual(common.move_src([T0, "arr", "16", "abcdef", None, None, None, False]), "adsb")
+        self.assertEqual(common.move_src([T0, "arr", "16", "abcdef"]), "adsb")
 
     def test_config_value(self):
         self.assertIs(cs.parse_config({"airport": {"icao": "RJFF"}})["candidates"]["mlat"], True)
@@ -804,10 +805,10 @@ class MissedApproach(unittest.TestCase):
         doc = path(T0, [(0, -15.0, 2500), (120, -7.5, 1050), (200, -5.0, 2700)])
         ga, = finals.go_arounds(finals.episodes(doc, 0.0, now=T0 + 900))
         row = dict(ga, key="71c510|16|%d" % round(ga["t"]), gate_t=finals.gate_time(doc, ga, 0.0))
-        h = cs.update_history([], {"movements": [], "finals": [row]}, T0 + 300, None, lambda hx: doc)
+        h = history.update_history([], {"movements": [], "finals": [row]}, T0 + 300, None, lambda hx: doc)
         self.assertEqual(h[0]["missed"], {"low_ft": ga["low_ft"], "km": ga["low_km"]})
         self.assertIsNone(h[0]["climb_after_s"])
-        pub = cs.public_history(h, T0 + 300)["go_arounds"][0]
+        pub = history.public_history(h, T0 + 300)["go_arounds"][0]
         self.assertEqual((pub["missed"], pub["kind"]), (h[0]["missed"], "go_around"))
 
     def test_a_missed_approach_climb_into_the_gate_is_no_departure(self):
@@ -834,24 +835,24 @@ class MissedApproach(unittest.TestCase):
 
 class Wind(unittest.TestCase):
     def test_parse_metar_wind(self):
-        w = cs.parse_metar_wind("RJFF 130800Z 33018G28KT 290V360 9999 FEW030 18/10 Q1021\n")
+        w = airport.parse_metar_wind("RJFF 130800Z 33018G28KT 290V360 9999 FEW030 18/10 Q1021\n")
         self.assertEqual((w["dir"], w["spd"], w["gust"], w["unit"]), (330, 18, 28, "kt"))
         self.assertTrue(w["raw"].startswith("RJFF 130800Z"))
-        self.assertEqual(cs.parse_metar_wind("RJFF 130800Z VRB02KT CAVOK 18/10 Q1021")["dir"], None)
-        self.assertEqual(cs.parse_metar_wind("RJFF 130800Z 00000KT CAVOK")["spd"], 0)
-        self.assertIsNone(cs.parse_metar_wind("RJFF 130800Z 9999 FEW030"))
-        self.assertIsNone(cs.parse_metar_wind(None))
+        self.assertEqual(airport.parse_metar_wind("RJFF 130800Z VRB02KT CAVOK 18/10 Q1021")["dir"], None)
+        self.assertEqual(airport.parse_metar_wind("RJFF 130800Z 00000KT CAVOK")["spd"], 0)
+        self.assertIsNone(airport.parse_metar_wind("RJFF 130800Z 9999 FEW030"))
+        self.assertIsNone(airport.parse_metar_wind(None))
 
     def test_wind_components(self):
         # 18 kt from 330 on runway 34 (330.3 true): all headwind
-        self.assertEqual(cs.wind_components({"dir": 330, "spd": 18}, "34"), {"head": 18, "cross": 0, "from": None})
+        self.assertEqual(airport.wind_components({"dir": 330, "spd": 18}, "34"), {"head": 18, "cross": 0, "from": None})
         # same wind on 16: all tailwind
-        self.assertEqual(cs.wind_components({"dir": 330, "spd": 18}, "16")["head"], -18)
+        self.assertEqual(airport.wind_components({"dir": 330, "spd": 18}, "16")["head"], -18)
         # 90 deg right of runway 34's track
-        self.assertEqual(cs.wind_components({"dir": 60, "spd": 10}, "34"), {"head": 0, "cross": 10, "from": "R"})
-        self.assertEqual(cs.wind_components({"dir": 240, "spd": 10}, "34")["from"], "L")
-        self.assertIsNone(cs.wind_components({"dir": None, "spd": 3}, "34"))
-        self.assertIsNone(cs.wind_components(None, "16"))
+        self.assertEqual(airport.wind_components({"dir": 60, "spd": 10}, "34"), {"head": 0, "cross": 10, "from": "R"})
+        self.assertEqual(airport.wind_components({"dir": 240, "spd": 10}, "34")["from"], "L")
+        self.assertIsNone(airport.wind_components({"dir": None, "spd": 3}, "34"))
+        self.assertIsNone(airport.wind_components(None, "16"))
 
 
 class History(unittest.TestCase):
@@ -866,7 +867,7 @@ class History(unittest.TestCase):
         g = st["finals"][0]
         st["finals"].append(dict(g, t=g["t"] + 1200, key="789288|34|%d" % (g["t"] + 1200)))
         reads = []
-        h = cs.update_history([], st, T0 + 1500, None, lambda hx: reads.append(hx) or self.doc(T0 + 1500))
+        h = history.update_history([], st, T0 + 1500, None, lambda hx: reads.append(hx) or self.doc(T0 + 1500))
         self.assertEqual(len(h), 2)
         self.assertEqual(reads, ["789288"])
 
@@ -876,7 +877,7 @@ class History(unittest.TestCase):
 
     def test_new_entry_with_fresh_metar(self):
         st = self.ga_state()
-        h = cs.update_history([], st, T0 + 120, "RJFF 130400Z 33018G28KT 9999", lambda hx: self.doc(T0 + 120))
+        h = history.update_history([], st, T0 + 120, "RJFF 130400Z 33018G28KT 9999", lambda hx: self.doc(T0 + 120))
         self.assertEqual(len(h), 1)
         e = h[0]
         self.assertEqual((e["id"], e["flight"], e["rwy"], e["climb_after_s"]), (f"789288-{int(T0 + 65)}", "HGB308", "34", 65))
@@ -886,180 +887,180 @@ class History(unittest.TestCase):
         self.assertIsNone(e["qnh"])
         self.assertFalse(e["done"])
         # track starts TRACK_BEFORE_S before the approach and is thinned
-        self.assertEqual(e["track_from"], T0 - cs.TRACK_BEFORE_S)
+        self.assertEqual(e["track_from"], T0 - history.TRACK_BEFORE_S)
         self.assertEqual(e["track"][0][0], 0)
-        self.assertTrue(all(b[0] - a[0] >= cs.TRACK_STEP_S for a, b in zip(e["track"], e["track"][1:])))
+        self.assertTrue(all(b[0] - a[0] >= history.TRACK_STEP_S for a, b in zip(e["track"], e["track"][1:])))
 
     def test_speed_and_category_are_kept(self):
         moves = [[T0, "arr", "34", "789288", "HGB308", 132, "A3"], [T0 + 65, "dep", "34", "789288", "HGB308", 140, "A3"]]
         st = {"started": T0, "aircraft": {}, "movements": moves, "finals": finals_rows(moves, T0 + 120)}
-        h = cs.update_history([], st, T0 + 120, None, lambda hx: None)
+        h = history.update_history([], st, T0 + 120, None, lambda hx: None)
         self.assertEqual((h[0]["gs"], h[0]["category"]), (132, "A3"))
-        self.assertEqual(cs.public_history(h, T0 + 120)["go_arounds"][0]["gs"], 132)
+        self.assertEqual(history.public_history(h, T0 + 120)["go_arounds"][0]["gs"], 132)
 
     def test_qnh_used_by_the_gate_is_kept(self):
-        h = cs.update_history([], self.ga_state(), T0 + 120, None, lambda hx: None, qnh=982.0)
+        h = history.update_history([], self.ga_state(), T0 + 120, None, lambda hx: None, qnh=982.0)
         self.assertEqual(h[0]["qnh"], 982.0)
-        self.assertEqual(cs.public_history(h, T0 + 120)["go_arounds"][0]["qnh"], 982.0)
+        self.assertEqual(history.public_history(h, T0 + 120)["go_arounds"][0]["qnh"], 982.0)
 
     def test_done_is_public(self):
         # consumers (e.g. a follow-up post) wait for the settled outcome and track
-        h = cs.update_history([], self.ga_state(), T0 + 120, None, lambda hx: None)
-        self.assertIs(cs.public_history(h, T0 + 120)["go_arounds"][0]["done"], False)
+        h = history.update_history([], self.ga_state(), T0 + 120, None, lambda hx: None)
+        self.assertIs(history.public_history(h, T0 + 120)["go_arounds"][0]["done"], False)
         h[0]["done"] = True
-        self.assertIs(cs.public_history(h, T0 + 120)["go_arounds"][0]["done"], True)
+        self.assertIs(history.public_history(h, T0 + 120)["go_arounds"][0]["done"], True)
 
     def test_old_go_around_gets_no_metar(self):
         st = self.ga_state()
-        h = cs.update_history([], st, T0 + 65 + cs.METAR_FRESH_S + 1, "RJFF 130400Z 33018KT", lambda hx: None)
+        h = history.update_history([], st, T0 + 65 + history.METAR_FRESH_S + 1, "RJFF 130400Z 33018KT", lambda hx: None)
         self.assertIsNone(h[0]["wind"])
         self.assertIsNone(h[0]["wind_rwy"])
 
     def test_landed_then_settled(self):
         st = self.ga_state([[T0 + 600, "arr", "34", "789288", "HGB308"]])
-        h = cs.update_history([], st, T0 + 700, None, lambda hx: self.doc(T0 + 300))  # trace_full lags
+        h = history.update_history([], st, T0 + 700, None, lambda hx: self.doc(T0 + 300))  # trace_full lags
         self.assertEqual(h[0]["outcome"], {"status": "landed", "t": T0 + 600, "rwy": "34"})
         self.assertFalse(h[0]["done"])
         n = len(h[0]["track"])
-        cs.update_history(h, st, T0 + 600 + cs.TRACK_AFTER_S + cs.SETTLE_S, None, lambda hx: self.doc())
+        history.update_history(h, st, T0 + 600 + history.TRACK_AFTER_S + history.SETTLE_S, None, lambda hx: self.doc())
         self.assertTrue(h[0]["done"])
         self.assertGreater(len(h[0]["track"]), n)
         # settled entries are left alone
         frozen = json.dumps(h)
-        cs.update_history(h, {"movements": []}, T0 + 99999, None, lambda hx: None)
+        history.update_history(h, {"movements": []}, T0 + 99999, None, lambda hx: None)
         self.assertEqual(json.dumps(h), frozen)
 
     def test_lagging_trace_full_delays_settling(self):
         st = self.ga_state([[T0 + 600, "arr", "34", "789288", "HGB308"]])
-        end = T0 + 600 + cs.TRACK_AFTER_S
-        h = cs.update_history([], st, end + cs.SETTLE_S, None, lambda hx: self.doc(T0 + 300))
+        end = T0 + 600 + history.TRACK_AFTER_S
+        h = history.update_history([], st, end + history.SETTLE_S, None, lambda hx: self.doc(T0 + 300))
         self.assertFalse(h[0]["done"])                 # trace_full stops before the landing
         n = len(h[0]["track"])
-        cs.update_history(h, st, end + cs.SETTLE_S + 300, None, lambda hx: self.doc())
+        history.update_history(h, st, end + history.SETTLE_S + 300, None, lambda hx: self.doc())
         self.assertTrue(h[0]["done"])                  # rewritten: settled with the whole track
         self.assertTrue(h[0]["track_full"])
         self.assertGreater(len(h[0]["track"]), n)
 
     def test_trace_that_never_reaches_the_end_settles_late(self):
         st = self.ga_state([[T0 + 600, "arr", "34", "789288", "HGB308"]])
-        end = T0 + 600 + cs.TRACK_AFTER_S
-        h = cs.update_history([], st, end + cs.SETTLE_MAX_S - 1, None, lambda hx: self.doc(T0 + 300))
+        end = T0 + 600 + history.TRACK_AFTER_S
+        h = history.update_history([], st, end + history.SETTLE_MAX_S - 1, None, lambda hx: self.doc(T0 + 300))
         self.assertFalse(h[0]["done"])
-        cs.update_history(h, st, end + cs.SETTLE_MAX_S, None, lambda hx: self.doc(T0 + 300))
+        history.update_history(h, st, end + history.SETTLE_MAX_S, None, lambda hx: self.doc(T0 + 300))
         self.assertTrue(h[0]["done"])
         self.assertFalse(h[0]["track_full"])
 
     def test_short_track_settled_by_the_old_rule_is_repaired_once(self):
         st = self.ga_state([[T0 + 600, "arr", "34", "789288", "HGB308"]])
-        end = T0 + 600 + cs.TRACK_AFTER_S
-        h = cs.update_history([], st, T0 + 700, None, lambda hx: self.doc(T0 + 300))
+        end = T0 + 600 + history.TRACK_AFTER_S
+        h = history.update_history([], st, T0 + 700, None, lambda hx: self.doc(T0 + 300))
         h[0]["done"] = True                            # as settled before track_full existed
         n = len(h[0]["track"])
-        cs.update_history(h, st, end + 3600, None, lambda hx: self.doc())
+        history.update_history(h, st, end + 3600, None, lambda hx: self.doc())
         self.assertGreater(len(h[0]["track"]), n)
         self.assertTrue(h[0]["track_full"])
 
         def no_read(hx):
             raise AssertionError("trace read again")
-        cs.update_history(h, st, end + 7200, None, no_read)
+        history.update_history(h, st, end + 7200, None, no_read)
 
     def test_old_short_track_is_left_when_the_trace_is_gone(self):
         st = self.ga_state([[T0 + 600, "arr", "34", "789288", "HGB308"]])
-        h = cs.update_history([], st, T0 + 700, None, lambda hx: self.doc(T0 + 300))
+        h = history.update_history([], st, T0 + 700, None, lambda hx: self.doc(T0 + 300))
         h[0]["done"] = True
         track = list(h[0]["track"])
 
         def no_read(hx):
             raise AssertionError("trace read after WINDOW_S")
-        cs.update_history(h, st, T0 + 600 + cs.TRACK_AFTER_S + common.WINDOW_S + 1, None, no_read)
+        history.update_history(h, st, T0 + 600 + history.TRACK_AFTER_S + common.WINDOW_S + 1, None, no_read)
         self.assertEqual((h[0]["track"], h[0]["track_full"]), (track, False))
 
     def test_second_go_around(self):
         st = self.ga_state([[T0 + 600, "arr", "34", "789288", "HGB308"], [T0 + 660, "dep", "34", "789288", "HGB308"]])
-        h = cs.update_history([], st, T0 + 700, None, lambda hx: None)
+        h = history.update_history([], st, T0 + 700, None, lambda hx: None)
         self.assertEqual([e["outcome"]["status"] for e in h], ["again", "pending"])
 
     def test_landing_that_turns_into_a_go_around_is_rejudged(self):
         st = self.ga_state([[T0 + 600, "arr", "34", "789288", "HGB308"]])
-        h = cs.update_history([], st, T0 + 620, None, lambda hx: None)
+        h = history.update_history([], st, T0 + 620, None, lambda hx: None)
         self.assertEqual(h[0]["outcome"]["status"], "landed")
         st["movements"].append([T0 + 660, "dep", "34", "789288", "HGB308"])
         st["finals"] = finals_rows(st["movements"], T0 + 700)      # that final ends in a climb after all
-        cs.update_history(h, st, T0 + 700, None, lambda hx: None)
+        history.update_history(h, st, T0 + 700, None, lambda hx: None)
         self.assertEqual(h[0]["outcome"]["status"], "again")
 
     def test_not_landed_after_an_hour(self):
         st = self.ga_state()
-        h = cs.update_history([], st, T0 + 65 + cs.OUTCOME_WAIT_S + 1, None, lambda hx: None)
-        self.assertEqual(h[0]["outcome"], {"status": "not_landed", "within_s": cs.OUTCOME_WAIT_S})
+        h = history.update_history([], st, T0 + 65 + history.OUTCOME_WAIT_S + 1, None, lambda hx: None)
+        self.assertEqual(h[0]["outcome"], {"status": "not_landed", "within_s": history.OUTCOME_WAIT_S})
 
     def test_state_lost_keeps_a_landing_already_found(self):
         st = self.ga_state([[T0 + 600, "arr", "34", "789288", "HGB308"]])
-        h = cs.update_history([], st, T0 + 620, None, lambda hx: None)
+        h = history.update_history([], st, T0 + 620, None, lambda hx: None)
         self.assertEqual(h[0]["outcome"]["status"], "landed")
         # rebooted before it settled: a new state, no movements from before
         new = {"started": T0 + 7200, "aircraft": {}, "movements": [], "go_arounds": []}
-        cs.update_history(h, new, T0 + 7260, None, lambda hx: None)
+        history.update_history(h, new, T0 + 7260, None, lambda hx: None)
         self.assertEqual(h[0]["outcome"], {"status": "landed", "t": T0 + 600, "rwy": "34"})
         self.assertTrue(h[0]["done"])
 
     def test_state_lost_while_pending_is_unknown_not_not_landed(self):
         st = self.ga_state()
-        h = cs.update_history([], st, T0 + 120, None, lambda hx: None)
+        h = history.update_history([], st, T0 + 120, None, lambda hx: None)
         self.assertEqual(h[0]["outcome"]["status"], "pending")
         new = {"started": T0 + 7200, "aircraft": {}, "movements": [], "go_arounds": []}
-        cs.update_history(h, new, T0 + 7260, None, lambda hx: None)
+        history.update_history(h, new, T0 + 7260, None, lambda hx: None)
         self.assertEqual(h[0]["outcome"], {"status": "unknown"})
 
     def test_state_lost_but_the_landing_rebuilt_from_traces_counts(self):
         st = self.ga_state()
-        h = cs.update_history([], st, T0 + 120, None, lambda hx: None)
+        h = history.update_history([], st, T0 + 120, None, lambda hx: None)
         # the state rebuilt from readsb's traces (Docker: they outlived it)
         moves = st["movements"] + [[T0 + 900, "arr", "34", "789288", "HGB308"]]
         new = {"started": T0 + 3000, "aircraft": {}, "movements": moves[2:], "finals": finals_rows(moves, T0 + 3000)}
-        cs.update_history(h, new, T0 + 3060, None, lambda hx: None)
+        history.update_history(h, new, T0 + 3060, None, lambda hx: None)
         self.assertEqual(h[0]["outcome"]["status"], "landed")
 
     def test_history_outlives_the_24h_state(self):
         st = self.ga_state()
-        h = cs.update_history([], st, T0 + 120, None, lambda hx: None)
-        cs.update_history(h, {"movements": [], "go_arounds": []}, T0 + 3 * 86400, None, lambda hx: None)
+        h = history.update_history([], st, T0 + 120, None, lambda hx: None)
+        history.update_history(h, {"movements": [], "go_arounds": []}, T0 + 3 * 86400, None, lambda hx: None)
         self.assertEqual(len(h), 1)
-        cs.update_history(h, st, T0 + 3 * 86400, None, lambda hx: None)
+        history.update_history(h, st, T0 + 3 * 86400, None, lambda hx: None)
         self.assertEqual(len(h), 1)   # not added twice
 
     def test_public_history_newest_first(self):
         hist = [{"id": "a", "t": 1, "done": True, "track_full": True}, {"id": "b", "t": 2, "done": False}]
-        out = cs.public_history(hist, 5)
+        out = history.public_history(hist, 5)
         self.assertEqual([g["id"] for g in out["go_arounds"]], ["b", "a"])
         self.assertNotIn("track_full", out["go_arounds"][1])   # internal
 
     def test_second_go_around_of_the_same_airframe(self):
         hist = [{"id": "a", "hex": "aaaaaa", "t": T0}, {"id": "b", "hex": "bbbbbb", "t": T0 + 60},
                 {"id": "c", "hex": "aaaaaa", "t": T0 + 1200}, {"id": "d", "hex": "aaaaaa", "t": T0 + 3000},
-                {"id": "e", "hex": "aaaaaa", "t": T0 + 3000 + cs.SAME_AIRFRAME_S + 1}]
-        self.assertEqual(cs.airframe_nth(hist), {"a": 1, "b": 1, "c": 2, "d": 3, "e": 1})
-        out = cs.public_history(hist, T0)["go_arounds"]
+                {"id": "e", "hex": "aaaaaa", "t": T0 + 3000 + history.SAME_AIRFRAME_S + 1}]
+        self.assertEqual(history.airframe_nth(hist), {"a": 1, "b": 1, "c": 2, "d": 3, "e": 1})
+        out = history.public_history(hist, T0)["go_arounds"]
         self.assertEqual([(g["id"], g["nth"]) for g in out], [("e", 1), ("d", 3), ("c", 2), ("b", 1), ("a", 1)])
         # the same airframe on another flight starts again at 1
         hist = [{"id": "a", "hex": "aaaaaa", "flight": "ANA1077", "t": T0},
                 {"id": "b", "hex": "aaaaaa", "flight": "ANA1278", "t": T0 + 1800},
                 {"id": "c", "hex": "aaaaaa", "flight": "ANA1278", "t": T0 + 2400}]
-        self.assertEqual(cs.airframe_nth(hist), {"a": 1, "b": 1, "c": 2})
+        self.assertEqual(history.airframe_nth(hist), {"a": 1, "b": 1, "c": 2})
 
     def test_extract_track_ground_and_bounds(self):
         C_LAT, C_LON = cs.airport.RUNWAYS[0]["lat"], cs.airport.RUNWAYS[0]["lon"]     # the track's origin
         doc = {"timestamp": T0, "trace": [
             [0, C_LAT, C_LON, "ground"], [3, C_LAT, C_LON, 100],
             [20, C_LAT, C_LON, 200], [40, None, None, 300], [500, C_LAT, C_LON, 400]]}
-        self.assertEqual(cs.extract_track(doc, T0, T0 + 100), [[0, 0.0, 0.0, 0], [20, 0.0, 0.0, 200]])
-        self.assertEqual(cs.extract_track(None, T0, T0 + 1), [])
+        self.assertEqual(history.extract_track(doc, T0, T0 + 100), [[0, 0.0, 0.0, 0], [20, 0.0, 0.0, 200]])
+        self.assertEqual(history.extract_track(None, T0, T0 + 1), [])
 
     def test_extract_track_leaves_out_mlat(self):
         C_LAT, C_LON = cs.airport.RUNWAYS[0]["lat"], cs.airport.RUNWAYS[0]["lon"]
         p = lambda dt, alt, kind: [dt, C_LAT, C_LON, alt, 140.0, 0.0, 0, 0, None, kind]
         doc = {"timestamp": T0, "trace": [p(0, 300, "adsb_icao"), p(15, 400, "mlat"), p(30, 500, "adsb_icao")]}
-        self.assertEqual([q[0] for q in cs.extract_track(doc, T0, T0 + 100)], [0, 30])
+        self.assertEqual([q[0] for q in history.extract_track(doc, T0, T0 + 100)], [0, 30])
 
 
 def write_db(d, name, doc, gz=True):
@@ -1078,11 +1079,11 @@ class AircraftDb(unittest.TestCase):
     def test_lookup(self):
         with tempfile.TemporaryDirectory() as d:
             self.db(d)
-            self.assertEqual(cs.aircraft_info("8681b7", d), {"reg": "JA73NR", "type": "B738"})
-            self.assertEqual(cs.aircraft_info("87cde5", d), {"reg": "58-1219", "type": "KC2"})
-            self.assertEqual(cs.aircraft_info("870001", d), {"reg": None, "type": None})
-            self.assertEqual(cs.aircraft_info("8affff", d), {"reg": None, "type": None})
-            self.assertIsNone(cs.aircraft_info("abcdef", d))   # no "A" file
+            self.assertEqual(common.aircraft_info("8681b7", d), {"reg": "JA73NR", "type": "B738"})
+            self.assertEqual(common.aircraft_info("87cde5", d), {"reg": "58-1219", "type": "KC2"})
+            self.assertEqual(common.aircraft_info("870001", d), {"reg": None, "type": None})
+            self.assertEqual(common.aircraft_info("8affff", d), {"reg": None, "type": None})
+            self.assertIsNone(common.aircraft_info("abcdef", d))   # no "A" file
 
     def test_damaged_file_is_as_if_not_there(self):
         good = gzip.compress(json.dumps({"681B7": ["JA73NR", "B738", "00"]}).encode())
@@ -1093,21 +1094,21 @@ class AircraftDb(unittest.TestCase):
             with tempfile.TemporaryDirectory() as d:
                 with open(os.path.join(d, "8.js"), "wb") as f:
                     f.write(raw)
-                self.assertIsNone(cs.aircraft_info("8681b7", d))
+                self.assertIsNone(common.aircraft_info("8681b7", d))
 
     def test_added_once_and_kept_public(self):
         with tempfile.TemporaryDirectory() as d:
             hist = [{"id": "x", "hex": "8681b7", "t": T0}, {"id": "y", "hex": "abcdef", "t": T0 + 1}]
-            cs.add_aircraft(hist, d)                      # empty directory: retried later
+            history.add_aircraft(hist, d)                      # empty directory: retried later
             self.assertNotIn("reg", hist[0])
             self.db(d)
-            cs.add_aircraft(hist, d)
+            history.add_aircraft(hist, d)
             self.assertEqual((hist[0]["reg"], hist[0]["type"]), ("JA73NR", "B738"))
             self.assertNotIn("reg", hist[1])
             hist[0]["reg"] = "kept"
-            cs.add_aircraft(hist, d)                      # looked up once
+            history.add_aircraft(hist, d)                      # looked up once
             self.assertEqual(hist[0]["reg"], "kept")
-            out = cs.public_history(hist, T0)["go_arounds"]
+            out = history.public_history(hist, T0)["go_arounds"]
             self.assertEqual([(g["reg"], g["type"]) for g in out], [(None, None), ("kept", "B738")])
 
     def test_config_key(self):
@@ -1130,9 +1131,9 @@ class MovementsOut(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             AircraftDb().db(d)
             st = self.state()
-            cs.update_airframes(st, d)
+            history.update_airframes(st, d)
             self.assertEqual(st["airframes"], {"8681b7": ["JA73NR", "B738"], "87cde5": ["58-1219", "KC2"]})
-            doc = cs.public_movements_from(events_of(st, T0 + 1000), T0 + 1000)
+            doc = history.public_movements_from(events_of(st, T0 + 1000), T0 + 1000)
         self.assertEqual(doc["window_s"], common.WINDOW_S)
         m = doc["movements"]
         # the go-around's arrival and climb are one "ga" row at its time
@@ -1154,7 +1155,7 @@ class MovementsOut(unittest.TestCase):
               "airframes": {"8681b7": ["JA738A", "B38M"]}, "aircraft": {}, "started": T0}
         st["finals"] = [row] + finals_rows(st["movements"], T0 + 1000)
         ev = events_of(st, T0 + 1000, rebuild=False)
-        m = cs.public_movements_from(ev, T0 + 1000)["movements"]
+        m = history.public_movements_from(ev, T0 + 1000)["movements"]
         self.assertEqual([(x["t"], x["kind"]) for x in m], [(T0 + 900, "arr"), (T0 + 300, "ga")])
         self.assertEqual((m[1]["final"], m[1]["ga"], m[1]["reg"]), (True, "8681b7-1800000300", "JA738A"))
         s = summary(st, T0 + 1000, ev)
@@ -1163,20 +1164,20 @@ class MovementsOut(unittest.TestCase):
     def test_airframes_follow_the_movements(self):
         with tempfile.TemporaryDirectory() as d:
             st = self.state()
-            cs.update_airframes(st, d)                    # empty directory: nothing yet, retried
+            history.update_airframes(st, d)                    # empty directory: nothing yet, retried
             self.assertEqual(st["airframes"], {})
             AircraftDb().db(d)
-            cs.update_airframes(st, d)
+            history.update_airframes(st, d)
             st["airframes"]["8681b7"] = ["kept", "B738"]
             st["movements"] = st["movements"][:2]         # the others left the window
-            cs.update_airframes(st, d)
+            history.update_airframes(st, d)
         self.assertEqual(st["airframes"], {"8681b7": ["kept", "B738"]})
 
     def test_window_and_no_history(self):
         now = T0 + common.WINDOW_S + 300
-        doc = cs.public_movements_from(events_of(self.state(), now), now)
+        doc = history.public_movements_from(events_of(self.state(), now), now)
         self.assertEqual([x["t"] for x in doc["movements"]], [T0 + 900, T0 + 600])
-        self.assertEqual(cs.public_movements_from(events_of({}, T0), T0)["movements"], [])
+        self.assertEqual(history.public_movements_from(events_of({}, T0), T0)["movements"], [])
 
     def test_config_key(self):
         with open(RJFF_TOML, "rb") as f:
@@ -1196,9 +1197,9 @@ def metar_at(t, rest):
 
 class Qnh(unittest.TestCase):
     def test_parse_q_and_a(self):
-        self.assertEqual(cs.parse_metar_qnh(metar_at(T0, "14013KT 9999 17/13 Q1016"), T0 + 600), 1016.0)
-        self.assertEqual(cs.parse_metar_qnh(metar_at(T0, "14013KT 9999 17/13 A2992"), T0), 1013.2)
-        self.assertEqual(cs.parse_metar_qnh(metar_at(T0, "14013KT 9999 Q0968 TEMPO 4000"), T0), 968.0)
+        self.assertEqual(airport.parse_metar_qnh(metar_at(T0, "14013KT 9999 17/13 Q1016"), T0 + 600), 1016.0)
+        self.assertEqual(airport.parse_metar_qnh(metar_at(T0, "14013KT 9999 17/13 A2992"), T0), 1013.2)
+        self.assertEqual(airport.parse_metar_qnh(metar_at(T0, "14013KT 9999 Q0968 TEMPO 4000"), T0), 968.0)
 
     def test_unusable(self):
         cases = {
@@ -1210,13 +1211,13 @@ class Qnh(unittest.TestCase):
         }
         for label, text in cases.items():
             with self.subTest(label):
-                now = T0 + cs.QNH_MAX_AGE_S + 1 if label == "too old" else T0
-                self.assertIsNone(cs.parse_metar_qnh(text, now))
+                now = T0 + airport.QNH_MAX_AGE_S + 1 if label == "too old" else T0
+                self.assertIsNone(airport.parse_metar_qnh(text, now))
 
     def test_observation_time_across_a_month_end(self):
         # 31st 23:50Z read just after midnight on the 1st (2027-02-01)
         now = calendar.timegm((2027, 2, 1, 0, 10, 0))
-        self.assertEqual(cs.metar_obs_time("RJFF 312350Z 00000KT", now), now - 20 * 60)
+        self.assertEqual(airport.metar_obs_time("RJFF 312350Z 00000KT", now), now - 20 * 60)
 
     def test_offset(self):
         self.assertEqual(airport.qnh_offset_ft(None), 0.0)
@@ -1259,11 +1260,11 @@ class HistoryFile(unittest.TestCase):
     def test_missing_is_empty_corrupt_is_none(self):
         with tempfile.TemporaryDirectory() as d:
             p = os.path.join(d, "go_arounds.json")
-            self.assertEqual(cs.load_history(p), [])
+            self.assertEqual(history.load_history(p), [])
             for bad in ("{not json", '{"a": 1}'):
                 with open(p, "w") as f:
                     f.write(bad)
-                self.assertIsNone(cs.load_history(p))
+                self.assertIsNone(history.load_history(p))
 
     def run_main(self, d, history_text):
         paths = {
@@ -1415,11 +1416,8 @@ class TrackFiles(unittest.TestCase):
         ]}
 
     def test_split_old_settled_tracks_by_utc_month(self):
-        saved = cs.GA_OUT
-        self.addCleanup(setattr, cs, "GA_OUT", saved)
-        cs.GA_OUT = "/x/go-arounds.json"
         pub = self.pub()
-        files = cs.split_tracks(pub, self.NOW)
+        files = history.split_tracks(pub, self.NOW, "/x/go-arounds.json")
         by = {g["id"]: g for g in pub["go_arounds"]}
         self.assertIsNotNone(by["new"]["track"])
         self.assertNotIn("track_file", by["new"])
@@ -1434,16 +1432,16 @@ class TrackFiles(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             st = {}
             files = {"a.json": {"tracks": {"x": [[0]]}}, "b.json": {"tracks": {"y": [[1]]}}}
-            self.assertEqual(cs.write_track_files(files, st, d), ["a.json", "b.json"])
-            self.assertEqual(cs.write_track_files(files, st, d), [])
+            self.assertEqual(history.write_track_files(files, st, d), ["a.json", "b.json"])
+            self.assertEqual(history.write_track_files(files, st, d), [])
             files["b.json"]["tracks"]["z"] = [[2]]
-            self.assertEqual(cs.write_track_files(files, st, d), ["b.json"])
+            self.assertEqual(history.write_track_files(files, st, d), ["b.json"])
             os.remove(os.path.join(d, "a.json"))
-            self.assertEqual(cs.write_track_files(files, st, d), ["a.json"])     # missing: written again
+            self.assertEqual(history.write_track_files(files, st, d), ["a.json"])     # missing: written again
             with open(os.path.join(d, "b.json")) as f:
                 self.assertEqual(json.load(f), {"tracks": {"y": [[1]], "z": [[2]]}})
             del files["a.json"]
-            cs.write_track_files(files, st, d)
+            history.write_track_files(files, st, d)
             self.assertEqual(sorted(st["track_files"]), ["b.json"])
 
 
@@ -1459,7 +1457,7 @@ class StateFile(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             p = os.path.join(d, "sub", "state.json")
             st = cs.update(cs.load_state(p, T0), snap(T0, {"hex": "aaaaaa", "seen": 0}))
-            cs.write_atomic(p, json.dumps(st), 0o600)
+            common.write_atomic(p, json.dumps(st), 0o600)
             self.assertEqual(os.stat(p).st_mode & 0o777, 0o600)
             again = cs.load_state(p, T0 + 600)
             self.assertEqual(again["started"], T0)
@@ -1679,9 +1677,9 @@ class TwoRunways(unittest.TestCase):
     def test_track_and_metadata_use_the_go_around_runway(self):
         r2 = cs.airport.RUNWAYS[1]
         doc = {"timestamp": T0, "trace": [self.point(r2, 2, 0.5, 600, 90, -700)]}
-        (_, along, cross, _), = cs.extract_track(doc, T0 - 1, T0 + 1, "27")
+        (_, along, cross, _), = history.extract_track(doc, T0 - 1, T0 + 1, "27")
         self.assertEqual((along, cross), (2.0, 0.5))
-        info = cs.public_history([], T0)["airport"]
+        info = history.public_history([], T0)["airport"]
         self.assertEqual([r["ends"] for r in info["runways"]], [["16", "34"], ["09", "27"]])
         self.assertAlmostEqual(info["runways"][1]["center"][0], r2["lat"])
 

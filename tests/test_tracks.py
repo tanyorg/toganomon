@@ -18,6 +18,7 @@ sys.path.insert(0, os.path.join(HERE, ".."))     # the modules toganomon.py impo
 spec = importlib.util.spec_from_file_location("toganomon_tracks", os.path.join(HERE, "..", "toganomon.py"))
 cs = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(cs)
+import history  # noqa: E402
 import common  # noqa: E402
 import tracks  # noqa: E402
 
@@ -425,7 +426,7 @@ class TestCoverage(Base):
 
 class TestLinksOut(Base):
     def test_public_history_has_the_links(self):
-        self.assertEqual(cs.public_history([], 0)["links"], cs.DEFAULTS["web"]["flight_links"])
+        self.assertEqual(history.public_history([], 0)["links"], cs.DEFAULTS["web"]["flight_links"])
 
 
 class TestFiles(unittest.TestCase):

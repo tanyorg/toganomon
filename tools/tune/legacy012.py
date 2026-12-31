@@ -7,17 +7,19 @@ ends (finals.py) and no longer runs this; tune_airport.py, compare_finals.py
 and visibility.py still use it to compare a day with 0.12's answer.
 
 Every function takes the loaded toganomon module first (tg) for its gates,
-runways and settings: tg.MA_MAX_FT, tg.MA_CLIMB_FT, tg.MA_WITHIN_S,
-tg.MA_FINAL_KM, tg.MA_DESCENT_S and tg.GA_MIN_GS_KT are shared with the
+runways and settings: tg.finals.MA_MAX_FT, MA_CLIMB_FT, MA_WITHIN_S,
+MA_FINAL_KM and MA_DESCENT_S and tg.gates.GA_MIN_GS_KT are shared with the
 finals.
 """
+
+import common
 
 # Arrival to departure within this (s) is a go-around (0.12's [go_around]
 # window_s, 600 by default; 1.0 no longer reads it).
 WINDOW_S = 600
 # On a final means beyond the runway end by MA_THRESHOLD_KM (a take-off is
 # on the runway), having come down at least MA_DESCENT_FT in the last
-# tg.MA_DESCENT_S (not a level segment of the approach); one per aircraft
+# tg.finals.MA_DESCENT_S (not a level segment of the approach); one per aircraft
 # within MA_MERGE_S (a climb that dips once is still one missed approach).
 # A go-around found from the movements within WINDOW_S of it is the same one.
 MA_THRESHOLD_KM = 0.3
@@ -120,7 +122,7 @@ def find_go_arounds(tg, moves, missed=()):
     """
     out, last_arr = [], {}
     for m in sorted(moves, key=lambda m: m[0]):
-        if tg.move_src(m) == "mlat":
+        if common.move_src(m) == "mlat":
             continue        # an MLAT movement is never part of a go-around
         t, kind, rwy, hx = m[:4]
         flight = m[4] if len(m) > 4 else None
@@ -157,10 +159,10 @@ def ga_movement_keys(tg, gas, moves=()):
     for g in gas:
         if g.get("missed"):
             t = g.get("t")
-            if tg._isnum(t):
+            if common._isnum(t):
                 for m in moves:
                     if (isinstance(m, list) and len(m) >= 4 and m[1] == "dep" and m[3] == g.get("hex")
-                            and tg._isnum(m[0]) and abs(m[0] - t) <= MISSED_DEP_S):
+                            and common._isnum(m[0]) and abs(m[0] - t) <= MISSED_DEP_S):
                         keys.add((m[3], "dep", m[0]))
             continue
         keys.add((g.get("hex"), "dep", g.get("t")))

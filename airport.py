@@ -2,15 +2,18 @@
 
 The airport's reference point, elevation and runways, the frame of a
 runway (km along and across it), the readsb trace files and their points,
-and the QNH correction. toganomon.py calls configure() with the parsed
+and the weather from the METAR (wind, QNH) with the QNH correction.
+toganomon.py calls configure() with the parsed
 configuration before anything here is used; the other parts read the
 settings as airport.RUNWAYS and so on (configure() rebinds them)."""
 
+import calendar
 import gzip
 import io
 import json
 import math
 import os
+import re
 import sys
 import time
 import zlib
@@ -22,6 +25,11 @@ KM_PER_DEG = 111.2
 # above mean sea level. 27 ft/hPa is the usual near-sea-level figure.
 STD_HPA = 1013.25
 FT_PER_HPA = 27.0
+# The QNH from the METAR (parse_metar_qnh): none from a METAR older than
+# QNH_MAX_AGE_S or a value outside QNH_RANGE_HPA.
+QNH_MAX_AGE_S = 3 * 3600
+QNH_RANGE_HPA = (900.0, 1100.0)
+HPA_PER_INHG = 33.8639
 # A point without a track (an MLAT position has none) gets the bearing from
 # the nearest earlier position at least TRACK_FILL_MIN_KM away and at most
 # TRACK_FILL_MAX_S back (fill_tracks): RJTT 2026-11-20 JAL692, an E190 seen
@@ -172,3 +180,67 @@ def trace_path(hx, kind):
 def qnh_offset_ft(qnh):
     """Feet to add to a pressure altitude to get altitude on QNH (0 without QNH)."""
     return 0.0 if qnh is None else (qnh - STD_HPA) * FT_PER_HPA
+
+
+def parse_metar_wind(text):
+    """METAR text -> {"raw", "dir" (true deg or None for VRB), "spd", "gust", "unit"} or None."""
+    if not isinstance(text, str):
+        return None
+    raw = " ".join(text.split())
+    for tok in raw.split():
+        if tok.endswith(("KT", "MPS")) and len(tok) >= 7:
+            unit = "kt" if tok.endswith("KT") else "m/s"
+            body = tok[:-2] if unit == "kt" else tok[:-3]
+            d, rest = body[:3], body[3:]
+            spd, _, gust = rest.partition("G")
+            if not (d == "VRB" or d.isdigit()) or not spd.isdigit() or (gust and not gust.isdigit()):
+                continue
+            return {"raw": raw, "dir": None if d == "VRB" else int(d), "spd": int(spd),
+                    "gust": int(gust) if gust else None, "unit": unit}
+    return None
+
+
+def metar_obs_time(text, now):
+    """Epoch of the METAR's ddhhmmZ group, in the month closest to now (or None)."""
+    m = re.search(r"\b(\d{2})(\d{2})(\d{2})Z\b", text or "")
+    if not m:
+        return None
+    day, hour, minute = (int(g) for g in m.groups())
+    y, mon = time.gmtime(now)[:2]
+    best = None
+    for off in (-1, 0, 1):
+        yy, mm = y + (mon - 1 + off) // 12, (mon - 1 + off) % 12 + 1
+        if not 1 <= day <= calendar.monthrange(yy, mm)[1] or hour > 23 or minute > 59:
+            continue
+        t = calendar.timegm((yy, mm, day, hour, minute, 0))
+        if best is None or abs(t - now) < abs(best - now):
+            best = t
+    return best
+
+
+def parse_metar_qnh(text, now):
+    """QNH in hPa from Qnnnn or Annnn (inHg), or None if absent, stale or implausible."""
+    if not isinstance(text, str):
+        return None
+    obs = metar_obs_time(text, now)
+    if obs is None or abs(now - obs) > QNH_MAX_AGE_S:
+        return None
+    m = re.search(r"\b([QA])(\d{4})\b", text)
+    if not m:
+        return None
+    qnh = float(m.group(2)) if m.group(1) == "Q" else round(int(m.group(2)) / 100 * HPA_PER_INHG, 1)
+    lo, hi = QNH_RANGE_HPA
+    return qnh if lo <= qnh <= hi else None
+
+
+def wind_components(wind, rwy):
+    """Head (+) / tail (-) and cross components of the steady wind on a runway.
+
+    METAR wind is true, like RUNWAY_HDG. Returns None for VRB or no wind.
+    """
+    if not wind or wind.get("dir") is None or rwy not in RUNWAY_HDG:
+        return None
+    a = math.radians(wind["dir"] - RUNWAY_HDG[rwy])
+    cross = wind["spd"] * math.sin(a)
+    return {"head": round(wind["spd"] * math.cos(a)), "cross": abs(round(cross)),
+            "from": "R" if cross > 0.5 else "L" if cross < -0.5 else None}
