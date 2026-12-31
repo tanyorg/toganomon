@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Replay recorded readsb traces with toganomon's detection and check the
-known cases (tools/tune/cases.jsonl): the go-arounds that must be found and
-the false ones that must stay away. Run it after every change to the
-detection; a case whose traces you do not have is skipped.
+"""Replay recorded readsb traces with toganomon's detection (finals.py:
+each final decided by how it ends) and check the known cases
+(tools/tune/cases.jsonl): the go-arounds that must be found and the false
+ones that must stay away. Run it after every change to the detection; a
+case whose traces you do not have is skipped.
 
     tools/tune/regress.py --data own=~/archive/globe-history \\
         --data adsblol=~/toganomon-data/adsblol --metar metar-2026-11.txt --metar metar-2026-12.txt
@@ -14,7 +15,8 @@ A case is one JSON object a line:
      "basis": "...", "note": "..."}
 
     expect  "go-around": a go-around of hex within MATCH_S of time (rwy and
-            kind, "pair" or "missed", checked when given); "none": no
+            kind checked when given: "pair" through the arrival gate,
+            "missed" given up before it); "none": no
             go-around of hex within NONE_S of time; "no-go-arounds": none
             at all on the UTC day of time (hex not used)
     source  the name of the traces it was checked with; --data NAME=DIR
@@ -35,7 +37,9 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 import tune_airport as tune  # noqa: E402
+import finals  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CASES = os.path.join(HERE, "cases.jsonl")
@@ -91,11 +95,25 @@ def qnh_series(tg, paths):
 
 
 def replay_day(tg, path, series):
-    """-> {"moves": [[t, kind, rwy, hex, flight, gs, cat, landed?]...], "go_arounds": [...]}"""
+    """-> {"moves": [[t, kind, rwy, hex]...], "go_arounds": [...]}: the
+    finals of each aircraft (finals.episodes, decided as at the end of the
+    day's data); the landed ones are arrivals, the gate departures no final
+    owns departures, as the live run counts them."""
     docs = tune.load_docs(tg, tune.trace_files(path))
-    missed = []
-    moves = tune.replay(tg, docs, series, missed)
-    return {"moves": moves, "go_arounds": tg.find_go_arounds(moves, missed), "traces": len(docs)}
+    passes = tune.replay(tg, docs, series, [])
+    end = max((t1 for _, _, t1 in docs), default=None)
+    moves, gas, owned = [], [], {}
+    for doc, t0, t1 in docs:
+        q = tune.qnh_at(series, (t0 + t1) / 2) if series else None
+        off = tg.qnh_offset_ft(q) - tg.ELEVATION_FT
+        eps = finals.episodes(tg, doc, off, now=end)
+        owned[doc["icao"]] = eps
+        moves += [[e["t"], "arr", e["rwy"], e["hex"]] for e in eps if e["outcome"] == "landed"]
+        gas += [{"t": e["t"], "hex": e["hex"], "rwy": e["rwy"], "flight": e.get("flight"),
+                 "missed": finals.gate_time(tg, doc, e, off) is None} for e in finals.go_arounds(tg, eps)]
+    moves += [m[:4] for m in passes if m[1] == "dep" and tg.move_src(m) != "mlat"
+              and not finals.owned(owned.get(m[3], []), m[0])]
+    return {"moves": sorted(moves), "go_arounds": sorted(gas, key=lambda g: g["t"]), "traces": len(docs)}
 
 
 def check(case, gas):

@@ -154,11 +154,13 @@ Write what was checked, and on which days, in the entry's `checked`
 
 ## Checking the detection against known cases
 
-`regress.py` replays recorded days with toganomon's detection and checks
-the known cases in `cases.jsonl`: go-arounds that must be found (with their
-runway, and `pair` or `missed`), aircraft that must not get one (a false
-go-around once seen), and days with none. Run it after every change to the
-detection.
+`regress.py` replays recorded days with toganomon's detection (`finals.py`
+since 1.0: each final decided by how it ends) and checks the known cases
+in `cases.jsonl`: go-arounds that must be found (with their runway, and
+`pair`, through the arrival gate, or `missed`, given up before it),
+aircraft that must not get one (a false go-around once seen), and days
+with none. Run it after every change to the detection. All 34 RJFF cases
+passed with it on 2026-12-31, as they did with 0.12's detection.
 
 ```sh
 tools/tune/regress.py --data adsblol=data --data own=/archive/globe-history \
