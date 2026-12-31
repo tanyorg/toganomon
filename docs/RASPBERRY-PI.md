@@ -397,7 +397,9 @@ sudo sh /usr/local/src/toganomon/pi/toganomon-install.sh
 
 Run again, the script installs the new programs and keeps
 `/etc/toganomon.toml` and `/etc/cron.d/toganomon` as they are (the
-airport comes from the configuration). The console is served from the
+airport comes from the configuration). It checks the configuration first
+and stops if it cannot be read, and ends with `--check-config` (one line
+for each thing a run needs). The console is served from the
 clone: reload the page. A ground map already in `/var/lib/toganomon` is
 kept: to take a newer bundled one, delete
 `/var/lib/toganomon/track3d-map-<ICAO>*` and run the script again. The
@@ -422,6 +424,7 @@ is how SD cards get corrupted. A clean shutdown also keeps the state
 | `ICAO: parameter null or not set` | typing the appendix in a new shell: run `ICAO=...` again |
 | TRACK 3D: `Live needs the airport's reference point` | an older toganomon: update ([chapter 7](#7-updating)) |
 | The console's header stays empty | `curl -s http://localhost/toganomon/summary.json`; then `/var/log/toganomon/toganomon.log` |
+| Anything else | `sudo -u toganomon /usr/local/bin/toganomon.py -c /etc/toganomon.toml --check-config`: one line for each thing a run needs (the script ran it at its end too) |
 
 More, for toganomon itself: [INSTALL.md](INSTALL.md#11-troubleshooting).
 

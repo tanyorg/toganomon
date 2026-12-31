@@ -59,17 +59,16 @@ fi
 
 python3 -c 'import tomllib' 2>/dev/null || die "python3 3.11 or newer is needed (tomllib)"
 if [ -f /etc/toganomon.toml ]; then
-    # Read it as toganomon does: an airport not in airports.json needs its
-    # reference point and runways there. Stop now, before anything changes.
-    python3 -B - <<'PY' || die "fix /etc/toganomon.toml (above) and run it again"
-import sys
-sys.path.insert(0, "/usr/local/src/toganomon")
-import toganomon
-try:
-    toganomon.load_config("/etc/toganomon.toml")
-except toganomon.ConfigError as e:
-    sys.exit(f"toganomon-install: /etc/toganomon.toml: {e}")
-PY
+    # Read it as toganomon does (--check-config): an airport not in
+    # airports.json needs its reference point and runways there. Stop now,
+    # before anything changes, only for the configuration itself (exit 2):
+    # the rest is checked again at the end, once everything is installed.
+    rc=0
+    out=$(python3 -B /usr/local/src/toganomon/toganomon.py -c /etc/toganomon.toml --check-config) || rc=$?
+    if [ "$rc" -eq 2 ]; then
+        printf '%s\n' "$out" >&2
+        die "fix /etc/toganomon.toml (above) and run it again"
+    fi
 else
     python3 - "$icao" <<'PY' || die "$icao is not in airports.json: write /etc/toganomon.toml first (docs/RASPBERRY-PI.md, chapter 2)"
 import json, sys
@@ -275,6 +274,10 @@ check() {    # URL, expected HTTP status, what it is
     fi
 }
 echo "Check:"
+rc=0
+out=$(runuser -u toganomon -- /usr/local/bin/toganomon.py -c /etc/toganomon.toml --check-config) || rc=$?
+printf '%s\n' "$out" | sed 's/^/  /'
+[ "$rc" -eq 0 ] || fails=$((fails + 1))
 check / 200 "the console"
 check /toganomon/summary.json 200 "the summary"
 check /toganomon/state.json 403 "the state, not served"

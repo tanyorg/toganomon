@@ -468,14 +468,25 @@ state may be too: [RASPBERRY-PI.md](RASPBERRY-PI.md#6-keeping-writes-off-the-sd-
 ### Checking the configuration
 
 ```sh
-sudo -u <user> /usr/local/bin/toganomon.py -c /etc/toganomon.toml; echo $?
+sudo -u <user> /usr/local/bin/toganomon.py -c /etc/toganomon.toml --check-config; echo $?
 ```
+
+Run it as the user cron runs toganomon as: the places it writes are
+checked for that user. It writes nothing, and says on one line each
+(`OK`, `WARN` or `ERROR`) whether the configuration reads, `aircraft.json`
+is fresh (readsb is running), there are traces, each place in `[paths]`
+can be written, the history can be read, the METAR gives a recent QNH and
+the aircraft database has files.
 
 | Exit code | Meaning |
 |---|---|
-| 0 | OK |
-| 1 | `aircraft.json` unreadable or stale (not updated for 120 s or more), or the history cannot be read |
+| 0 | OK (warnings only, if any) |
+| 1 | an `ERROR` line: something a run needs is missing |
 | 2 | configuration error (the message says where) |
+
+Run it after installing and after every upgrade. In Docker it runs once
+after the container's first run, in `docker logs` (`check-config: ...`);
+the Raspberry Pi script runs it too.
 
 ## 5. METAR (optional)
 
@@ -760,8 +771,9 @@ tar1090's `config.js` (Docker: comment out `TAR1090_CONFIGJS_APPEND`).
 
 ## 9. Upgrading and removing
 
-- Upgrade: replace `toganomon.py` and `airports.json`. The state and the history carry
-  over.
+- Upgrade: replace `toganomon.py` and `airports.json`, then run
+  `--check-config` ([Checking the configuration](#checking-the-configuration)).
+  The state and the history carry over.
 - Remove: the cron line, `/usr/local/bin/toganomon.py`,
   `/usr/local/share/toganomon/`, `/etc/toganomon.toml` and the files in `[paths]`.
 
@@ -773,6 +785,7 @@ See "Known limitations" in the README.
 
 | Symptom | Look at |
 |---|---|
+| anything below | first `--check-config` ([Checking the configuration](#checking-the-configuration)): one line for each thing a run needs |
 | `cannot read .../aircraft.json` | readsb's `--write-json` directory, `[paths] aircraft`, permissions |
 | `... is stale, skipped` | readsb stopped, or nothing is received |
 | `configuration: ...` | an error in the configuration file (the message says where) |
