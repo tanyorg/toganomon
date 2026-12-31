@@ -75,3 +75,13 @@
    one: a heading and what it heads tell apart at a glance */
 .tk-table th { font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
 .tk-counts { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+
+/* an aircraft just found (ADS-B only): on top, blinking a few times, then
+   it slides to its place (tracked.js) */
+@keyframes tk-new-blink { 50% { background: rgba(230, 237, 243, 0.16); } }
+.tk-table tr.tk-new td { animation: tk-new-blink 0.5s step-end 6; }
+.tk-table tr.tk-slide { position: relative; z-index: 1; }
+.tk-table tr.tk-slide td { background: #161b22; }
+@media (prefers-reduced-motion: reduce) {
+    .tk-table tr.tk-new td { animation: none; background: rgba(230, 237, 243, 0.08); }
+}

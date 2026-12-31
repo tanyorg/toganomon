@@ -264,9 +264,12 @@ when climbing or descending beyond 250 ft/min) and ground speed, sorted by any o
 the type comes from the aircraft database through catch.json (a new aircraft
 shows ---- until catch.json is next written, within a minute; always ---- without
 `aircraft_db`);
-MLAT positions in purple, no position (Mode S only) dimmed. A row selects
+MLAT positions in purple, no position (Mode S only) dimmed. An aircraft
+just found (an ADS-B position, not heard in the last ten minutes) is shown
+at the top for a few seconds, blinking, then slides to its place; MLAT and
+no-position aircraft never do, and nothing does when the page opens. A row selects
 the aircraft on the map; its **3D** shows it live in TRACK 3D. An aircraft
-caught now or watched (CATCH) has its callsign in pink and 🕸️ after it
+caught now or watched (CATCH) has its callsign in amber and 🕸️ after it
 (pointed at: why; clicked: the CATCH window). One that went around and has
 not landed yet (its outcome PENDING) has **G/A** in amber after it, until
 it lands, goes around again or an hour passes (clicked: that go-around in

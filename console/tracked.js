@@ -29,6 +29,10 @@
 // With routes, the route (RJTT→RJFF) under the callsign, checked against
 // the position as in MOVEMENTS and TRACK 3D: "?" in amber when the
 // position or heading contradicts it, dimmed when there is no position.
+// An aircraft just found (an ADS-B position, not heard in the last ten
+// minutes) is shown at the top for a few seconds, blinking, then slides
+// to its place. MLAT and NO POS never do: they are in their place from
+// the start. Nothing is new on the first read or after a tab slept.
 // Everything but mount() is DOM-free (tests/console_test.js).
 (function (root) {
     'use strict';
@@ -121,9 +125,45 @@
         };
     }
 
+    // Just found: an aircraft with an ADS-B position not seen for AGAIN_MS,
+    // kept at the top for NEW_MS; none when the reads before were missed
+    // for QUIET_MS (the first read, a tab that slept), at most NEW_MAX a read.
+    const NEW_MS = 4000;
+    const AGAIN_MS = 10 * 60 * 1000;
+    const QUIET_MS = 30 * 1000;
+    const NEW_MAX = 3;
+    // seen: Map hex -> last seen (ms), updated; fresh: Map hex -> until (ms),
+    // updated; last: the read before (ms) or 0 -> the hexes just found.
+    function noteNew(seen, fresh, list, now, last) {
+        const quiet = !last || now - last > QUIET_MS;
+        const found = [];
+        for (const ac of list || []) {
+            const h = ac && ac.hex ? String(ac.hex).toLowerCase() : null;
+            if (!h) continue;
+            const before = seen.get(h);
+            if (!quiet && srcOf(ac) === 'adsb' && (before === undefined || now - before > AGAIN_MS)
+                && found.length < NEW_MAX) {
+                found.push(h);
+                fresh.set(h, now + NEW_MS);
+            }
+            seen.set(h, now);
+        }
+        for (const [h, t] of seen) if (now - t > AGAIN_MS) seen.delete(h);
+        for (const [h, t] of fresh) if (t <= now) fresh.delete(h);
+        return found;
+    }
+
+    // sorted (sortList's) with the ones in fresh still on time first
+    function newOnTop(sorted, fresh, now) {
+        const isNew = ac => ac && ac.hex && (fresh.get(String(ac.hex).toLowerCase()) || 0) > now;
+        return sorted.filter(isNew).concat(sorted.filter(ac => !isNew(ac)));
+    }
+
     function mount(el, options) {
         const o = Object.assign({ url: '/tar1090/data/aircraft.json', pollMs: 2000 }, options || {});
         let list = [], key = 'altitude', order = 'asc', timer = null, failed = false, read = false;
+        const seen = new Map(), fresh = new Map();
+        let lastRead = 0, onTop = new Set();
         let rt = null;
         if (o.routes && typeof root.Routes !== 'undefined') {
             rt = typeof o.routes.get === 'function' ? o.routes : root.Routes.create(Object.assign({}, o.routes, { onLoad: () => render() }));
@@ -186,9 +226,18 @@
             if (!list.length) { message('No aircraft in range'); return; }
             const live = o.liveHex ? o.liveHex() : null;
             const rows = [];
-            for (const ac of sortList(list, key, order, o.infoOf)) {
+            const now = Date.now();
+            // where each row was, to slide the ones that leave the top
+            const was = new Map([...tbody.children].filter(x => x.dataset.hex)
+                .map(x => [x.dataset.hex, x.getBoundingClientRect().top]));
+            const wasTop = onTop;
+            onTop = new Set();
+            for (const ac of newOnTop(sortList(list, key, order, o.infoOf), fresh, now)) {
                 const r = rowOf(ac, o.infoOf);
                 const tr = document.createElement('tr');
+                const hex = ac.hex ? String(ac.hex).toLowerCase() : '';
+                if (hex) tr.dataset.hex = hex;
+                if (hex && (fresh.get(hex) || 0) > now) { tr.classList.add('tk-new'); onTop.add(hex); }
                 const first = cell(r.callsign, 'tk-callsign');
                 const alt = cell(r.alt);
                 if (r.arrow === 'up' || r.arrow === 'down') {
@@ -256,6 +305,22 @@
                 rows.push(tr);
             }
             tbody.replaceChildren(...rows);
+            // a row that was on top as new slides from there to its place,
+            // over the rows it passes (an opaque ground), which move up
+            // together with it
+            const leaving = rows.filter(tr => wasTop.has(tr.dataset.hex) && !onTop.has(tr.dataset.hex));
+            const still = root.matchMedia && root.matchMedia('(prefers-reduced-motion: reduce)').matches;
+            if (leaving.length && !still) {
+                for (const tr of rows) {
+                    const h = tr.dataset.hex;
+                    if (!h || !was.has(h) || typeof tr.animate !== 'function') continue;
+                    const dy = was.get(h) - tr.getBoundingClientRect().top;
+                    if (Math.abs(dy) < 1) continue;
+                    if (leaving.includes(tr)) tr.classList.add('tk-slide');
+                    const a = tr.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { duration: 700, easing: 'ease-in-out' });
+                    a.onfinish = () => tr.classList.remove('tk-slide');
+                }
+            }
         }
 
         async function refresh() {
@@ -267,6 +332,9 @@
                 list = Array.isArray(doc.aircraft) ? doc.aircraft : [];
                 failed = false;
                 read = true;
+                const t = Date.now();
+                noteNew(seen, fresh, list, t, lastRead);
+                lastRead = t;
             } catch (e) {
                 failed = true;
             }
@@ -284,7 +352,8 @@
         };
     }
 
-    const Tracked = { mount, altOf, srcOf, srcCounts, countsText, srcText, callsignOf, typeOf, sortList, rowOf };
+    const Tracked = { mount, altOf, srcOf, srcCounts, countsText, srcText, callsignOf, typeOf, sortList, rowOf, noteNew, newOnTop,
+        NEW_MS, AGAIN_MS, QUIET_MS, NEW_MAX };
     if (typeof module !== 'undefined' && module.exports) {
         module.exports = Tracked;
         return;
