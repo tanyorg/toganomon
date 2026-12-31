@@ -31,7 +31,7 @@ DATA_RE = re.compile(r'(<script type="application/json" id="t3-data">)(.*?)(</sc
 
 def track_path(records):
     """(east, north) km from the reference point along the records' ADS-B
-    positions, every STEP_KM or closer (tg.ARP_LAT/LON set)."""
+    positions, every STEP_KM or closer (tg.airport.ARP_LAT/LON set)."""
     out = []
     for rec in records:
         fr = rec.get("frame")
@@ -81,7 +81,7 @@ def main():
         cov = json.load(f)
     if cov.get("v") != tg.COV_VERSION or not isinstance(cov.get("cells"), list):
         sys.exit(f"coverage.json is not version {tg.COV_VERSION}")
-    tg.ARP_LAT, tg.ARP_LON = cov["params"]["arp"]
+    tg.airport.ARP_LAT, tg.airport.ARP_LON = cov["params"]["arp"]
     cells = corridor_cells(cov["cells"], track_path(data.get("records") or []), a.corridor_km)
     data["coverage"] = dict(cov, cells=cells, note=a.note)
     data["coverageOn"] = True

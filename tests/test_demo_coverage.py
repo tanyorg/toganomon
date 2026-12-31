@@ -26,7 +26,7 @@ def rec(points, mlat=0):
 
 class TestCorridor(unittest.TestCase):
     def setUp(self):
-        dc.tg.ARP_LAT, dc.tg.ARP_LON = ARP
+        dc.tg.airport.ARP_LAT, dc.tg.airport.ARP_LON = ARP
 
     def test_path_joins_gaps_and_skips_mlat(self):
         path = dc.track_path([rec([(0, 0.0, 500), (300, 10.0, 500)])])

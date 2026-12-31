@@ -42,7 +42,7 @@ def hhmm(t):
 
 def offset(tg, series, t0, t1):
     q = tune.qnh_at(series, (t0 + t1) / 2) if series else None
-    return tg.qnh_offset_ft(q) - tg.ELEVATION_FT
+    return tg.qnh_offset_ft(q) - tg.airport.ELEVATION_FT
 
 
 def replay_day(tg, path, series):

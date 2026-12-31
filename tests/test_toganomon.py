@@ -33,6 +33,14 @@ RJFF_TOML = os.path.join(HERE, "..", "examples", "rjff.toml")
 with open(RJFF_TOML, "rb") as _f:
     RJFF = cs.parse_config(tomllib.load(_f))
 cs.configure(RJFF)
+
+
+def setUpModule():
+    # Every test file loads its own copy of toganomon.py, but they share
+    # its modules (airport, stats): configure again before this file's tests.
+    cs.configure(RJFF)
+
+
 # true tracks of RJFF's runway 16/34 (airports.json)
 H16 = RJFF["runways"][0]["true_track"]
 H34 = (H16 + 180.0) % 360.0
@@ -128,7 +136,7 @@ class Update(unittest.TestCase):
 
 def gate_point(dt, along, cross, alt, track, rate):
     """Trace point at (along, cross) km in the runway frame (inverse of runway_frame)."""
-    rw = cs.RUNWAYS[0]
+    rw = cs.airport.RUNWAYS[0]
     ux, uy = math.sin(math.radians(rw["true_track"])), math.cos(math.radians(rw["true_track"]))
     x, y = along * ux + cross * uy, along * uy - cross * ux
     lat = rw["lat"] + y / 111.2
@@ -317,14 +325,14 @@ class Movements(unittest.TestCase):
             self.assertIsNone(cs.trace_path(bad, "full"), bad)
         self.assertIsNone(cs.trace_path("abcdef", "../x"))
         self.assertIsNone(cs.load_trace(None))
-        at = {"lat": cs.ARP_LAT, "lon": cs.ARP_LON, "alt_baro": "ground"}
+        at = {"lat": cs.airport.ARP_LAT, "lon": cs.airport.ARP_LON, "alt_baro": "ground"}
         snap = {"now": 0, "aircraft": [dict(at, hex="../../x"), dict(at, hex="86803b")]}
         self.assertEqual(cs.candidates(snap), ["86803b"])
 
     def test_backfill_then_recent(self):
         with tempfile.TemporaryDirectory() as d:
-            old = cs.TRACES_DIR
-            cs.TRACES_DIR = d
+            old = cs.airport.TRACES_DIR
+            cs.airport.TRACES_DIR = d
             try:
                 os.makedirs(os.path.join(d, "ef"))
                 full = pass_trace(T0, -5, 0, 900, 0, H16, -700)
@@ -346,7 +354,7 @@ class Movements(unittest.TestCase):
                 cs.update_movements(st, snapshot)
                 self.assertEqual(len(st["movements"]), 2)
             finally:
-                cs.TRACES_DIR = old
+                cs.airport.TRACES_DIR = old
 
 
 class Candidates(unittest.TestCase):
@@ -354,8 +362,8 @@ class Candidates(unittest.TestCase):
         # ANA260 2026-11-19: on the ground at one run, above max_alt_ft at the
         # next; the departure is only in trace_recent read after that.
         with tempfile.TemporaryDirectory() as d:
-            old = cs.TRACES_DIR
-            cs.TRACES_DIR = d
+            old = cs.airport.TRACES_DIR
+            cs.airport.TRACES_DIR = d
             try:
                 os.makedirs(os.path.join(d, "7c"))
                 st = cs.load_state("/nonexistent", T0)
@@ -379,7 +387,7 @@ class Candidates(unittest.TestCase):
                 cs.update_movements(st, dict(high, now=T0 + cs.CANDIDATE_KEEP_S + 1))
                 self.assertEqual(st["candidates"], {})
             finally:
-                cs.TRACES_DIR = old
+                cs.airport.TRACES_DIR = old
 
     def test_departure_first_heard_in_the_climb(self):
         # 86803b 2026-11-19: first heard at 1275 ft, at 3150 ft 8.3 km out at
@@ -412,9 +420,9 @@ class DamagedTrace(unittest.TestCase):
         broken = good[:10] + b"\xff" * 8 + good[18:]
         with self.assertRaises(zlib.error):
             gzip.decompress(broken)
-        orig = cs.TRACES_DIR
+        orig = cs.airport.TRACES_DIR
         with tempfile.TemporaryDirectory() as d:
-            cs.TRACES_DIR = d
+            cs.airport.TRACES_DIR = d
             try:
                 for raw in (broken, good[:-12], gzip.compress(b"[" * 200000)):
                     for kind in ("full", "recent"):
@@ -427,21 +435,21 @@ class DamagedTrace(unittest.TestCase):
                     cs.update_movements({}, snap)                       # the first run reads all the full traces
                     cs.update_movements({"movements": [], "candidates": {"abc123": 1000.0}}, snap)
             finally:
-                cs.TRACES_DIR = orig
+                cs.airport.TRACES_DIR = orig
 
 
 class TraceSize(unittest.TestCase):
     """A trace larger than TRACE_MAX_BYTES, read or unpacked, is as if damaged."""
 
     def test_limits(self):
-        orig = cs.TRACE_MAX_BYTES
-        cs.TRACE_MAX_BYTES = 1000
+        orig = cs.airport.TRACE_MAX_BYTES
+        cs.airport.TRACE_MAX_BYTES = 1000
         try:
             with tempfile.TemporaryDirectory() as d:
                 p = os.path.join(d, "trace_full_abc123.json")
                 small = json.dumps({"icao": "abc123", "trace": []}).encode()
                 bomb = gzip.compress(b" " * 5000 + small)          # 5 KB unpacked from a few dozen bytes
-                self.assertLess(len(bomb), cs.TRACE_MAX_BYTES)
+                self.assertLess(len(bomb), cs.airport.TRACE_MAX_BYTES)
                 for raw, ok in ((small, True), (gzip.compress(small), True),
                                 (bomb, False), (b" " * 2000 + small, False)):
                     with open(p, "wb") as f:
@@ -449,7 +457,7 @@ class TraceSize(unittest.TestCase):
                     got = cs.load_trace(p)
                     self.assertEqual(got is not None, ok, raw[:20])
         finally:
-            cs.TRACE_MAX_BYTES = orig
+            cs.airport.TRACE_MAX_BYTES = orig
 
 
 class GoAround(unittest.TestCase):
@@ -661,8 +669,8 @@ class MlatMode(unittest.TestCase):
         cs.MLAT_ON = False
         self.assertEqual(cs.detect_movements(self.doc()), [])
         snap = {"now": T0, "aircraft": [
-            {"hex": "86dd00", "type": "mlat", "lat": cs.ARP_LAT, "lon": cs.ARP_LON, "alt_baro": 1000},
-            {"hex": "8681b7", "type": "adsb_icao", "lat": cs.ARP_LAT, "lon": cs.ARP_LON, "alt_baro": 1000}]}
+            {"hex": "86dd00", "type": "mlat", "lat": cs.airport.ARP_LAT, "lon": cs.airport.ARP_LON, "alt_baro": 1000},
+            {"hex": "8681b7", "type": "adsb_icao", "lat": cs.airport.ARP_LAT, "lon": cs.airport.ARP_LON, "alt_baro": 1000}]}
         self.assertEqual(cs.candidates(snap), ["8681b7"])
         cs.MLAT_ON = True
         self.assertEqual(sorted(cs.candidates(snap)), ["8681b7", "86dd00"])
@@ -1038,7 +1046,7 @@ class History(unittest.TestCase):
         self.assertEqual(cs.airframe_nth(hist), {"a": 1, "b": 1, "c": 2})
 
     def test_extract_track_ground_and_bounds(self):
-        C_LAT, C_LON = cs.RUNWAYS[0]["lat"], cs.RUNWAYS[0]["lon"]     # the track's origin
+        C_LAT, C_LON = cs.airport.RUNWAYS[0]["lat"], cs.airport.RUNWAYS[0]["lon"]     # the track's origin
         doc = {"timestamp": T0, "trace": [
             [0, C_LAT, C_LON, "ground"], [3, C_LAT, C_LON, 100],
             [20, C_LAT, C_LON, 200], [40, None, None, 300], [500, C_LAT, C_LON, 400]]}
@@ -1046,7 +1054,7 @@ class History(unittest.TestCase):
         self.assertEqual(cs.extract_track(None, T0, T0 + 1), [])
 
     def test_extract_track_leaves_out_mlat(self):
-        C_LAT, C_LON = cs.RUNWAYS[0]["lat"], cs.RUNWAYS[0]["lon"]
+        C_LAT, C_LON = cs.airport.RUNWAYS[0]["lat"], cs.airport.RUNWAYS[0]["lon"]
         p = lambda dt, alt, kind: [dt, C_LAT, C_LON, alt, 140.0, 0.0, 0, 0, None, kind]
         doc = {"timestamp": T0, "trace": [p(0, 300, "adsb_icao"), p(15, 400, "mlat"), p(30, 500, "adsb_icao")]}
         self.assertEqual([q[0] for q in cs.extract_track(doc, T0, T0 + 100)], [0, 30])
@@ -1222,7 +1230,7 @@ class Qnh(unittest.TestCase):
 
     def test_candidates_use_the_offset(self):
         # 500 ft above the limit by pressure altitude, below it after the correction (-891 ft)
-        s = snap(T0, {"hex": "abcdef", "lat": cs.ARP_LAT, "lon": cs.ARP_LON, "alt_baro": cs.CANDIDATE_ALT_FT + 500})
+        s = snap(T0, {"hex": "abcdef", "lat": cs.airport.ARP_LAT, "lon": cs.airport.ARP_LON, "alt_baro": cs.CANDIDATE_ALT_FT + 500})
         self.assertEqual(cs.candidates(s), [])
         self.assertEqual(cs.candidates(s, cs.qnh_offset_ft(980.0)), ["abcdef"])
 
@@ -1232,16 +1240,16 @@ class RunwayOf(unittest.TestCase):
         import io
         err, sys.stderr = sys.stderr, io.StringIO()
         try:
-            cs._UNKNOWN_RWY.clear()
+            cs.airport._UNKNOWN_RWY.clear()
             self.assertIs(cs.runway_of("34"), cs.runway_of("16"))
-            self.assertIs(cs.runway_of(None), cs.RUNWAYS[0])
+            self.assertIs(cs.runway_of(None), cs.airport.RUNWAYS[0])
             self.assertEqual(sys.stderr.getvalue(), "")
-            self.assertIs(cs.runway_of("09"), cs.RUNWAYS[0])
+            self.assertIs(cs.runway_of("09"), cs.airport.RUNWAYS[0])
             cs.runway_of("09")
             out = sys.stderr.getvalue()
         finally:
             sys.stderr = err
-            cs._UNKNOWN_RWY.clear()
+            cs.airport._UNKNOWN_RWY.clear()
         self.assertEqual(out.count("runway 09 is not configured"), 1)
 
 
@@ -1478,7 +1486,7 @@ class Config(unittest.TestCase):
         self.assertEqual(RJFF["airport"]["icao"], "RJFF")
         self.assertEqual(RJFF["airport"]["elevation_ft"], 32.0)
         self.assertEqual([r["ends"] for r in RJFF["runways"]], [("16", "34")])
-        self.assertEqual(cs.RUNWAY_HDG, {"16": 150.3, "34": 330.3})
+        self.assertEqual(cs.airport.RUNWAY_HDG, {"16": 150.3, "34": 330.3})
         self.assertEqual(RJFF["runways"][0]["gate_cross_km"], 1.1)
 
     AIRPORTS = {"XXXX": {"arp": [10.0, 20.0], "elevation_ft": 2182, "members": "ignored",
@@ -1658,16 +1666,16 @@ class TwoRunways(unittest.TestCase):
         return [0, lat, lon, alt, 140, track, 0, rate]
 
     def test_each_runway_has_its_own_gate_and_designators(self):
-        r1, r2 = cs.RUNWAYS
+        r1, r2 = cs.airport.RUNWAYS
         self.assertEqual(cs.classify_point(self.point(r2, 3, 0, 800, 90, -700)), ("arr", "09"))
         self.assertEqual(cs.classify_point(self.point(r2, -3, 0, 800, 270, 900)), ("dep", "27"))
         self.assertEqual(cs.classify_point(self.point(r1, 3, 0, 800, 337, 900)), ("dep", "34"))
         # on 09/27's centreline but flying 16's track: neither
         self.assertIsNone(cs.classify_point(self.point(r2, 4, 0, 800, 157, -700)))
-        self.assertEqual(cs.RUNWAY_HDG["27"], 270.0)
+        self.assertEqual(cs.airport.RUNWAY_HDG["27"], 270.0)
 
     def test_track_and_metadata_use_the_go_around_runway(self):
-        r2 = cs.RUNWAYS[1]
+        r2 = cs.airport.RUNWAYS[1]
         doc = {"timestamp": T0, "trace": [self.point(r2, 2, 0.5, 600, 90, -700)]}
         (_, along, cross, _), = cs.extract_track(doc, T0 - 1, T0 + 1, "27")
         self.assertEqual((along, cross), (2.0, 0.5))

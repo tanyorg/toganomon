@@ -120,9 +120,7 @@ entry or a hand-written [[runway]].
 """
 import argparse
 import glob
-import gzip
 import hashlib
-import io
 import importlib.util
 import json
 import math
@@ -134,12 +132,14 @@ import re
 import statistics
 import time
 import tomllib
-import zlib
 
 try:
     # the modules beside toganomon.py (MODULES); Python looks in the
     # directory the script really is in, a link to it followed
-    from common import HEX_RE, _isnum, aircraft_info, move_src, write_atomic
+    from common import _isnum, aircraft_info, move_src, write_atomic
+    import airport
+    from airport import (KM_PER_DEG, _angdiff, _category, _flight, _gs, arp_distance_km, fill_tracks,
+                         good_hex, is_mlat, load_trace, qnh_offset_ft, runway_frame, runway_of, trace_path)
     import stats
     from stats import (aircraft_types, prune_stats, read_logged, stats_days, stats_from_log, stats_moves,
                        stats_path, stats_read, update_stats, update_stats_catch, write_stats_days)
@@ -175,13 +175,6 @@ DEP_IDENT_S = 60
 # look like a go-around (RJBB, 2026-11-16/20, with receivers that hear the
 # ground).
 GROUND_ARR_S = 120
-# A point without a track (an MLAT position has none) gets the bearing from
-# the nearest earlier position at least TRACK_FILL_MIN_KM away and at most
-# TRACK_FILL_MAX_S back (fill_tracks): RJTT 2026-11-20 JAL692, an E190 seen
-# only by MLAT, went around at 675 ft and was never in a gate. (Since 2026-12
-# MLAT movements are only listed, never a go-around: [candidates] mlat.)
-TRACK_FILL_MIN_KM = 0.3
-TRACK_FILL_MAX_S = 60
 # A final also opens when the aircraft came down into it from outside its
 # band within the last MA_DESCENT_S (finals.py; 0.12's missed approaches in
 # tools/tune/legacy012.py used it too).
@@ -221,16 +214,11 @@ RUNWAYS_RECENT_S = 30 * 60
 RUNWAYS_MIN_SHARE = 0.15
 # Use the current METAR only for a go-around detected this recently.
 METAR_FRESH_S = 15 * 60
-# QNH correction: pressure altitude + (QNH - 1013.25) * FT_PER_HPA ~ altitude
-# above mean sea level. 27 ft/hPa is the usual near-sea-level figure. Ignore
-# a METAR older than QNH_MAX_AGE_S or a value outside QNH_RANGE_HPA.
-STD_HPA = 1013.25
-FT_PER_HPA = 27.0
+# The QNH correction (airport.qnh_offset_ft) ignores a METAR older than
+# QNH_MAX_AGE_S or a value outside QNH_RANGE_HPA.
 QNH_MAX_AGE_S = 3 * 3600
 QNH_RANGE_HPA = (900.0, 1100.0)
 HPA_PER_INHG = 33.8639
-KM_PER_DEG = 111.2
-
 # Defaults for every configuration key; [[runway]] has no default.
 DEFAULTS = {
     "airport": {"icao": None, "arp": None, "elevation_ft": None},
@@ -296,23 +284,17 @@ RUNWAY_DEFAULTS = {"gate_along_km": 6.0, "gate_cross_km": 1.0, "length_m": None}
 # Where airports.json (airport data by ICAO code) is looked for when
 # [paths] airports is not set: next to this script, then the shared copy.
 # The modules toganomon.py imports, from its own directory (check_config).
-MODULES = ("common", "finals", "stats", "catch")
+MODULES = ("common", "airport", "finals", "stats", "catch")
 AIRPORTS_SEARCH = [os.path.join(os.path.dirname(os.path.realpath(__file__)), "airports.json"),
                    "/usr/local/share/toganomon/airports.json"]
 
-# Set by configure(); module-level so the detection functions stay simple.
-ICAO = None
-ARP_LAT = ARP_LON = None
-ELEVATION_FT = 0.0
-RUNWAYS = []            # [{"ends": (a, b), "true_track", "lat", "lon", "gate_along_km", "gate_cross_km", "length_m"}]
-RUNWAY_HDG = {}         # designator -> true track
 GATE_ARR_ALT_FT = GATE_DEP_ALT_FT = TRACK_TOL_DEG = RATE_FPM = None
 GA_MIN_GS_KT = None
 MA_MAX_FT, MA_CLIMB_FT, MA_WITHIN_S, MA_FINAL_KM = 2000, 500, 240, 15.0
 GA_EXCLUDE_CATEGORIES = set()
 CANDIDATE_KM = CANDIDATE_ALT_FT = None
 MLAT_ON = True
-AIRCRAFT_JSON = TRACES_DIR = STATE_PATH = GA_HISTORY = OUT_PATH = GA_OUT = METAR_PATH = GA_LOG = None
+AIRCRAFT_JSON = STATE_PATH = GA_HISTORY = OUT_PATH = GA_OUT = METAR_PATH = GA_LOG = None
 MOVES_LOG = AIRCRAFT_DB = None
 TRACKS_DIR, TRACKS_KEEP_DAYS = None, 0
 STATS_DIR, STATS_KEEP_DAYS = None, 35
@@ -565,21 +547,14 @@ def load_config(path):
 
 def configure(cfg):
     """Install a parsed configuration as the module settings."""
-    global ICAO, ARP_LAT, ARP_LON, ELEVATION_FT, RUNWAYS, RUNWAY_HDG, GATE_ARR_ALT_FT, GATE_DEP_ALT_FT, TRACK_TOL_DEG
+    global GATE_ARR_ALT_FT, GATE_DEP_ALT_FT, TRACK_TOL_DEG
     global RATE_FPM, GA_MIN_GS_KT, GA_EXCLUDE_CATEGORIES, CANDIDATE_KM, CANDIDATE_ALT_FT
     global MA_MAX_FT, MA_CLIMB_FT, MA_WITHIN_S, MA_FINAL_KM
-    global AIRCRAFT_JSON, TRACES_DIR, STATE_PATH, GA_HISTORY, OUT_PATH, GA_OUT, METAR_PATH, GA_LOG
+    global AIRCRAFT_JSON, STATE_PATH, GA_HISTORY, OUT_PATH, GA_OUT, METAR_PATH, GA_LOG
     global MOVES_LOG, MOVES_OUT, AIRCRAFT_DB, MLAT_ON, TRACKS_DIR, TRACKS_KEEP_DAYS, COVERAGE_ON, FLIGHT_LINKS
     global STATS_DIR, STATS_KEEP_DAYS, CATCH_IGNORE, CATCH_PATH, CATCH_CHIME
     global FINALS_WINDOW_S, FINALS_LOOK_S, FINALS_GLIDE_DRIFT, FINALS_GLIDE_DEG
-    ICAO = cfg["airport"]["icao"]
-    ARP_LAT, ARP_LON = cfg["airport"]["arp"]
-    ELEVATION_FT = cfg["airport"]["elevation_ft"]
-    RUNWAYS = cfg["runways"]
-    RUNWAY_HDG = {}
-    for rw in RUNWAYS:
-        RUNWAY_HDG[rw["ends"][0]] = rw["true_track"]
-        RUNWAY_HDG[rw["ends"][1]] = (rw["true_track"] + 180.0) % 360.0
+    airport.configure(cfg)
     g, ga, c, p = cfg["gate"], cfg["go_around"], cfg["candidates"], cfg["paths"]
     GATE_ARR_ALT_FT, GATE_DEP_ALT_FT = g["arr_alt_ft"], g["dep_alt_ft"]
     TRACK_TOL_DEG, RATE_FPM = g["track_tol_deg"], g["rate_fpm"]
@@ -589,7 +564,7 @@ def configure(cfg):
     MA_WITHIN_S, MA_FINAL_KM = ga["ma_within_s"], ga["ma_final_km"]
     CANDIDATE_KM, CANDIDATE_ALT_FT = c["radius_km"], c["max_alt_ft"]
     MLAT_ON = bool(c.get("mlat", True))
-    AIRCRAFT_JSON, TRACES_DIR, STATE_PATH = p["aircraft"], p["traces"], p["state"]
+    AIRCRAFT_JSON, STATE_PATH = p["aircraft"], p["state"]
     GA_HISTORY, OUT_PATH, GA_OUT = p["history"], p["summary"], p["go_arounds"]
     METAR_PATH, GA_LOG, MOVES_LOG = p["metar"], p["log"], p["movements_log"]
     AIRCRAFT_DB, MOVES_OUT = p["aircraft_db"], p["movements"]
@@ -602,7 +577,7 @@ def configure(cfg):
     FINALS_WINDOW_S = cfg["finals"]["window_s"]
     FINALS_LOOK_S = cfg["finals"]["look_s"]
     FINALS_GLIDE_DRIFT, FINALS_GLIDE_DEG = cfg["finals"]["glide_drift"], dict(cfg["finals"]["glide_deg"])
-    stats.configure(ICAO, CANDIDATE_KEEP_S, CATCH_REASONS)
+    stats.configure(airport.ICAO, CANDIDATE_KEEP_S, CATCH_REASONS)
 
 
 def lock_run(state_path):
@@ -686,76 +661,6 @@ def update(state, snapshot):
     return state
 
 
-_UNKNOWN_RWY = set()     # designators already warned about (once per run)
-
-
-def runway_of(designator):
-    """The configured runway with this designator at either end; the first
-    one for None, and also (with a warning on stderr) for a designator no
-    runway has, e.g. a movement recorded before the runways were changed."""
-    rw = next((rw for rw in RUNWAYS if designator in rw["ends"]), None)
-    if rw:
-        return rw
-    if designator is not None and designator not in _UNKNOWN_RWY:
-        _UNKNOWN_RWY.add(designator)
-        print(f"[{time.strftime('%Y-%m-%d %X')}] runway {designator} is not configured; "
-              f"using {'/'.join(RUNWAYS[0]['ends'])}", file=sys.stderr)
-    return RUNWAYS[0]
-
-
-def runway_frame(lat, lon, rw=None):
-    """(along, cross) in km from the runway's centre (default: the first
-    runway); along is positive towards the first end's true track."""
-    rw = rw or RUNWAYS[0]
-    x = (lon - rw["lon"]) * KM_PER_DEG * math.cos(math.radians(rw["lat"]))
-    y = (lat - rw["lat"]) * KM_PER_DEG
-    ux, uy = math.sin(math.radians(rw["true_track"])), math.cos(math.radians(rw["true_track"]))
-    return x * ux + y * uy, x * uy - y * ux
-
-
-def arp_distance_km(lat, lon):
-    x = (lon - ARP_LON) * KM_PER_DEG * math.cos(math.radians(ARP_LAT))
-    y = (lat - ARP_LAT) * KM_PER_DEG
-    return math.hypot(x, y)
-
-
-def _angdiff(a, b):
-    return abs((a - b + 180.0) % 360.0 - 180.0)
-
-
-def is_mlat(p):
-    """A readsb trace point whose position came from MLAT (its type, p[9])."""
-    return isinstance(p, list) and len(p) > 9 and p[9] == "mlat"
-
-
-def fill_tracks(trace):
-    """trace (readsb trace points) with a track on the points that have none
-    (p[5] None, as MLAT positions): the bearing from the nearest earlier
-    position TRACK_FILL_MIN_KM or more away within TRACK_FILL_MAX_S. Such a
-    point is copied; the others are returned as they are."""
-    num = (int, float)
-    out, recent = [], []        # recent: [(t, lat, lon)] of the last TRACK_FILL_MAX_S
-    for p in trace or []:
-        ok = (isinstance(p, list) and len(p) > 5
-              and all(isinstance(v, num) and not isinstance(v, bool) for v in p[:3]))
-        if not ok:
-            out.append(p)
-            continue
-        t, lat, lon = p[0], p[1], p[2]
-        recent = [r for r in recent if 0 <= t - r[0] <= TRACK_FILL_MAX_S]
-        if p[5] is None:
-            for _, lat0, lon0 in reversed(recent):
-                x = (lon - lon0) * KM_PER_DEG * math.cos(math.radians(lat))
-                y = (lat - lat0) * KM_PER_DEG
-                if math.hypot(x, y) >= TRACK_FILL_MIN_KM:
-                    p = list(p)
-                    p[5] = round(math.degrees(math.atan2(x, y)) % 360.0, 1)
-                    break
-        recent.append((t, lat, lon))
-        out.append(p)
-    return out
-
-
 def classify_point(p, alt_offset=0.0):
     """Trace point -> ("arr" | "dep", runway designator) inside a gate, else None.
 
@@ -777,7 +682,7 @@ def classify_point(p, alt_offset=0.0):
     alt += alt_offset
     if alt > max(GATE_ARR_ALT_FT, GATE_DEP_ALT_FT):
         return None
-    for rw in RUNWAYS:
+    for rw in airport.RUNWAYS:
         along, cross = runway_frame(lat, lon, rw)
         if abs(along) > rw["gate_along_km"] or abs(cross) > rw["gate_cross_km"]:
             continue
@@ -795,23 +700,6 @@ def classify_point(p, alt_offset=0.0):
 
 
 OTHER = {"arr": "dep", "dep": "arr"}
-
-
-def _flight(p):
-    d = p[8] if len(p) > 8 else None
-    f = d.get("flight") if isinstance(d, dict) else None
-    return (f.strip() or None) if isinstance(f, str) else None
-
-
-def _category(p):
-    d = p[8] if len(p) > 8 else None
-    c = d.get("category") if isinstance(d, dict) else None
-    return c if isinstance(c, str) and c else None
-
-
-def _gs(p):
-    v = p[4] if len(p) > 4 else None
-    return round(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
 
 
 def _climb_confirmed(pts, i):
@@ -931,27 +819,6 @@ def record_movements(state, hx, events, now):
     return state
 
 
-# One trace, read and unpacked, at most (a point every second all day is
-# about 17 MB); a larger one is treated as damaged.
-TRACE_MAX_BYTES = 32 << 20
-
-
-def load_trace(path):
-    if path is None:
-        return None
-    try:
-        with open(path, "rb") as f:
-            raw = f.read(TRACE_MAX_BYTES + 1)
-        if raw[:2] == b"\x1f\x8b":
-            with gzip.GzipFile(fileobj=io.BytesIO(raw)) as g:
-                raw = g.read(TRACE_MAX_BYTES + 1)
-        if len(raw) > TRACE_MAX_BYTES:
-            return None
-        return json.loads(raw)
-    except (OSError, ValueError, EOFError, zlib.error, RecursionError):   # damaged: as if not there
-        return None
-
-
 # --check-runways: a pass is a run of points without a gap over
 # CHECK_GAP_S, inside the gate widened to CHECK_CROSS_KM each side, below
 # CHECK_ALT_FT above the airport; it counts when it has CHECK_MIN_POINTS
@@ -985,12 +852,12 @@ def runway_passes(doc, rw, max_alt_ft=None, cross_km=None):
             continue
         t, lat, lon, alt = p[0], p[1], p[2], p[3]
         if alt == "ground" and len(p) > 4 and isinstance(p[4], (int, float)) and p[4] >= GA_MIN_GS_KT:
-            alt = ELEVATION_FT
+            alt = airport.ELEVATION_FT
         if not all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in (t, lat, lon, alt)):
             continue
         along, cross = runway_frame(lat, lon, rw)
         inside = (abs(along) <= rw["gate_along_km"] and abs(cross) <= cross_km
-                  and alt - ELEVATION_FT <= max_alt_ft)
+                  and alt - airport.ELEVATION_FT <= max_alt_ft)
         if not inside or (last_t is not None and t - last_t > CHECK_GAP_S):
             if len(run) >= CHECK_MIN_POINTS:
                 runs.append(run)
@@ -1019,14 +886,14 @@ def check_runways(paths=None):
     """[{"ends", "true_track", "passes", "measured", "offset_km"}] per
     configured runway; measured / offset_km are medians (None: no pass)."""
     if paths is None:
-        paths = glob.glob(os.path.join(TRACES_DIR, "*", "trace_full_*.json"))
-    found = [[] for _ in RUNWAYS]
+        paths = glob.glob(os.path.join(airport.TRACES_DIR, "*", "trace_full_*.json"))
+    found = [[] for _ in airport.RUNWAYS]
     for path in paths:
         doc = load_trace(path)
-        for i, rw in enumerate(RUNWAYS):
+        for i, rw in enumerate(airport.RUNWAYS):
             found[i].extend(runway_passes(doc, rw))
     out = []
-    for rw, passes in zip(RUNWAYS, found):
+    for rw, passes in zip(airport.RUNWAYS, found):
         measured = offset = None
         if passes:
             ref = rw["true_track"]
@@ -1043,12 +910,12 @@ def check_report(results):
     for r in results:
         name = "/".join(r["ends"])
         if not r["passes"]:
-            lines.append(f"{ICAO} {name}: true_track {r['true_track']:.1f}, no pass through the gate found")
+            lines.append(f"{airport.ICAO} {name}: true_track {r['true_track']:.1f}, no pass through the gate found")
             continue
         diff = (r["measured"] - r["true_track"] + 180.0) % 360.0 - 180.0
         side = "right" if r["offset_km"] >= 0 else "left"
         ok = abs(diff) <= CHECK_OK_DEG and abs(r["offset_km"]) <= CHECK_OK_KM
-        lines.append(f"{ICAO} {name}: true_track {r['true_track']:.1f}, measured {r['measured']:.1f} "
+        lines.append(f"{airport.ICAO} {name}: true_track {r['true_track']:.1f}, measured {r['measured']:.1f} "
                      f"({diff:+.1f}) from {r['passes']} passes, centreline {abs(r['offset_km']):.2f} km "
                      f"{side} of the centre (looking towards {r['ends'][0]}): {'OK' if ok else 'CHECK'}")
     return lines
@@ -1075,7 +942,7 @@ def check_config(now=None):
     places it writes, the history, the METAR, the aircraft database).
     Reads only; the places are checked for the user running it."""
     now = time.time() if now is None else now
-    out = [("OK", "configuration", f"{ICAO}, {len(RUNWAYS)} runway(s)")]
+    out = [("OK", "configuration", f"{airport.ICAO}, {len(airport.RUNWAYS)} runway(s)")]
     if CONFIG_OBSOLETE:
         out.append(("WARN", "configuration", "no longer used since 1.0, can be removed: "
                                              + ", ".join(CONFIG_OBSOLETE)))
@@ -1100,13 +967,13 @@ def check_config(now=None):
                                          "is readsb running and writing it?"))
     except (OSError, ValueError, KeyError, TypeError) as e:
         out.append(("ERROR", "aircraft", f"cannot read {AIRCRAFT_JSON}: {e}"))
-    if not os.path.isdir(TRACES_DIR) or not os.access(TRACES_DIR, os.R_OK | os.X_OK):
-        out.append(("ERROR", "traces", f"cannot read the directory {TRACES_DIR}"))
-    elif not glob.glob(os.path.join(TRACES_DIR, "*", "trace_full_*.json")):
-        out.append(("WARN", "traces", f"no trace_full_*.json under {TRACES_DIR} yet: "
+    if not os.path.isdir(airport.TRACES_DIR) or not os.access(airport.TRACES_DIR, os.R_OK | os.X_OK):
+        out.append(("ERROR", "traces", f"cannot read the directory {airport.TRACES_DIR}"))
+    elif not glob.glob(os.path.join(airport.TRACES_DIR, "*", "trace_full_*.json")):
+        out.append(("WARN", "traces", f"no trace_full_*.json under {airport.TRACES_DIR} yet: "
                                       "readsb writes them with --write-json-globe-index"))
     else:
-        out.append(("OK", "traces", TRACES_DIR))
+        out.append(("OK", "traces", airport.TRACES_DIR))
     places = [("state", STATE_PATH, False), ("history", GA_HISTORY, False), ("summary", OUT_PATH, False),
               ("go_arounds", GA_OUT, False), ("movements", MOVES_OUT, False), ("catch", CATCH_PATH, False),
               ("log", GA_LOG, False), ("movements_log", MOVES_LOG, False),
@@ -1133,17 +1000,6 @@ def check_config(now=None):
     return out
 
 
-def good_hex(hx):
-    return isinstance(hx, str) and HEX_RE.fullmatch(hx) is not None
-
-
-def trace_path(hx, kind):
-    """readsb's trace file of hx; None for a hex not in readsb's form."""
-    if not good_hex(hx) or kind not in ("full", "recent"):
-        return None
-    return os.path.join(TRACES_DIR, hx[-2:], f"trace_{kind}_{hx}.json")
-
-
 def candidates(snapshot, alt_offset=0.0):
     """Hex of aircraft near the airport and low enough to be in a movement."""
     out = []
@@ -1167,7 +1023,7 @@ def update_movements(state, snapshot, alt_offset=0.0):
     if "movements" not in state:
         # First run: rebuild the window from the long traces.
         state["movements"] = []
-        for path in glob.glob(os.path.join(TRACES_DIR, "*", "trace_full_*.json")):
+        for path in glob.glob(os.path.join(airport.TRACES_DIR, "*", "trace_full_*.json")):
             doc = load_trace(path)
             if doc and isinstance(doc.get("icao"), str):
                 record_movements(state, doc["icao"], detect_movements(doc, alt_offset), now)
@@ -1221,9 +1077,9 @@ def update_finals(state, snapshot, alt_offset, state_dir, loader=None, recent_lo
         del near[hx]
     rebuild = not isinstance(state.get("finals"), list)
     window_s, hexes = FINALS_WINDOW_S, list(near)
-    if rebuild and TRACES_DIR:
+    if rebuild and airport.TRACES_DIR:
         window_s = WINDOW_S
-        for path in glob.glob(os.path.join(TRACES_DIR, "*", "trace_full_*.json")):
+        for path in glob.glob(os.path.join(airport.TRACES_DIR, "*", "trace_full_*.json")):
             hx = os.path.basename(path)[len("trace_full_"):-len(".json")]
             if good_hex(hx) and hx not in hexes:
                 hexes.append(hx)
@@ -1380,19 +1236,14 @@ def parse_metar_qnh(text, now):
     return qnh if lo <= qnh <= hi else None
 
 
-def qnh_offset_ft(qnh):
-    """Feet to add to a pressure altitude to get altitude on QNH (0 without QNH)."""
-    return 0.0 if qnh is None else (qnh - STD_HPA) * FT_PER_HPA
-
-
 def wind_components(wind, rwy):
     """Head (+) / tail (-) and cross components of the steady wind on a runway.
 
     METAR wind is true, like RUNWAY_HDG. Returns None for VRB or no wind.
     """
-    if not wind or wind.get("dir") is None or rwy not in RUNWAY_HDG:
+    if not wind or wind.get("dir") is None or rwy not in airport.RUNWAY_HDG:
         return None
-    a = math.radians(wind["dir"] - RUNWAY_HDG[rwy])
+    a = math.radians(wind["dir"] - airport.RUNWAY_HDG[rwy])
     cross = wind["spd"] * math.sin(a)
     return {"head": round(wind["spd"] * math.cos(a)), "cross": abs(round(cross)),
             "from": "R" if cross > 0.5 else "L" if cross < -0.5 else None}
@@ -1564,9 +1415,9 @@ def airframe_nth(history):
 
 def airport_info():
     """The airport and runways, for drawing tracks (runway frame) in the web view."""
-    return {"icao": ICAO, "arp": [ARP_LAT, ARP_LON], "runways": [
+    return {"icao": airport.ICAO, "arp": [airport.ARP_LAT, airport.ARP_LON], "runways": [
         {"ends": list(rw["ends"]), "true_track": rw["true_track"], "center": [rw["lat"], rw["lon"]],
-         "length_m": rw["length_m"]} for rw in RUNWAYS]}
+         "length_m": rw["length_m"]} for rw in airport.RUNWAYS]}
 
 
 # Go-arounds older than this (and settled) leave their track out of GA_OUT:
@@ -1689,7 +1540,7 @@ def runways_in_use(moves, now):
             if m[1] == kind and now - m[0] <= RUNWAYS_RECENT_S:
                 count[m[2]] = count.get(m[2], 0) + 1
                 last[m[2]] = max(last.get(m[2], m[0]), m[0])
-        for rw in RUNWAYS:
+        for rw in airport.RUNWAYS:
             a, b = rw["ends"]
             if a in last and b in last:
                 del count[a if last[a] < last[b] else b]
@@ -1832,7 +1683,7 @@ def track_record(m, t0, pts, airframes, qnh, ga_arr_t=None):
         "flight": m[4] if len(m) > 4 else None, "reg": reg, "type": typ,
         "cat": m[6] if len(m) > 6 else None, "src": move_src(m),
         "landed": bool(m[7]) if len(m) > 7 else None,
-        "elev_ft": ELEVATION_FT, "qnh": qnh,
+        "elev_ft": airport.ELEVATION_FT, "qnh": qnh,
         "frame": {"rwy": m[2], "center": [round(rw["lat"], 6), round(rw["lon"], 6)],
                   "true_track": (rw["true_track"] + (0.0 if rw["ends"][0] == m[2] else 180.0)) % 360.0,
                   "length_m": rw.get("length_m")},
@@ -1950,7 +1801,7 @@ def cov_params():
     """What a summary was made with; another value makes it again."""
     return {"v": COV_VERSION, "cell_km": COV_CELL_KM, "cell_ft": COV_CELL_FT, "gap_s": COV_GAP_S,
             "gap_max_s": COV_GAP_MAX_S, "step_s": COV_STEP_S,
-            "arp": [ARP_LAT, ARP_LON]}
+            "arp": [airport.ARP_LAT, airport.ARP_LON]}
 
 
 def frame_to_en(a, c, frame):
@@ -1960,8 +1811,8 @@ def frame_to_en(a, c, frame):
     x = a * math.sin(t) + c * math.cos(t)
     y = a * math.cos(t) - c * math.sin(t)
     lat, lon = frame["center"]
-    x += (lon - ARP_LON) * KM_PER_DEG * math.cos(math.radians((lat + ARP_LAT) / 2))
-    y += (lat - ARP_LAT) * KM_PER_DEG
+    x += (lon - airport.ARP_LON) * KM_PER_DEG * math.cos(math.radians((lat + airport.ARP_LAT) / 2))
+    y += (lat - airport.ARP_LAT) * KM_PER_DEG
     return x, y
 
 
@@ -2109,10 +1960,10 @@ def coverage_kml(cells, max_ft=None):
         c = cols.setdefault((i, j), [0.0, 0.0])
         c[0] += a
         c[1] += g
-    kx = KM_PER_DEG * math.cos(math.radians(ARP_LAT))
+    kx = KM_PER_DEG * math.cos(math.radians(airport.ARP_LAT))
 
     def ll(e, n):
-        return f"{ARP_LON + e / kx:.5f},{ARP_LAT + n / KM_PER_DEG:.5f}"
+        return f"{airport.ARP_LON + e / kx:.5f},{airport.ARP_LAT + n / KM_PER_DEG:.5f}"
 
     alpha = ("30", "50", "78", "a0")
     styles = "".join(
@@ -2191,7 +2042,7 @@ def save_tracks(state, now, out_dir, qnh=None, loader=None, recent_loader=None):
     done = state.get("tracks_done")
     if not isinstance(done, dict):
         done = state["tracks_done"] = {}
-    alt_offset = qnh_offset_ft(qnh) - ELEVATION_FT
+    alt_offset = qnh_offset_ft(qnh) - airport.ELEVATION_FT
     airframes = state.get("airframes") if isinstance(state.get("airframes"), dict) else {}
     heard = state.get("aircraft") if isinstance(state.get("aircraft"), dict) else {}
     gas = finals_track_marks(state)
@@ -2202,7 +2053,7 @@ def save_tracks(state, now, out_dir, qnh=None, loader=None, recent_loader=None):
     saved, dropped, docs = [], [], {}
     for m in state.get("movements", []):
         if not (isinstance(m, list) and len(m) >= 4 and _isnum(m[0]) and m[1] in ("arr", "dep")
-                and isinstance(m[3], str) and m[3] and any(m[2] in rw["ends"] for rw in RUNWAYS)):
+                and isinstance(m[3], str) and m[3] and any(m[2] in rw["ends"] for rw in airport.RUNWAYS)):
             continue
         key = track_key(m)
         if key in done:
@@ -2346,7 +2197,7 @@ def main(argv=None):
     logged = read_logged(MOVES_LOG, now - WINDOW_S - 3600) if rebuilt and STATS_DIR and MOVES_LOG else None
     known = {movement_key(m) for m in state.get("movements", []) if isinstance(m, list) and len(m) >= 4}
     # The gates and the candidate altitude are heights above the airport.
-    update_movements(state, snapshot, qnh_offset_ft(qnh) - ELEVATION_FT)
+    update_movements(state, snapshot, qnh_offset_ft(qnh) - airport.ELEVATION_FT)
     # The finals (finals.py) decide the arrivals and the go-arounds. A run
     # that cannot work them out leaves the summary and the movements as the
     # last run wrote them (evs None) and says so.
@@ -2354,7 +2205,7 @@ def main(argv=None):
     state.pop("go_arounds", None)       # 0.12's pairs, not kept since 1.0
     fdoc, fnew, frebuilt = None, [], False
     try:
-        fnew, fdoc, frebuilt = update_finals(state, snapshot, qnh_offset_ft(qnh) - ELEVATION_FT,
+        fnew, fdoc, frebuilt = update_finals(state, snapshot, qnh_offset_ft(qnh) - airport.ELEVATION_FT,
                                              os.path.dirname(STATE_PATH))
     except Exception as e:
         print(f"[{stamp}] finals: {type(e).__name__}: {e}", file=sys.stderr)

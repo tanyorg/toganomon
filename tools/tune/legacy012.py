@@ -34,7 +34,7 @@ def _finals(tg, p, aligned=True):
     flying towards the runway within TRACK_TOL_DEG. aligned=False leaves the
     track out: the approach side of each runway end."""
     out = []
-    for rw in tg.RUNWAYS:
+    for rw in tg.airport.RUNWAYS:
         along, cross = tg.runway_frame(p[1], p[2], rw)
         if abs(cross) > rw["gate_cross_km"]:
             continue
