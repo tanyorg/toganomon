@@ -1303,8 +1303,9 @@ def update_finals_shadow(state, snapshot, alt_offset, out_path,
     followed yet (state["finals_last_ga"], for "after"); no episode state.
     Also rewrites finals.json beside out_path (finals.finals_doc: the last
     day's finals, open ones included) and the lists made from it,
-    go-arounds-shadow.json and movements-shadow.json (finals.lists_from).
-    Returns the new records."""
+    go-arounds-shadow.json (finals.lists_from; the movements made from it
+    are movements.json itself, see public_movements_from).
+    Returns (the new records, the finals.json document)."""
     import finals
     loader = loader or (lambda hx: load_trace(trace_path(hx, "full")))
     recent_loader = recent_loader or (lambda hx: load_trace(trace_path(hx, "recent")))
@@ -1355,16 +1356,15 @@ def update_finals_shadow(state, snapshot, alt_offset, out_path,
     write_atomic(fj_path, json.dumps(fdoc, separators=(",", ":"), ensure_ascii=False) + "\n")
     # the lists made from it and the state's gate passes, beside the current
     # ones to compare (the go-arounds' wind and QNH: the last run's list)
-    gdoc, mdoc = finals.lists_from(sys.modules[__name__], fdoc, state.get("movements", []),
-                                   state.get("airframes") or {}, _read_json(GA_OUT) if GA_OUT else None, now)
+    gdoc, _ = finals.lists_from(sys.modules[__name__], fdoc, state.get("movements", []),
+                                state.get("airframes") or {}, _read_json(GA_OUT) if GA_OUT else None, now)
     base = os.path.dirname(out_path)
     write_atomic(os.path.join(base, "go-arounds-shadow.json"), json.dumps(gdoc, separators=(",", ":"), ensure_ascii=False) + "\n")
-    write_atomic(os.path.join(base, "movements-shadow.json"), json.dumps(mdoc, separators=(",", ":"), ensure_ascii=False) + "\n")
     if new:
         with open(out_path, "a", encoding="utf-8") as f:
             for r in new:
                 f.write(json.dumps(dict(r, run=now), separators=(",", ":"), ensure_ascii=False) + "\n")
-    return new
+    return new, fdoc
 
 
 def _ga_capable(m):
@@ -1895,6 +1895,42 @@ def public_movements(state, history, now):
                     "src": "adsb"})
     out.sort(key=lambda r: r["t"], reverse=True)
     return {"now": now, "window_s": WINDOW_S, "movements": out}
+
+
+def public_movements_from(events, now):
+    """Movements JSON for the console from finals.events: the same rows
+    as public_movements (a go-around one "ga" row, "final" true when it was
+    given up before the gate), arrivals with "gate_t", "decided" and
+    "reason" too."""
+    return {"now": now, "window_s": WINDOW_S, "movements": events}
+
+
+def summary_from(state, events, now):
+    """summary.json from finals.events: the counts are ADS-B only (MLAT
+    apart), a go-around is counted once and its arrival and climb not."""
+    ac = state["aircraft"].values()
+    cutoff = now - WINDOW_S
+    evs = sorted((e for e in events if e["t"] >= cutoff), key=lambda e: e["t"])
+    moves = [[e["t"], e["kind"], e["rwy"], e["hex"]] for e in evs
+             if e["kind"] in ("arr", "dep") and e.get("src") != "mlat"]
+    mlat = [e for e in evs if e["kind"] in ("arr", "dep") and e.get("src") == "mlat"]
+    gas = [e for e in evs if e["kind"] == "ga"]
+    return {
+        "now": now,
+        "window_s": WINDOW_S,
+        "total": len(ac),
+        "with_pos": sum(1 for e in ac if e["p"] is not None and e["p"] >= cutoff),
+        "started": state["started"],
+        "arrivals": sum(1 for m in moves if m[1] == "arr"),
+        "departures": sum(1 for m in moves if m[1] == "dep"),
+        "arrivals_mlat": sum(1 for e in mlat if e["kind"] == "arr"),
+        "departures_mlat": sum(1 for e in mlat if e["kind"] == "dep"),
+        "runway": moves[-1][2] if moves else None,
+        "runway_t": moves[-1][0] if moves else None,
+        "runways": runways_in_use(moves, now),
+        "go_arounds": len(gas),
+        "last_go_around": {"t": gas[-1]["t"], "flight": gas[-1]["flight"]} if gas else None,
+    }
 
 
 def runways_in_use(moves, now):
@@ -3086,12 +3122,20 @@ def main(argv=None):
     known = {movement_key(m) for m in state.get("movements", []) if isinstance(m, list) and len(m) >= 4}
     # The gates and the candidate altitude are heights above the airport.
     update_movements(state, snapshot, qnh_offset_ft(qnh) - ELEVATION_FT)
-    if FINALS_SHADOW:
-        try:
-            update_finals_shadow(state, snapshot, qnh_offset_ft(qnh) - ELEVATION_FT,
-                                 os.path.join(os.path.dirname(STATE_PATH), FINALS_SHADOW_FILE))
-        except Exception as e:      # the shadow never stops the run
-            print(f"[{stamp}] finals shadow: {type(e).__name__}: {e}", file=sys.stderr)
+    # The finals (finals.py) decide the movements and the summary (1.0, stage 4).
+    # Until the go-around history moves too, a run that cannot work them out
+    # falls back to the gate passes as before (fdoc None).
+    fdoc = None
+    try:
+        _, fdoc = update_finals_shadow(state, snapshot, qnh_offset_ft(qnh) - ELEVATION_FT,
+                                       os.path.join(os.path.dirname(STATE_PATH), FINALS_SHADOW_FILE))
+    except Exception as e:
+        print(f"[{stamp}] finals: {type(e).__name__}: {e}", file=sys.stderr)
+    evs = None
+    if fdoc is not None:
+        import finals
+        evs = finals.events(sys.modules[__name__], fdoc.get("finals", []), state.get("movements", []),
+                            state.get("airframes") or {}, now)
     if MOVES_LOG:
         try:
             with open(MOVES_LOG, "a", encoding="utf-8") as log:
@@ -3158,7 +3202,7 @@ def main(argv=None):
         if text != history_text or not os.path.exists(GA_HISTORY):
             write_atomic(GA_HISTORY, text, 0o600)
         write_atomic(GA_OUT, json.dumps(pub, separators=(",", ":"), ensure_ascii=False))
-    write_atomic(OUT_PATH, json.dumps(summary(state, now)))
+    write_atomic(OUT_PATH, json.dumps(summary(state, now) if evs is None else summary_from(state, evs, now)))
     if CATCH_PATH:
         try:
             write_atomic(CATCH_PATH, json.dumps(catch_doc, separators=(",", ":"), ensure_ascii=False))
@@ -3167,7 +3211,8 @@ def main(argv=None):
             rc = 1
     if MOVES_OUT:
         try:
-            write_atomic(MOVES_OUT, json.dumps(public_movements(state, history, now), separators=(",", ":")))
+            doc = public_movements(state, history, now) if evs is None else public_movements_from(evs, now)
+            write_atomic(MOVES_OUT, json.dumps(doc, separators=(",", ":")))
         except OSError as e:
             print(f"[{stamp}] cannot write {MOVES_OUT}: {e}", file=sys.stderr)
             rc = 1
