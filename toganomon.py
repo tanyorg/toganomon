@@ -284,6 +284,8 @@ DEFAULTS = {
 RUNWAY_DEFAULTS = {"gate_along_km": 6.0, "gate_cross_km": 1.0, "length_m": None}
 # Where airports.json (airport data by ICAO code) is looked for when
 # [paths] airports is not set: next to this script, then the shared copy.
+# The modules toganomon.py imports, from its own directory (check_config).
+MODULES = ("finals",)
 AIRPORTS_SEARCH = [os.path.join(os.path.dirname(os.path.realpath(__file__)), "airports.json"),
                    "/usr/local/share/toganomon/airports.json"]
 
@@ -1087,17 +1089,19 @@ def check_config(now=None):
     if CONFIG_OBSOLETE:
         out.append(("WARN", "configuration", "no longer used since 1.0, can be removed: "
                                              + ", ".join(CONFIG_OBSOLETE)))
-    # finals.py is imported from the directory toganomon.py runs from: one
-    # left behind when copying the programs stops every run that needs it
-    here = os.path.dirname(os.path.abspath(__file__))
-    path = os.path.join(here, "finals.py")
-    try:
-        spec = importlib.util.spec_from_file_location("finals_check", path)
-        spec.loader.exec_module(importlib.util.module_from_spec(spec))
-        out.append(("OK", "finals", path))
-    except (OSError, SyntaxError, ImportError) as e:
-        out.append(("ERROR", "finals", f"cannot load {path} ({type(e).__name__}): "
-                                       "copy finals.py next to toganomon.py"))
+    # The modules are imported from the directory toganomon.py really is in
+    # (a link to it is followed): one left behind when copying the programs
+    # stops every run that needs it
+    here = os.path.dirname(os.path.realpath(__file__))
+    for name in MODULES:
+        path = os.path.join(here, name + ".py")
+        try:
+            spec = importlib.util.spec_from_file_location(name + "_check", path)
+            spec.loader.exec_module(importlib.util.module_from_spec(spec))
+            out.append(("OK", name, path))
+        except (OSError, SyntaxError, ImportError) as e:
+            out.append(("ERROR", name, f"cannot load {path} ({type(e).__name__}): "
+                                       f"copy {name}.py next to toganomon.py"))
     try:
         with open(AIRCRAFT_JSON, encoding="utf-8") as f:
             age = now - json.load(f)["now"]

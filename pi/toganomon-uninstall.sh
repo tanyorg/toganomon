@@ -38,7 +38,8 @@ cd /
 
 echo "This removes toganomon:"
 echo "  the state unit, the cron jobs, the tmpfiles entry,"
-echo "  the lighttpd module, the programs in /usr/local/bin,"
+echo "  the lighttpd module, the programs (/usr/local/lib/toganomon and"
+echo "  their links in /usr/local/bin),"
 echo "  /usr/local/share/toganomon, /usr/local/src/toganomon (the clone),"
 echo "  /run/toganomon, /var/log/toganomon"
 if [ "$purge" = yes ]; then
@@ -104,9 +105,14 @@ fi
 
 # 4. The programs.
 rm_file /usr/local/bin/toganomon.py
-rm_file /usr/local/bin/finals.py
+rm_file /usr/local/bin/finals.py     # where 1.0.0-dev put it
 rm_file /usr/local/bin/fetch_wx.py
 rm_file /usr/local/bin/make_routes.py
+if [ -d /usr/local/lib/toganomon ]; then
+    rm -r /usr/local/lib/toganomon && echo "removed  /usr/local/lib/toganomon"
+else
+    skip_dir /usr/local/lib/toganomon
+fi
 
 # 5. Directories, each written out.
 if [ -d /usr/local/share/toganomon ]; then

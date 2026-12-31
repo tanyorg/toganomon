@@ -76,13 +76,18 @@ later (see `done` in section 7).
 ## 3. Installation
 
 ```sh
-sudo install -m 0755 toganomon.py /usr/local/bin/
-sudo install -m 0644 finals.py /usr/local/bin/      # next to toganomon.py, which imports it
+sudo install -d -m 0755 /usr/local/lib/toganomon
+sudo install -m 0644 ./*.py /usr/local/lib/toganomon/     # toganomon.py and the modules it imports
+sudo chmod 0755 /usr/local/lib/toganomon/toganomon.py /usr/local/lib/toganomon/fetch_wx.py
+sudo ln -sf /usr/local/lib/toganomon/toganomon.py /usr/local/bin/toganomon.py
 sudo install -D -m 0644 airports.json /usr/local/share/toganomon/airports.json
 sudo install -m 0644 examples/rjff.toml /etc/toganomon.toml    # edit it as in section 4
 ```
 
-`airports.json` is looked for next to the script, then in
+The modules (`finals.py` and the others) are imported from the directory
+`toganomon.py` really is in: keep them together, and link to
+`toganomon.py` rather than copy it alone. `airports.json` is looked for
+next to the script, then in
 `/usr/local/share/toganomon/` (or set `[paths] airports`).
 
 The user that runs it must be able to read readsb's files (readsb writes
@@ -481,8 +486,8 @@ sudo -u <user> /usr/local/bin/toganomon.py -c /etc/toganomon.toml --check-config
 
 Run it as the user cron runs toganomon as: the places it writes are
 checked for that user. It writes nothing, and says on one line each
-(`OK`, `WARN` or `ERROR`) whether the configuration reads, `finals.py`
-is next to `toganomon.py`, `aircraft.json`
+(`OK`, `WARN` or `ERROR`) whether the configuration reads, the modules
+(`finals.py` and the others) are next to `toganomon.py`, `aircraft.json`
 is fresh (readsb is running), there are traces, each place in `[paths]`
 can be written, the history can be read, the METAR gives a recent QNH and
 the aircraft database has files.

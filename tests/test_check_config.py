@@ -90,6 +90,29 @@ class CheckConfig(unittest.TestCase):
         self.config()
         self.assertEqual(self.levels()["finals"], "OK")
 
+    def test_modules_through_a_link(self):
+        # Installed as on a Pi: the files in a lib directory, a link to
+        # toganomon.py elsewhere; the modules are found beside the real file.
+        lib, bindir = os.path.join(self.d, "lib-tg"), os.path.join(self.d, "bin")
+        os.makedirs(lib)
+        os.makedirs(bindir)
+        for name in ("toganomon",) + tg.MODULES:
+            with open(os.path.join(HERE, "..", name + ".py")) as f, open(os.path.join(lib, name + ".py"), "w") as g:
+                g.write(f.read())
+        os.symlink(os.path.join(lib, "toganomon.py"), os.path.join(bindir, "toganomon.py"))
+        sp = importlib.util.spec_from_file_location("toganomon_link", os.path.join(bindir, "toganomon.py"))
+        m = importlib.util.module_from_spec(sp)
+        sp.loader.exec_module(m)
+        with open(os.path.join(HERE, "..", "examples", "rjff.toml"), "rb") as f:
+            doc = tomllib.load(f)
+        doc["paths"] = {"aircraft": os.path.join(self.d, "run", "aircraft.json"),
+                        "traces": os.path.join(self.d, "run", "traces"),
+                        "airports": os.path.join(HERE, "..", "airports.json")}
+        m.configure(m.parse_config(doc))
+        got = {i: (lv, msg) for lv, i, msg in m.check_config(self.now)}
+        for name in tg.MODULES:
+            self.assertEqual(got[name], ("OK", os.path.join(lib, name + ".py")))
+
     def test_stale_or_missing_aircraft(self):
         self.config()
         self.write_aircraft(self.now - 600)
