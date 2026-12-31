@@ -1,7 +1,7 @@
 // toganomon console: the header, shared by the toganomon console and
-// other pages that use it. In one row, never wrapped: the airport large over two lines,
-// a place for a compass (compassSlot: empty, it takes no room),
-// the software and its version over two small ones, the page's own parts
+// other pages that use it. In one row, never wrapped: the airport on an
+// upper line with the software and its version under it, a place for a
+// compass to their right (compassSlot: empty, it takes no room), the page's own parts
 // (the ground switch, its window buttons: whatever the page put in the
 // header), the clocks, then the METAR and the TAF decoded, taking what
 // width is left. A click on the weather shows the raw reports over the

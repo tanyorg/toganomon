@@ -21,7 +21,6 @@ body {
 }
 
 /* the header: header.css (header.js); its airport in the accent colour */
-header.hd { --hd-accent: var(--accent); }
 
 main { flex: 1; min-height: 0; }
 main iframe { display: block; width: 100%; height: 100%; border: 0; }
@@ -38,7 +37,7 @@ main iframe { display: block; width: 100%; height: 100%; border: 0; }
     filter: grayscale(1) opacity(0.6);
 }
 .win-btn:hover { border-color: var(--dim); }
-.win-btn.active { filter: none; border-color: var(--accent); }
+.win-btn.active { filter: none; border-color: #e6edf3; }
 
 /* the ground switch: tar1090 or TRACK 3D (console.js); the one in use lit */
 .base-group { display: flex; }
@@ -62,7 +61,7 @@ main iframe { display: block; width: 100%; height: 100%; border: 0; }
 .base-btn:disabled { opacity: 0.4; cursor: default; }
 .base-btn:disabled:hover { color: inherit; }
 .base-btn:hover { color: var(--fg); }
-.base-btn.active { position: relative; z-index: 1; color: #e6edf3; border-color: var(--accent); background: #1f2937; }   /* its whole frame on top of the shared edge */
+.base-btn.active { position: relative; z-index: 1; color: #e6edf3; border-color: #e6edf3; background: #1f2937; }   /* its whole frame on top of the shared edge */
 /* TRACK 3D as the ground: tar1090 hidden (still loaded), no TRACK 3D button */
 body.base-3d main iframe { visibility: hidden; }
 body.base-3d #t3Btn { display: none; }

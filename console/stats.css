@@ -18,7 +18,7 @@ button.st-tile:hover, button.st-tile:focus-visible { border-color: #8b949e; outl
 button.st-tile:disabled { cursor: default; }
 .st-val { font-size: 1.1rem; font-weight: bold; font-variant-numeric: tabular-nums; line-height: 1.2; }
 .st-label { font-size: 0.55rem; color: #8b949e; letter-spacing: 0.06em; white-space: nowrap; }
-.st-on .st-val { color: #3fb950; }
+.st-on .st-val { color: #e6edf3; }
 /* RWY with arrivals and departures on different runways: two small lines */
 .st-val.st-rwy-two { font-size: 0.7rem; line-height: 1.25; }
 .st-rwy-line { white-space: nowrap; }
@@ -35,8 +35,8 @@ button.st-tile:disabled { cursor: default; }
 .st-cap { margin: 8px 0 3px; font-size: 0.6rem; font-weight: bold; color: #8b949e; letter-spacing: 0.1em; border-bottom: 1px solid #30363d; padding-bottom: 2px; }
 .st-cap:first-child { margin-top: 0; }
 .st-cap { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
-.st-detail { color: #58a6ff; font-weight: normal; letter-spacing: 0.06em; text-decoration: none; }
-.st-detail:hover, .st-detail:focus-visible { color: #f0b72f; outline: none; }
+.st-detail { color: #c9d1d9; font-weight: normal; letter-spacing: 0.06em; text-decoration: none; }
+.st-detail:hover, .st-detail:focus-visible { color: #e6edf3; outline: none; }
 .st-panel [hidden] { display: none; }
 
 /* label (left, dim) / value (right) rows; colour only for warn / alert */
@@ -47,3 +47,7 @@ button.st-tile:disabled { cursor: default; }
 .st-row dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .st-row dd.st-warn { color: #d29922; }
 .st-row dd.st-alert { color: #f85149; }
+
+/* labels and headings in a proportional face, values in the monospaced
+   one: a heading and what it heads tell apart at a glance */
+.st-label, .st-cap, .st-row dt { font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }

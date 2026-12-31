@@ -41,7 +41,7 @@
     cursor: pointer;
     padding: 0 2px;
 }
-.float-close:hover { color: #f85149; }
+.float-close:hover { color: #e6edf3; }
 .float-body { padding: 8px; }
 /* the corner grip of a resizable window (float.js): big enough for a finger */
 .float.float-resizable { resize: none !important; }
@@ -82,3 +82,7 @@
     box-shadow: none;
 }
 .float.float-pinned > .float-bar { display: none; }
+
+/* labels and headings in a proportional face, values in the monospaced
+   one: a heading and what it heads tell apart at a glance */
+.float-bar { font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }

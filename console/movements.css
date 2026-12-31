@@ -39,7 +39,7 @@
     text-transform: uppercase;
 }
 .mv-search::placeholder { color: #7d8590; }
-.mv-search:focus { outline: none; border-color: #388bfd; }
+.mv-search:focus { outline: none; border-color: #8b949e; }
 .mv-clear {
     background: none;
     border: none;
@@ -57,20 +57,20 @@
     margin-top: 6px;
     padding: 3px 6px;
     background: #1f2937;
-    border: 1px solid #388bfd;
+    border: 1px solid #8b949e;
     border-radius: 3px;
     color: #c9d1d9;
 }
 .mv-showing[hidden] { display: none; }
 .mv-showing span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mv-back { color: #3fb950; border-color: #238636; }
+.mv-back { color: #8b949e; border-color: #30363d; }
 .mv-day {
     position: sticky;
     top: 0;
     padding: 4px 2px 2px;
     background: #161b22;
     border-bottom: 1px solid #30363d;
-    color: #f0b72f;
+    color: #8b949e;
     font-size: 0.65rem;
     letter-spacing: 0.06em;
 }
@@ -102,7 +102,7 @@
 .mv-codes { font: inherit; font-size: 0.62rem; letter-spacing: 0.04em; padding: 1px 5px; background: none;
     color: #8b949e; border: 1px solid #30363d; border-radius: 3px; cursor: pointer; }
 .mv-row:hover { background: #161b22; }
-.mv-row.selected { background: #1f2937; outline: 1px solid #388bfd; }
+.mv-row.selected { background: #1f2937; outline: 1px solid #e6edf3; }
 .mv-row > span { overflow: hidden; text-overflow: ellipsis; }
 .mv-time { color: #8b949e; font-variant-numeric: tabular-nums; }
 /* ARR / DEP / G/A: a colour bar on the left of the row and a badge */
