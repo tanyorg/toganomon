@@ -27,7 +27,6 @@ spec.loader.exec_module(cs)
 import gates  # noqa: E402
 import airport  # noqa: E402
 import common  # noqa: E402
-sys.modules["toganomon"] = cs
 sys.path.insert(0, os.path.join(HERE, ".."))
 import finals  # noqa: E402
 sys.path.insert(0, os.path.join(HERE, "..", "tools", "tune"))
@@ -68,7 +67,7 @@ def events_of(st, now, rebuild=True):
     moves = st.get("movements", [])
     if rebuild:
         st["finals"] = finals_rows(moves, now)
-    return finals.events(cs, st.get("finals", []), moves, st.get("airframes") or {}, now)
+    return finals.events(st.get("finals", []), moves, st.get("airframes") or {}, now)
 
 
 def finals_rows(moves, now):
@@ -662,7 +661,7 @@ class MlatMode(unittest.TestCase):
         self.assertEqual([(r["kind"], r["src"]) for r in rows], [("dep", "mlat"), ("arr", "mlat")])
         self.assertTrue(cs.movement_lines(st["movements"], set())[0].endswith("\tmlat\n"))
         # MLAT is never judged: no final of its own
-        self.assertEqual(finals.episodes(cs, self.doc(), 0.0, now=T0 + 900), [])
+        self.assertEqual(finals.episodes(self.doc(), 0.0, now=T0 + 900), [])
         # ADS-B is untouched
         st = self.run_doc(self.doc(mlat=False))
         ev = events_of(st, T0 + 300)
@@ -719,7 +718,7 @@ class MlatTrack(unittest.TestCase):
         st = {}
         gates.record_movements(st, doc["icao"], gates.detect_movements(doc), T0 + 300)
         self.assertEqual([(m[1], m[2], m[8]) for m in st["movements"]], [("arr", "16", "mlat"), ("dep", "16", "mlat")])
-        self.assertEqual(finals.go_arounds(cs, finals.episodes(cs, doc, 0.0, now=T0 + 900)), [])
+        self.assertEqual(finals.go_arounds(finals.episodes(doc, 0.0, now=T0 + 900)), [])
 
     def test_mlat_missed_approach_is_not_found(self):
         doc = mlat(path(T0, [(0, -15.0, 2500), (120, -7.5, 1050), (200, -5.0, 2700)]))
@@ -739,9 +738,9 @@ class MissedApproach(unittest.TestCase):
         ev = legacy.detect_missed(cs, doc)
         t, rwy, flight, gs, cat, info = ev[0]
         self.assertEqual((rwy, flight, cat, info["low_ft"], info["km"]), ("16", "AAR132", "A3", 1050, 7.5))
-        ga, = finals.go_arounds(cs, finals.episodes(cs, doc, 0.0, now=T0 + 900))
+        ga, = finals.go_arounds(finals.episodes(doc, 0.0, now=T0 + 900))
         self.assertEqual((ga["rwy"], ga["flight"]), ("16", "AAR132"))
-        self.assertIsNone(finals.gate_time(cs, doc, ga, 0.0))
+        self.assertIsNone(finals.gate_time(doc, ga, 0.0))
 
     def test_joined_off_the_track_then_climbed_aligned(self):
         # RJFF 2026-12-26 JAL323: base turn outside the gate onto the 34 final, down
@@ -793,18 +792,18 @@ class MissedApproach(unittest.TestCase):
     def test_a_go_around_in_the_gate_counts_once(self):
         # low on the final to 300 ft 2.5 km out, then the climb through the gate
         doc = path(T0, [(0, -12.0, 2500), (150, -2.5, 300), (200, -1.0, 250), (260, 2.0, 1500)])
-        ga, = finals.go_arounds(cs, finals.episodes(cs, doc, 0.0, now=T0 + 900))
-        self.assertIsNotNone(finals.gate_time(cs, doc, ga, 0.0))      # through the gate: not missed
+        ga, = finals.go_arounds(finals.episodes(doc, 0.0, now=T0 + 900))
+        self.assertIsNotNone(finals.gate_time(doc, ga, 0.0))      # through the gate: not missed
 
     def test_rotorcraft_and_off(self):
         doc = path(T0, [(0, -15.0, 2500), (120, -7.5, 1050), (200, -5.0, 2700)])
         doc["trace"][0][8]["category"] = "A7"
-        self.assertEqual(finals.go_arounds(cs, finals.episodes(cs, doc, 0.0, now=T0 + 900)), [])
+        self.assertEqual(finals.go_arounds(finals.episodes(doc, 0.0, now=T0 + 900)), [])
 
     def test_history_and_public(self):
         doc = path(T0, [(0, -15.0, 2500), (120, -7.5, 1050), (200, -5.0, 2700)])
-        ga, = finals.go_arounds(cs, finals.episodes(cs, doc, 0.0, now=T0 + 900))
-        row = dict(ga, key="71c510|16|%d" % round(ga["t"]), gate_t=finals.gate_time(cs, doc, ga, 0.0))
+        ga, = finals.go_arounds(finals.episodes(doc, 0.0, now=T0 + 900))
+        row = dict(ga, key="71c510|16|%d" % round(ga["t"]), gate_t=finals.gate_time(doc, ga, 0.0))
         h = cs.update_history([], {"movements": [], "finals": [row]}, T0 + 300, None, lambda hx: doc)
         self.assertEqual(h[0]["missed"], {"low_ft": ga["low_ft"], "km": ga["low_km"]})
         self.assertIsNone(h[0]["climb_after_s"])
@@ -823,7 +822,7 @@ class MissedApproach(unittest.TestCase):
         # 1.0: the climb is inside the go-around's final, so it is no departure
         row = {"key": "71c711|16|%d" % (T0 + 4), "hex": "71c711", "rwy": "16", "outcome": "go_around",
                "t": T0 + 4, "gate_t": None, "start": T0 - 300, "release": T0 + 60, "flight": "KAL777"}
-        rows = finals.events(cs, [row], moves, {}, T0 + 300)
+        rows = finals.events([row], moves, {}, T0 + 300)
         self.assertEqual(sorted((r["kind"], r["hex"], r["t"]) for r in rows),
                          sorted([("ga", "71c711", T0 + 4), ("dep", "71c711", T0 + legacy.MISSED_DEP_S + 10),
                                  ("dep", "aaaaaa", T0 + 1)]))

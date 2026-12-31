@@ -871,7 +871,7 @@ def update_finals(state, snapshot, alt_offset, state_dir, loader=None, recent_lo
     for line in logs:
         print(line, file=sys.stderr)
     opens = []
-    new = finals.shadow_run(sys.modules[__name__], docs, alt_offset, now, emitted, window_s,
+    new = finals.shadow_run(docs, alt_offset, now, emitted, window_s,
                             FINALS_LOOK_S, last_ga, glide, opens)
     if FINALS_GLIDE_DRIFT:
         for r in new:
@@ -1427,7 +1427,7 @@ def main(argv=None):
         print(f"[{stamp}] finals: {type(e).__name__}: {e}", file=sys.stderr)
     evs = None
     if fdoc is not None:
-        evs = finals.events(sys.modules[__name__], fdoc.get("finals", []), state.get("movements", []),
+        evs = finals.events(fdoc.get("finals", []), state.get("movements", []),
                             state.get("airframes") or {}, now)
     if MOVES_LOG:
         try:

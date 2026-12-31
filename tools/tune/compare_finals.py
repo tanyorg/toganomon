@@ -54,7 +54,7 @@ def replay_day(tg, path, series):
     eps_by_hex = {}
     end = max((t1 for _, _, t1 in docs), default=None)     # where the day's data ends
     for doc, t0, t1 in docs:
-        eps_by_hex[doc["icao"]] = finals.episodes(tg, doc, offset(tg, series, t0, t1), now=end)
+        eps_by_hex[doc["icao"]] = finals.episodes(doc, offset(tg, series, t0, t1), now=end)
     deps = [m for m in moves if m[1] == "dep" and tg.move_src(m) != "mlat"
             and not finals.owned(eps_by_hex.get(m[3], []), m[0])]
     eps = sorted((e for es in eps_by_hex.values() for e in es), key=lambda e: e["t"])
@@ -83,7 +83,7 @@ def ga_diff(tg, day):
     """[(kind of difference, text)]: go-arounds only one side has, or both
     with a different runway end."""
     cur = day["current"]["go_arounds"]
-    new = finals.go_arounds(tg, day["new"]["episodes"])
+    new = finals.go_arounds(day["new"]["episodes"])
     out, used = [], set()
     for g in cur:
         who = f"{g.get('flight') or '-'} {g['hex']}"
@@ -108,7 +108,7 @@ def check_case(tg, case, eps):
     """regress.check for the new episodes."""
     gas = [{"t": e["t"], "hex": e["hex"], "rwy": e["rwy"], "flight": e.get("flight"),
             "missed": e["low_km"] > 0 and e["low_ft"] > tg.gates.GATE_ARR_ALT_FT}
-           for e in finals.go_arounds(tg, eps)]
+           for e in finals.go_arounds(eps)]
     c = dict(case)
     c.pop("kind", None)     # pair / missed is the current design's split
     return regress.check(c, gas)
@@ -152,7 +152,7 @@ def main(argv=None):
             d = replay_day(tg, path, series)
             c, diffs = counts(tg, d), ga_diff(tg, d)
             cur_n = len(d["current"]["go_arounds"])
-            new_n = len(finals.go_arounds(tg, d["new"]["episodes"]))
+            new_n = len(finals.go_arounds(d["new"]["episodes"]))
             outc = collections.Counter(e["outcome"] for e in d["new"]["episodes"])
             print(f"{day}: go-arounds current {cur_n} new {new_n}; "
                   + " ".join(f"{r} arr {v['arr'][0]}/{v['arr'][1]} (+{v['open']} open) dep {v['dep'][0]}/{v['dep'][1]}"
