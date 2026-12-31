@@ -302,13 +302,15 @@ says how it ended and why, when that became final (`final`, `final_t`),
 the time the current detection counted it as an arrival in the gate
 (`gate_t`, by the same test; none for a go-around given up before the
 gate, which the lists call a missed approach) and, for a go-around, the final that came next (`next`) and
-its place among repeated ones (`series`, `series_n`). The movements and
-the summary are made from the finals (1.0, under way): a landed final is
-an arrival, a go-around one row; a final still open past the gate is an
-arrival for now (`"decided": false`), as the gate would count it. The
-go-around list is not yet: until it is, `go-arounds-shadow.json` beside
-the state is the one made from the finals, to be compared with the served
-one (`tools/tune/compare_lists.py`).
+its place among repeated ones (`series`, `series_n`). The movements, the
+summary and the go-around history are made from the finals (1.0, under
+way): a landed final is an arrival, a go-around one row; a final still
+open past the gate is an arrival for now (`"decided": false`), as the gate
+would count it. A go-around's outcome is its next final (landed, again,
+not landed within an hour). A go-around the 0.12 detection already put in
+the history is taken over (it keeps its id). Each go-around also says how
+the final ended and why (`kind`, `reason`), how low it came (`low_ft`,
+`low_km`) and its place among repeated ones (`series_n`).
 
 
 ### `[stats]` (defaults)
