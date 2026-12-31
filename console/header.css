@@ -2,9 +2,11 @@
    other pages that use it: one row, never wrapped. The airport large over two lines,
    the software and its version, the page's own parts, the clocks, then the
    decoded METAR / TAF taking what width is left (cut at the right when
-   there is not enough). A page sets --hd-accent for the airport's colour. */
+   there is not enough). Colours only where they mean something (white text,
+   grey labels): amber and red for reports getting old or stopped, red for
+   a gust. The airport is white; a page may set --hd-accent. */
 header.hd {
-    --hd-accent: #f0b72f;
+    --hd-accent: #e6edf3;
     position: relative;
     z-index: 100000;            /* the raw reports' box over every window */
     display: flex;
@@ -35,7 +37,7 @@ header.hd > * { flex: none; }
 .hd-clock-top { display: flex; gap: 6px; }
 .hd-clock-label { font-size: 0.6rem; color: #8b949e; letter-spacing: 0.08em; }
 .hd-clock-date { font-size: 0.6rem; color: #8b949e; font-variant-numeric: tabular-nums; }
-.hd-clock-val { font-size: 1.05rem; color: #3fb950; font-variant-numeric: tabular-nums; }
+.hd-clock-val { font-size: 1.05rem; color: #e6edf3; font-variant-numeric: tabular-nums; }
 
 /* the weather: two rows of blocks */
 /* a grid: the labels' column as wide as the widest label in the font the
@@ -60,14 +62,14 @@ header.hd > .hd-wx {
 .hd-block { margin-right: 12px; }
 .hd-k { margin-right: 4px; color: #8b949e; font-size: 0.62rem; font-weight: bold; letter-spacing: 0.04em; }
 .hd-v { font-weight: bold; color: #c9d1d9; }
-.hd-age { color: #3fb950; font-weight: normal; }
-.hd-wind { color: #ffa657; }
-.hd-vis { color: #3fb950; }
-.hd-temp { color: #f85149; }
-.hd-qnh { color: #d2a8ff; }
-.hd-issue { color: #e3b341; font-weight: normal; }
-.hd-change { color: #58a6ff; }
-.hd-v.stale-warn { color: #e3b341; }
+.hd-age { color: #c9d1d9; font-weight: normal; }
+.hd-wind { color: #c9d1d9; }
+.hd-vis { color: #c9d1d9; }
+.hd-temp { color: #c9d1d9; }
+.hd-qnh { color: #c9d1d9; }
+.hd-issue { color: #c9d1d9; font-weight: normal; }
+.hd-change { color: #8b949e; }
+.hd-v.stale-warn { color: #d29922; }
 .hd-v.stale-alert { color: #f85149; }
 .hd-gust {
     margin-left: 3px;
