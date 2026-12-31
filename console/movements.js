@@ -67,12 +67,25 @@
         return `${p.year}-${p.month}-${p.day} ${p.weekday.toUpperCase()}`;
     }
 
+    // A final's row (an arrival, or the go-around it turned into) is shown
+    // and known by its gate time, the same while it is open and after; any
+    // other row by its own time.
+    function byGate(m) {
+        return (m.kind === 'arr' || m.kind === 'ga') && typeof m.gate_t === 'number';
+    }
+    function shownT(m) {
+        return byGate(m) ? m.gate_t : m.t;
+    }
+    function idOf(m) {
+        return byGate(m) ? `${m.hex}|gate|${m.gate_t}` : `${m.t}|${m.kind}|${m.hex}`;
+    }
+
     // The list's items, in order: {day} before the first movement of each day, then {m}.
     function withDays(rows, timeZone) {
         const out = [];
         let last = null;
         for (const m of rows) {
-            const day = dayText(m.t, timeZone);
+            const day = dayText(shownT(m), timeZone);
             if (day !== last) out.push({ day });
             last = day;
             out.push({ m });
@@ -101,7 +114,8 @@
     // search, the route.
     function view(doc, filter, query, routeOf) {
         const all = (doc && Array.isArray(doc.movements) ? doc.movements : [])
-            .filter(m => m && typeof m.t === 'number' && m.kind in KINDS && matches(m, query, routeOf ? routeOf(m) : ''));
+            .filter(m => m && typeof m.t === 'number' && m.kind in KINDS && matches(m, query, routeOf ? routeOf(m) : ''))
+            .sort((a, b) => shownT(b) - shownT(a));
         const counts = {
             ALL: all.length,
             ARR: all.filter(m => m.kind === 'arr').length,
@@ -116,7 +130,7 @@
     // without one), type, registration, position source (ADS-B / MLAT).
     function cells(m, timeZone) {
         return {
-            time: hhmm(m.t, timeZone),
+            time: hhmm(shownT(m), timeZone),
             dir: KINDS[m.kind] || '?',
             rwy: m.rwy || '--',
             flight: m.flight || (m.hex ? m.hex.toUpperCase() : '--'),
@@ -162,16 +176,18 @@
     // Same movement (to keep the selected row across polls).
     // Movements in doc that were not in prev (the poll before), oldest first:
     // at most NEW_MAX, none older than NEW_MAX_AGE_S before doc.now (a tab
-    // that slept does not replay an hour). None on the first poll.
+    // that slept does not replay an hour). None on the first poll. An
+    // arrival that turned into a go-around is new as a go-around; one that
+    // was only decided is not new.
     const NEW_MAX = 4;
     const NEW_MAX_AGE_S = 5 * 60;
     function newMovements(prev, doc) {
         if (!prev || !doc) return [];
-        const key = m => `${m.t}|${m.kind}|${m.hex}`;
-        const old = new Set(view(prev, 'ALL').rows.map(key));
+        const old = new Map(view(prev, 'ALL').rows.map(m => [idOf(m), m.kind]));
         const now = typeof doc.now === 'number' ? doc.now : null;
+        const fresh = m => !old.has(idOf(m)) || (m.kind === 'ga' && old.get(idOf(m)) !== 'ga');
         return view(doc, 'ALL').rows
-            .filter(m => !old.has(key(m)) && (now === null || now - m.t <= NEW_MAX_AGE_S))
+            .filter(m => fresh(m) && (now === null || now - m.t <= NEW_MAX_AGE_S))
             .sort((a, b) => a.t - b.t)
             .slice(-NEW_MAX);
     }
@@ -198,7 +214,7 @@
     }
 
     function sameMovement(a, b) {
-        return !!a && !!b && a.t === b.t && a.kind === b.kind && a.hex === b.hex;
+        return !!a && !!b && idOf(a) === idOf(b);
     }
 
     // The ROUTE cell of a row from its route (legs, ICAO codes) and the
@@ -297,8 +313,12 @@
         function row(m) {
             const c = cells(m, o.timeZone);
             const r = document.createElement('div');
-            r.className = `mv-row mv-${m.kind}` + (m.src === 'mlat' ? ' mv-mlat' : '') + (sameMovement(m, selected) ? ' selected' : '');
-            r.title = [m.hex && m.hex.toUpperCase(), m.gs != null && `${m.gs} kt`, m.category]
+            // an arrival not decided yet blinks (it becomes a landing or a
+            // go-around in the same place)
+            const pending = m.kind === 'arr' && m.decided === false;
+            r.className = `mv-row mv-${m.kind}` + (m.src === 'mlat' ? ' mv-mlat' : '') + (pending ? ' mv-pending' : '')
+                + (sameMovement(m, selected) ? ' selected' : '');
+            r.title = [m.hex && m.hex.toUpperCase(), m.gs != null && `${m.gs} kt`, m.category, pending && 'not decided yet']
                 .filter(Boolean).join(' · ');
             for (const k of ['time', 'dir', 'rwy', 'flight', 'route', 'type', 'reg', 'src']) {
                 if (k === 'route' && !(rt && rt.ready())) continue;
@@ -315,6 +335,8 @@
                     if (rc.mark === 'odd') s.title += ' — does not fit this row (a timetable route; maybe another flight)';
                 } else {
                     s.textContent = c[k];
+                    // the blink keeps its beat across the polls' redraws
+                    if (k === 'dir' && pending) s.style.animationDelay = `-${Date.now() % 1000}ms`;
                 }
                 r.appendChild(s);
             }
@@ -408,7 +430,7 @@
 
     const Movements = {
         mount, view, matches, cells, routeCell, traceParams, mapView, sameMovement, newMovements, pulseOf, lastEvent, hhmm, dayText,
-        withDays, showingText,
+        withDays, showingText, shownT, idOf,
     };
     if (typeof module !== 'undefined' && module.exports) {
         module.exports = Movements;

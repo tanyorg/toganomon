@@ -319,6 +319,26 @@ t('Movements.newMovements: the ones since the last poll, oldest first', () => {
     assert.deepStrictEqual(M.newMovements(prev, many).map(m => m.hex), ['n2', 'n3', 'n4', 'n5']);
 });
 
+t('Movements: a final keeps its place by its gate time (open, landed, go-around)', () => {
+    const open = { t: 1000, kind: 'arr', rwy: '16', hex: 'a', gate_t: 1000, decided: false, reason: 'open' };
+    const landed = { ...open, t: 1090, decided: true, reason: 'lost_low' };
+    const ga = { t: 1070, kind: 'ga', rwy: '16', hex: 'a', gate_t: 1000, final: false, ga: 'a-1070' };
+    const dep = { t: 1050, kind: 'dep', rwy: '16', hex: 'b' };
+    assert.strictEqual(M.shownT(landed), 1000);
+    assert.strictEqual(M.shownT(dep), 1050);
+    assert.strictEqual(M.shownT({ ...ga, gate_t: null, final: true }), 1070);     // given up before the gate
+    assert.strictEqual(M.sameMovement(open, landed), true);
+    assert.strictEqual(M.sameMovement(open, ga), true);
+    assert.strictEqual(M.cells(landed, 'UTC').time, M.cells(open, 'UTC').time);
+    // listed in the order of the times shown: the landing stays under the departure
+    assert.deepStrictEqual(M.view({ movements: [landed, dep] }, 'ALL').rows.map(m => m.hex), ['b', 'a']);
+    // decided as a landing: not new; turned into a go-around: new, as a go-around
+    const p = { now: 1010, movements: [open] };
+    assert.deepStrictEqual(M.newMovements(p, { now: 1100, movements: [landed] }), []);
+    assert.deepStrictEqual(M.newMovements(p, { now: 1100, movements: [ga] }).map(m => m.kind), ['ga']);
+    assert.deepStrictEqual(M.newMovements({ now: 1080, movements: [ga] }, { now: 1100, movements: [ga] }), []);
+});
+
 t('Movements.pulseOf: what RWY/WIND shows', () => {
     const t = Date.UTC(2026, 10, 25, 5, 46, 36) / 1000;       // 14:46 JST
     assert.deepStrictEqual(M.pulseOf({ t, kind: 'arr', rwy: '16', flight: 'ANA253', hex: '86951c' }, 'Asia/Tokyo'),
