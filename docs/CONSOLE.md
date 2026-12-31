@@ -15,36 +15,47 @@ what toganomon is and how to start it.
 
 ## What counts as a go-around
 
-- **Go-arounds.** An arrival through a runway gate (low, on the extended
-  centreline, heading along the runway) followed by a departure of the same
-  aircraft on the same runway within 10 minutes. A departure needs a real
-  climb (200 ft within 30 s), so a gusty final does not fake one.
-- **Missed approaches.** An approach given up before the gate counts too:
-  the aircraft comes down a final to 2000 ft or lower and climbs 500 ft
-  again within 4 minutes. It never passes the gate, so there is no
-  arrival. The console calls both go-arounds and tells them apart as
-  OVER RWY (through the gate) and ON FINAL (given up before it).
+- **Finals.** Every approach is followed down a band around the runway
+  end's glide path (3 degrees by default, then learned per end from the
+  traffic), from where it starts down to how it ends: landed, go-around,
+  touch-and-go, go-around or touch-and-go (this receiver could not see
+  which), or left. Not landing is decided by a climb that was seen, never
+  by data that is missing.
+- **Go-arounds.** A final that climbs again from its lowest point without
+  touching the ground: 200 ft within 30 s near the runway, or 500 ft
+  within 4 minutes from 2000 ft or lower. Seen on the ground first, it is
+  a touch-and-go; climbing after a time unseen low over the runway, a
+  go-around or touch-and-go. All three are listed as go-arounds, once
+  each: their arrival and climb are not counted again.
+- **OVER RWY and ON FINAL.** A go-around that passed the arrival gate
+  first is OVER RWY; one given up before the gate (a missed approach) is
+  ON FINAL.
+- **Arrivals.** A final that landed: seen on the ground, slow past the
+  threshold, or lost low inside the gate and not seen climbing within
+  3 minutes (`[finals] look_s`). Its time is when it passed the gate.
+  While a final past the gate is not decided yet, MOVEMENTS shows its ARR
+  blinking; it then stays lit, or turns into G/A in the same place.
 - Each go-around is kept with the METAR wind and its head/cross
   components, what happened next (landed / went around again / did not
   land), the registration and type, and a thinned track.
 
 ### What it cannot see
 
-- A go-around is an aircraft that came down low through the gate and then
-  climbed, or one that came down a final to 2000 ft or lower and climbed
-  500 ft again (a missed approach above the gate, e.g. TWB207 on 2026-11-19,
-  7 km short of RJFF RWY16 at about 1000 ft). An approach given up higher
-  than that, or off the extended centreline (a circling or curved
-  approach), is not counted.
-- What is not received cannot be judged. Where the ground and low altitudes
-  are not received, a departure may first be seen already climbing (which
-  is why the candidate altitude is well above the departure gate).
+- An approach given up higher than 2000 ft, or flown outside the band
+  (a circling or curved approach, or more than 800 ft above the glide
+  path), is not counted. A missed approach above the gate is counted when
+  it came down the band low enough (e.g. TWB207 on 2026-11-19, 7 km short
+  of RJFF RWY16 at about 1000 ft).
+- What is not received cannot be judged. Where the ground and low
+  altitudes are not received, a landing is decided by the aircraft being
+  lost low and not seen climbing; a departure may first be seen already
+  climbing.
 - A go-around is "probable": it is inferred from ADS-B alone, without ATC
   audio or any official source.
 - Aircraft that send no ADS-B position are only listed: if readsb also
   gets MLAT results, their arrivals and departures appear as MLAT, but an
-  MLAT position is too coarse and late at low height to judge a go-around,
-  so theirs are not detected (`[candidates] mlat` in
+  MLAT position is too coarse and late at low height to judge a final, so
+  they are never counted or judged (`[candidates] mlat` in
   [INSTALL.md](INSTALL.md)).
 
 ## The page
