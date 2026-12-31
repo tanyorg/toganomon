@@ -310,7 +310,11 @@ would count it. A go-around's outcome is its next final (landed, again,
 not landed within an hour). A go-around the 0.12 detection already put in
 the history is taken over (it keeps its id). Each go-around also says how
 the final ended and why (`kind`, `reason`), how low it came (`low_ft`,
-`low_km`) and its place among repeated ones (`series_n`).
+`low_km`) and its place among repeated ones (`series_n`). The STATS day
+files count the same way: a landing when the finals decide it (at its
+gate time), a go-around once, not as an arrival and a departure as 0.12
+counted it; days counted before 1.0, and days `--stats-backfill` rebuilds
+from the movements log (the gate passes), keep 0.12's way.
 
 
 ### `[stats]` (defaults)
