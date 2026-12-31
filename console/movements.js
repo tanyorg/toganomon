@@ -35,7 +35,7 @@
 // ROUTE column, the whole route (RJTT→RJFF, the stops too); a route that
 // does not fit the row (an arrival whose route does not end here) gets
 // "?" in amber; one that cannot be checked (no airport given) is dimmed.
-// The ICAO / IATA button switches the codes on the whole page (Routes.setCodes).
+// The codes (ICAO / IATA) follow the page's pick (TRACK 3D's ICAO / IATA).
 // The search also looks in the route.
 // Everything but mount() is DOM-free (tests/console_test.js).
 (function (root) {
@@ -279,15 +279,6 @@
         clear.addEventListener('click', () => { setQuery(''); search.focus(); });
         clear.hidden = true;
         bar.append(search, clear);
-        let codesBtn = null;
-        if (rt) {
-            codesBtn = document.createElement('button');
-            codesBtn.className = 'mv-codes';
-            codesBtn.title = 'airport codes of the routes: ICAO or IATA (the whole page)';
-            codesBtn.hidden = true;
-            codesBtn.addEventListener('click', () => rt.setCodes(rt.codes() === 'icao' ? 'iata' : 'icao'));
-            bar.appendChild(codesBtn);
-        }
 
         // shown while a flight's track is on the map
         const showing = document.createElement('div');
@@ -365,10 +356,6 @@
         function render() {
             const routesOn = !!(rt && rt.ready());
             el.classList.toggle('mv-routes', routesOn);
-            if (codesBtn) {
-                codesBtn.hidden = !routesOn;
-                codesBtn.textContent = rt.codes().toUpperCase();
-            }
             const v = view(doc, filter, query, routesOn ? routeOf : null);
             for (const f of FILTERS) {
                 tabs[f].textContent = `${f} ${v.counts[f]}`;

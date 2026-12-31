@@ -141,7 +141,7 @@ and in TRACK 3D's labels: RJTT→RJFF, the stops too.
   arrival whose route does not come here), one that cannot be checked (no
   position) is dimmed; otherwise it is shown as is, which means only that
   nothing contradicts it.
-- **ICAO / IATA** switches the codes on the whole page.
+- **ICAO / IATA** (in TRACK 3D) switches the codes on the whole page.
 - Looked up on your own server: no callsign is sent anywhere.
 
 ### The chime
