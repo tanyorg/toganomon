@@ -27,6 +27,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.dirname(os.path.dirname(HERE)))
 import finals  # noqa: E402
+import legacy012  # noqa: E402
 import regress  # noqa: E402
 import tune_airport as tune  # noqa: E402
 
@@ -45,7 +46,7 @@ def measure_day(tg, path, series):
     by_hex = {doc["icao"]: (doc, t0, t1) for doc, t0, t1 in docs}
     missed = []
     moves = tune.replay(tg, docs, series, missed)
-    ga_arr = {(g["hex"], g.get("arr_t")) for g in tg.find_go_arounds(moves, missed) if not g.get("missed")}
+    ga_arr = {(g["hex"], g.get("arr_t")) for g in legacy012.find_go_arounds(tg, moves, missed) if not g.get("missed")}
     out = []
     for m in moves:
         if m[1] != "arr" or tg.move_src(m) == "mlat" or (m[3], m[0]) in ga_arr:

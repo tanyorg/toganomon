@@ -47,6 +47,8 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
+sys.path.insert(0, HERE)
+import legacy012  # noqa: E402  (0.12's go-arounds, for the reports)
 
 MIN_PASSES = 30          # fewer: keep the entry's track and centre
 WINDOW_HEAD_S = 7200     # the first traces start mid-flight: skip this much
@@ -296,8 +298,8 @@ def replay(tg, docs, series, missed=None):
             if not tg._same_pass(moves, doc["icao"], e[1], e[0]):
                 moves.append([e[0], e[1], e[2], doc["icao"]] + list(e[3:8]))
         if missed is not None:
-            for t, rwy, flight, gs, cat, info in tg.detect_missed(doc, off):
-                if not any(m[2] == doc["icao"] and abs(m[0] - t) <= tg.MA_MERGE_S for m in missed):
+            for t, rwy, flight, gs, cat, info in legacy012.detect_missed(tg, doc, off):
+                if not any(m[2] == doc["icao"] and abs(m[0] - t) <= legacy012.MA_MERGE_S for m in missed):
                     missed.append([t, rwy, doc["icao"], flight, gs, cat, info])
     state["movements"].sort(key=lambda m: m[0])
     return state["movements"]
@@ -523,7 +525,7 @@ def tune(icao, traces, metar=None, airports=None, answer=None, min_passes=MIN_PA
                 if tg.move_src(m) == "mlat":
                     mlat[m[1]] += 1
         day = {"dir": d, "label": iso(win[0])[:10], "window": win, "traces": len(docs), "counts": counts, "mlat": mlat,
-               "go_arounds": [g for g in tg.find_go_arounds(moves, missed) if win[0] <= g["t"] <= win[1]],
+               "go_arounds": [g for g in legacy012.find_go_arounds(tg, moves, missed) if win[0] <= g["t"] <= win[1]],
                "low": low_without_movement(tg, docs, moves, win)}
         # a second approach is "found" when a go-around of the same aircraft is within 10 minutes of it
         day["second"] = [dict(s, found=any(g["hex"] == s["hex"] and abs(g["t"] - s["t"]) <= 600

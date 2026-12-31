@@ -31,6 +31,7 @@ sys.path.insert(0, os.path.join(HERE, "..", ".."))
 import tune_airport as tune  # noqa: E402
 import regress  # noqa: E402
 import finals  # noqa: E402
+import legacy012  # noqa: E402
 
 MATCH_S = 300       # a go-around of the same aircraft this close in time is the same one
 
@@ -49,7 +50,7 @@ def replay_day(tg, path, series):
     docs = tune.load_docs(tg, tune.trace_files(path))
     missed = []
     moves = tune.replay(tg, docs, series, missed)
-    gas = tg.find_go_arounds(moves, missed)
+    gas = legacy012.find_go_arounds(tg, moves, missed)
     eps_by_hex = {}
     end = max((t1 for _, _, t1 in docs), default=None)     # where the day's data ends
     for doc, t0, t1 in docs:
@@ -62,7 +63,7 @@ def replay_day(tg, path, series):
 
 def counts(tg, day):
     cur, new = day["current"], day["new"]
-    ga_keys = tg.ga_movement_keys(cur["go_arounds"], cur["moves"])
+    ga_keys = legacy012.ga_movement_keys(tg, cur["go_arounds"], cur["moves"])
     c = collections.defaultdict(lambda: {"arr": [0, 0], "dep": [0, 0], "open": 0})
     for m in cur["moves"]:
         if tg.move_src(m) == "mlat" or (m[3], m[1], m[0]) in ga_keys:

@@ -26,6 +26,8 @@ spec.loader.exec_module(cs)
 sys.modules["toganomon"] = cs
 sys.path.insert(0, os.path.join(HERE, ".."))
 import finals  # noqa: E402
+sys.path.insert(0, os.path.join(HERE, "..", "tools", "tune"))
+import legacy012 as legacy  # noqa: E402  (0.12's go-arounds, kept for the tools)
 RJFF_TOML = os.path.join(HERE, "..", "examples", "rjff.toml")
 with open(RJFF_TOML, "rb") as _f:
     RJFF = cs.parse_config(tomllib.load(_f))
@@ -482,14 +484,14 @@ class GoAround(unittest.TestCase):
         self.assertEqual([(e[1], e[6]) for e in ev], [("arr", False), ("dep", True)])
         st = cs.load_state("/nonexistent", T0)
         cs.record_movements(st, "aa416f", ev, T0 + 900)
-        self.assertEqual(cs.find_go_arounds(st["movements"]), [])
+        self.assertEqual(legacy.find_go_arounds(cs, st["movements"]), [])
 
     def test_touch_and_go_fast_on_the_runway_is_a_go_around(self):
         ev = cs.detect_movements(self.landing_doc(110.0))
         self.assertEqual([(e[1], e[6]) for e in ev], [("arr", False), ("dep", False)])
         st = cs.load_state("/nonexistent", T0)
         cs.record_movements(st, "aa416f", ev, T0 + 900)
-        self.assertEqual([g["hex"] for g in cs.find_go_arounds(st["movements"])], ["aa416f"])
+        self.assertEqual([g["hex"] for g in legacy.find_go_arounds(cs, st["movements"])], ["aa416f"])
 
     def test_taxi_before_the_flight_does_not_count(self):
         # slow on the ground before an earlier departure: the landed flag starts again at each arrival
@@ -508,7 +510,7 @@ class GoAround(unittest.TestCase):
             [T0, "arr", "16", "cccccc", "ANA1", 135, "A3"], [T0 + 90, "dep", "16", "cccccc", "ANA1", 150, None],
             [T0, "arr", "16", "dddddd", "JAL2", None, None], [T0 + 90, "dep", "16", "dddddd", "JAL2", None, None],
         ]
-        got = cs.find_go_arounds(moves)
+        got = legacy.find_go_arounds(cs, moves)
         self.assertEqual(sorted((g["hex"], g["gs"], g["category"]) for g in got),
                          [("cccccc", 135, "A3"), ("dddddd", None, None), ("eeeeee", 75, None)])
 
@@ -530,7 +532,7 @@ class GoAround(unittest.TestCase):
             [T0 + 30, "dep", "16", "dddddd", None],                                       # departure only
             [T0, "arr", "16", "eeeeee"], [T0 + 200, "dep", "16", "eeeeee"],              # old 4-field rows
         ]
-        got = cs.find_go_arounds(moves)
+        got = legacy.find_go_arounds(cs, moves)
         self.assertEqual([(g["hex"], g["flight"], g["rwy"], g["t"]) for g in got],
                          [("aaaaaa", "HGB308", "34", T0 + 65), ("eeeeee", None, "16", T0 + 200)])
 
@@ -709,7 +711,7 @@ class MlatTrack(unittest.TestCase):
 
     def test_mlat_missed_approach_is_not_found(self):
         doc = mlat(path(T0, [(0, -15.0, 2500), (120, -7.5, 1050), (200, -5.0, 2700)]))
-        self.assertEqual(cs.detect_missed(doc), [])
+        self.assertEqual(legacy.detect_missed(cs, doc), [])
 
 
 class MissedApproach(unittest.TestCase):
@@ -722,7 +724,7 @@ class MissedApproach(unittest.TestCase):
         # up before the gate (0.12's detect_missed, kept for the tools, agrees)
         doc = path(T0, [(0, -15.0, 2500), (120, -7.5, 1050), (200, -5.0, 2700)])
         self.assertEqual(cs.detect_movements(doc), [])
-        ev = cs.detect_missed(doc)
+        ev = legacy.detect_missed(cs, doc)
         t, rwy, flight, gs, cat, info = ev[0]
         self.assertEqual((rwy, flight, cat, info["low_ft"], info["km"]), ("16", "AAR132", "A3", 1050, 7.5))
         ga, = finals.go_arounds(cs, finals.episodes(cs, doc, 0.0, now=T0 + 900))
@@ -740,17 +742,17 @@ class MissedApproach(unittest.TestCase):
         up = leg(80, 5.4, 0.0, 780, 3.3, 0.0, 1980, H34, 6) + [gate_point(110, 3.3, 0.0, 1980, H34, 1200)]
         doc = {"icao": "846444", "timestamp": T0, "trace": down + up}
         doc["trace"][0][8] = {"flight": "JAL323", "category": "A5"}
-        ev = cs.detect_missed(doc)
+        ev = legacy.detect_missed(cs, doc)
         self.assertEqual(len(ev), 1)
         self.assertEqual((ev[0][1], ev[0][2], ev[0][5]["low_ft"]), ("34", "JAL323", 705))
         # the same descent, then climbing away across the final: no missed approach
         away = leg(80, 5.6, -0.1, 780, 5.6, -2.0, 1980, H34 + 70, 6) + [gate_point(110, 5.6, -2.2, 1980, H34 + 70, 1200)]
-        self.assertEqual(cs.detect_missed({"icao": "846444", "timestamp": T0, "trace": down + away}), [])
+        self.assertEqual(legacy.detect_missed(cs, {"icao": "846444", "timestamp": T0, "trace": down + away}), [])
 
     def test_a_dip_in_the_climb_is_one_missed_approach(self):
         # TWB235 2026-11-19: up 500 ft, down a little, up again
         doc = path(T0, [(0, -15.0, 2500), (120, -8.5, 1200), (150, -7.5, 1800), (180, -6.5, 1650), (240, -4.0, 2600)])
-        self.assertEqual(len(cs.detect_missed(doc)), 1)
+        self.assertEqual(len(legacy.detect_missed(cs, doc)), 1)
 
     def test_not_a_missed_approach(self):
         cases = {
@@ -765,16 +767,16 @@ class MissedApproach(unittest.TestCase):
         }
         for name, doc in cases.items():
             with self.subTest(name):
-                self.assertEqual(cs.detect_missed(doc), [])
+                self.assertEqual(legacy.detect_missed(cs, doc), [])
 
     def test_take_off_is_not_on_a_final(self):
         # off the runway at its far end region and climbing over the other end's final, outbound
         doc = pass_trace(T0, -1, 5, 100, 1500, H16, 2400)
-        self.assertEqual(cs.detect_missed(doc), [])
+        self.assertEqual(legacy.detect_missed(cs, doc), [])
         doc = pass_trace(T0, 1, -5, 1200, 100, H34, -700)
         doc["trace"] += [gate_point(p[0] + 100, -5 - i * 0.5, 0.0, 100 + i * 200, H34, 2400)
                          for i, p in enumerate(pass_trace(0, 0, 1, 0, 0, H34, 0)["trace"][:6])]
-        self.assertEqual(cs.detect_missed(doc), [])
+        self.assertEqual(legacy.detect_missed(cs, doc), [])
 
     def test_a_go_around_in_the_gate_counts_once(self):
         # low on the final to 300 ft 2.5 km out, then the climb through the gate
@@ -786,9 +788,6 @@ class MissedApproach(unittest.TestCase):
         doc = path(T0, [(0, -15.0, 2500), (120, -7.5, 1050), (200, -5.0, 2700)])
         doc["trace"][0][8]["category"] = "A7"
         self.assertEqual(finals.go_arounds(cs, finals.episodes(cs, doc, 0.0, now=T0 + 900)), [])
-        cfg = dict(RJFF, go_around=dict(RJFF["go_around"], missed_approach=False))
-        cs.configure(cfg)
-        self.assertEqual(cs.detect_missed(doc), [])         # 0.12's, for the tools
 
     def test_history_and_public(self):
         doc = path(T0, [(0, -15.0, 2500), (120, -7.5, 1050), (200, -5.0, 2700)])
@@ -805,16 +804,16 @@ class MissedApproach(unittest.TestCase):
         # gate and made a departure 4 s before the go-around
         ga = {"t": T0 + 4, "hex": "71c711", "flight": "KAL777", "rwy": "16", "missed": {"low_ft": 1027, "km": 6.9}}
         moves = [[T0, "dep", "16", "71c711", "KAL777"],
-                 [T0 + cs.MISSED_DEP_S + 10, "dep", "16", "71c711", "KAL777"],    # later: a departure of its own
+                 [T0 + legacy.MISSED_DEP_S + 10, "dep", "16", "71c711", "KAL777"],    # later: a departure of its own
                  [T0 + 1, "dep", "16", "aaaaaa", "ANA1"]]                         # another aircraft
-        self.assertEqual(cs.ga_movement_keys([ga], moves), {("71c711", "dep", T0)})     # 0.12's, for the tools
-        self.assertEqual(cs.ga_movement_keys([ga]), set())
+        self.assertEqual(legacy.ga_movement_keys(cs, [ga], moves), {("71c711", "dep", T0)})     # 0.12's, for the tools
+        self.assertEqual(legacy.ga_movement_keys(cs, [ga]), set())
         # 1.0: the climb is inside the go-around's final, so it is no departure
         row = {"key": "71c711|16|%d" % (T0 + 4), "hex": "71c711", "rwy": "16", "outcome": "go_around",
                "t": T0 + 4, "gate_t": None, "start": T0 - 300, "release": T0 + 60, "flight": "KAL777"}
         rows = finals.events(cs, [row], moves, {}, T0 + 300)
         self.assertEqual(sorted((r["kind"], r["hex"], r["t"]) for r in rows),
-                         sorted([("ga", "71c711", T0 + 4), ("dep", "71c711", T0 + cs.MISSED_DEP_S + 10),
+                         sorted([("ga", "71c711", T0 + 4), ("dep", "71c711", T0 + legacy.MISSED_DEP_S + 10),
                                  ("dep", "aaaaaa", T0 + 1)]))
 
     def test_config(self):

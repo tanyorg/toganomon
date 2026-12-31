@@ -231,18 +231,24 @@ that moves by more than 100 ft from one week to the next is marked MOVED
 (the antenna or the receiver may have changed). Counts and percentiles
 only: no position is printed.
 
-## Each final by how it ends (experimental)
+## Each final by how it ends, against 0.12
 
-`compare_finals.py` is stage 2 of the same rework. `finals.episodes()`
-opens an episode when an aircraft comes down a runway end's descent-path
-band and closes it by how it ends: landed (a slow ground point, or lost in
-the band and not seen climbing within 10 minutes), go-around (a climb from
-the lowest point with no ground point), touch-and-go (a ground point, then
-a climb), ga_or_tg (lost low, seen again climbing: the receiver cannot
-tell), left (out of the band first, or lost far below the glide path) or
-open (undecided where the data ends). The episode owns its climb, so it is
-never also a departure. The tool replays trace days with the current
-detection and with the episodes side by side, and lists what differs:
+`compare_finals.py` replays trace days with 1.0's detection
+(`finals.episodes()`, the one toganomon runs) and with 0.12's beside it,
+and lists what differs. 1.0 opens an episode when an aircraft comes down a
+runway end's glide-path band and closes it by how it ends: landed (seen on
+the ground, slow past the threshold, or lost low inside the gate and not
+seen climbing within `look_s`), go-around (a climb from the lowest point
+with no ground point), touch-and-go (a ground point, then a climb),
+ga_or_tg (unseen low or over the runway, then climbing: the receiver
+cannot tell), left (out of the band, past the runway without climbing,
+lost below the path or before the gate) or open (undecided where the data
+ends). The episode owns its climb, so it is never also a departure.
+
+0.12's detection (an arrival and a departure of the same aircraft within
+10 minutes, and missed approaches above the gate) is kept for the tools in
+`legacy012.py`; toganomon itself no longer runs it. `tune_airport.py` and
+`visibility.py` use it too.
 
 ```sh
 tools/tune/compare_finals.py RJFF --data ~/archive/globe-history \
