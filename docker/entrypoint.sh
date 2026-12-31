@@ -14,9 +14,6 @@
 #   TOGANOMON_ICAO   airport, e.g. RJFF (needed without /etc/toganomon.toml)
 #   TOGANOMON_COVERAGE  1 = [tracks] coverage = true in that configuration
 #                    (TRACK 3D COVERAGE; default 0)
-#   TOGANOMON_FINALS_SHADOW  1 = [finals] shadow = true in that configuration
-#                    (log each final decided by how it ends, next to the
-#                    state; nothing else changes; default 0)
 #   TOGANOMON_FINALS_LOOK_S  [finals] look_s: seconds a final lost low waits
 #                    for a climb before it is a landing (60-900; default 600)
 #   TOGANOMON_CATCH_IGNORE  callsign beginnings usual here, comma separated,
@@ -64,7 +61,6 @@ else
     fi
     CONFIG=$STATE/toganomon.toml
     if [ "${TOGANOMON_COVERAGE:-0}" = 1 ]; then COVERAGE=true; else COVERAGE=false; fi
-    if [ "${TOGANOMON_FINALS_SHADOW:-0}" = 1 ]; then FINALS_SHADOW=true; else FINALS_SHADOW=false; fi
     FINALS_LOOK_S=${TOGANOMON_FINALS_LOOK_S:-180}
     case $FINALS_LOOK_S in
         ''|*[!0-9]*) log 'TOGANOMON_FINALS_LOOK_S: whole seconds, 60 to 900' >&2; exit 2 ;;
@@ -97,7 +93,6 @@ icao = "$ICAO"
 coverage = $COVERAGE
 
 [finals]
-shadow = $FINALS_SHADOW
 look_s = $FINALS_LOOK_S
 
 [catch]

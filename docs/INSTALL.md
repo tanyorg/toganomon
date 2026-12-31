@@ -166,15 +166,17 @@ constants in the script, not configuration.
 
 ```toml
 [go_around]
-window_s = 600              # a departure on the same runway within this many seconds of an arrival -> go-around
-min_gs_kt = 60              # slower arrivals are ignored
-exclude_categories = ["A7"] # emitter categories to ignore (A7 = rotorcraft)
-missed_approach = true      # also count an approach given up on the final above the gate
-ma_max_ft = 2000            # ... after coming down a final to this height above the airport or lower
+min_gs_kt = 60              # slower finals never make a go-around
+exclude_categories = ["A7"] # emitter categories that never do (A7 = rotorcraft)
+ma_max_ft = 2000            # a final given up before the gate: down to this height above the airport or lower
 ma_climb_ft = 500           # ... and climbing this much above its lowest point
 ma_within_s = 240           # ... within this many seconds of it
 ma_final_km = 15.0          # a final reaches this far from the runway's centre
 ```
+
+`window_s` and `missed_approach` drove 0.12's detection (an arrival and a
+departure paired); 1.0 no longer uses them. An older configuration with
+them still works, and `--check-config` lists them as keys to remove.
 
 ### `[candidates]` (defaults)
 
@@ -247,26 +249,22 @@ shows where the receiver is. Step by step, tar1090 included: [Turning on
 COVERAGE](#turning-on-coverage).
 
 
-### `[finals]` (defaults; 1.0 work, experimental)
+### `[finals]` (defaults)
 
 ```toml
 [finals]
-shadow = false              # also decide each final by how it ends, logged only
 window_s = 1800             # the recent trace recomputed every run (900-7200 s)
 look_s = 180                # a final lost low waits this long for a climb (60-900 s)
 glide_drift = true          # learn each runway end's glide angle (see below)
 glide_deg = {}              # angles set by hand, e.g. { "16R" = 3.45 }; they win
 ```
 
-The go-around detection for 1.0 decides each final by how it ends
-(`finals.py`: landed, go-around, touch-and-go, go-around or touch-and-go
-when the receiver did not see the touchdown zone, left the final, or not
-decided yet). With `shadow = true` every run recomputes the finals of the
-aircraft near and low in the last `window_s` from their traces and
-appends the newly decided ones, one JSON line each, to
-`finals-shadow.jsonl` next to the state file. Nothing else changes: the
-go-arounds, movements and the console still come from the current
-detection. Docker: `TOGANOMON_FINALS_SHADOW=1`.
+toganomon decides each final by how it ends (`finals.py`): landed,
+go-around, touch-and-go, go-around or touch-and-go when the receiver did
+not see the touchdown zone, left the final, or not decided yet. Every run
+recomputes the finals of the aircraft near and low in the last `window_s`
+from their traces. `shadow`, which ran this beside 0.12's detection before
+1.0, is no longer used (`--check-config` lists it).
 
 A final the receiver loses low (most landings: the last points are a
 little before the runway) is a landing once `look_s` has passed without
@@ -290,21 +288,19 @@ receiver or QNH correction going wrong) are reported, not learned. A
 change of 0.1 degree or more, and an end held at the edge of that range,
 are logged too. Nothing needs setting for most airports; to fix
 an end's angle (say, from its approach chart), set it in `glide_deg`.
-Each shadow record says the angle its runway end was judged with
-(`glide_deg`, `glide_src`: fixed, drift or default) and, for a long final
-that landed, the angle it measured (`approach_deg`).
+Each final says the angle its runway end was judged with (`glide_deg`,
+`glide_src`: fixed, drift or default) and, for a long final that landed,
+the angle it measured (`approach_deg`).
 
 The last day's finals are kept in the state (a new or lost state rebuilds
-them once from the last day of the traces, as the movements are) and
-written to `finals.json` next to it: the last day's
-finals, one entry each (`"schema": 2`), the ones still open last. Each
+them once from the last day of the traces, as the movements are), one
+entry each, the ones still open last. Each
 says how it ended and why, when that became final (`final`, `final_t`),
-the time the current detection counted it as an arrival in the gate
-(`gate_t`, by the same test; none for a go-around given up before the
+the time it was counted as an arrival in the gate
+(`gate_t`, the gate's own test; none for a go-around given up before the
 gate, which the lists call a missed approach) and, for a go-around, the final that came next (`next`) and
 its place among repeated ones (`series`, `series_n`). The movements, the
-summary and the go-around history are made from the finals (1.0, under
-way): a landed final is an arrival, a go-around one row; a final still
+summary and the go-around history are made from the finals: a landed final is an arrival, a go-around one row; a final still
 open past the gate is an arrival for now (`"decided": false`), as the gate
 would count it. A go-around's outcome is its next final (landed, again,
 not landed within an hour). A go-around the 0.12 detection already put in

@@ -1,7 +1,7 @@
-"""The go-around redesign (toganomon 1.0): each final is one episode,
-decided by how it ends. toganomon.py runs it only in shadow mode ([finals]
-shadow), beside the current detection: the episodes, finals.json and the
-lists made from it are written next to the state, nothing served changes.
+"""toganomon's go-around detection (1.0): each final is one episode,
+decided by how it ends. toganomon.py keeps the last day's finals in its
+state and makes the movements, the summary, the go-around history and the
+statistics from them.
 
 In this module, in order:
 - the receiver's floor per runway end (arrival_end, summarize, drift): how
@@ -11,14 +11,15 @@ In this module, in order:
 - the episodes (episodes, lost_outcome): a band around each runway end's
   glide path; landed, go-around, touch-and-go, go-around or touch-and-go
   (touchdown unseen), left, open, each with a reason.
-- the live shadow (shadow_run, key, link_after): recomputed every run from
+- the live run (shadow_run, key, link_after): recomputed every run from
   the last window of trace, no episode state; a go-around's outcome is the
   aircraft's next final.
 - the glide angle per runway end (approach_angle, drift_add,
   drift_angles): learned from long landed finals like ntpd's drift, with
   slew and panic.
-- the output (gate_time, finals_doc, lists_from): finals.json, the one
-  source, and the go-around and movement lists made from it.
+- the output (gate_time, finals_doc, events, history_entry, ga_outcome):
+  the last day's finals, the one source, and the movements and go-arounds
+  made from them.
 
 Every function takes the configured toganomon module as tg (its runway
 geometry and settings); nothing here reads files. Output is runway-relative
@@ -404,7 +405,7 @@ def lost_outcome(tg, p, ft, rwy, deg=None):
     """(outcome, reason) of an episode whose aircraft was last seen at point
     p (ft above the airport) and not again within LOOK_S: landed when it was
     lost inside the runway end's arrival gate (gate_km before the threshold
-    or nearer, GATE_ARR_ALT_FT or lower: where the current detection counts
+    or nearer, GATE_ARR_ALT_FT or lower: where the gate counts
     an arrival); left when it was lost before it (reception lost on the
     final, not a landing) or far below the glide path (coming down
     somewhere else, e.g. a helicopter to a heliport under the final)."""
@@ -518,11 +519,11 @@ def link_after(eps, last_ga=None, now=None):
 
 def gate_time(tg, doc, e, off):
     """When episode e was first counted as an arrival in its runway end's
-    gate by the current detection's own test (classify_point: the gate,
-    its height, the track and the descent), inside the episode: the
-    current detection's arrival time, kept as "gate_t" beside the
-    episode's own times. None when it never was (a go-around given up
-    before the gate: the current detection's missed approach)."""
+    gate by the gate's own test (classify_point: the gate, its height,
+    the track and the descent), inside the episode: the gate pass's
+    arrival time, kept as "gate_t" beside the episode's own times. None
+    when it never was (a go-around given up before the gate: a missed
+    approach in the lists)."""
     ts = doc.get("timestamp")
     if not _num(ts):
         return None
@@ -542,7 +543,7 @@ def gate_time(tg, doc, e, off):
 
 def shadow_run(tg, docs, off, now, emitted, window_s=1800, look_s=LOOK_S, last_ga=None, glide=None,
                opens=None):
-    """One live run in shadow mode: the episodes of each doc (hex -> trace
+    """One live run (the name is from the shadow before 1.0): the episodes of each doc (hex -> trace
     doc) in the last window_s, recomputed from scratch, and the decided
     ones not emitted before (emitted: key string -> decision time, updated
     here; entries older than 2 * window_s dropped). Returns the new
@@ -699,14 +700,14 @@ def drift_angles(drift, now, fixed=None):
     return out, logs
 
 
-# ---------- finals.json: the last day's finals, the one source for the lists ----------
+# ---------- the last day's finals, the one source for the lists ----------
 
 FINALS_SCHEMA = 2
 FINALS_KEEP_S = 86400
 
 
 def finals_doc(prev, new, opens, now, keep_s=FINALS_KEEP_S):
-    """The finals.json document: the decided episodes of the last keep_s
+    """The finals document (the state's "finals"): the decided episodes of the last keep_s
     (prev's, then the new records, one per key) and the ones still open
     (opens, as this run sees them), oldest first, each with "final" (false
     while a landing by loss waits for final_t, and for open ones), "next"
@@ -744,19 +745,19 @@ def finals_doc(prev, new, opens, now, keep_s=FINALS_KEEP_S):
             "finals": decided + sorted(still, key=lambda r: r["t"])}
 
 
-# ---------- the go-around and movement lists, made from finals.json ----------
+# ---------- the go-around and movement lists, made from the finals ----------
 #
 # The lists the console and other readers know (go-arounds.json and
-# movements.json, schema 2), made from finals.json: the same fields as the
-# current detection's, and the new ones beside them. Departures and the
-# aircraft seen only by MLAT are no finals: their rows come from the
-# current movements as they are (src "mlat" is not judged).
+# movements.json), made from the finals: the same fields as 0.12's, and
+# the new ones beside them. Departures and the aircraft seen only by MLAT
+# are no finals: their rows come from the gate passes as they are (src
+# "mlat" is not judged).
 
-LIST_MATCH_S = 300      # a current go-around of the same aircraft this near is the same one
+LIST_MATCH_S = 300      # a 0.12 go-around of the same aircraft this near is the same one
 
 
 def ga_outcome(r, by_key, now):
-    """The current detection's outcome words for go-around record r, from
+    """The go-around history's outcome words (as 0.12's) for go-around record r, from
     its next final: landed, again (another go-around), not_landed (no next
     final within AFTER_S: it went elsewhere) or pending."""
     nxt = by_key.get(r.get("next"))
@@ -796,7 +797,7 @@ def event_row(tg, m, frames):
 
 def events(tg, rows, moves, frames, now, keep_s=FINALS_KEEP_S):
     """The last keep_s of movements, newest first, made from the finals
-    (rows: finals.json's "finals") and the recorded gate passes (moves: the
+    (rows: the state's "finals") and the recorded gate passes (moves: the
     state's "movements", frames: its "airframes"): a landed final is an
     arrival, a go-around (or touch-and-go) one "ga" row; a departure is
     taken from the gate passes when no final owns its time (a go-around's
@@ -840,42 +841,3 @@ def events(tg, rows, moves, frames, now, keep_s=FINALS_KEEP_S):
             out.append(event_row(tg, m, frames))
     out.sort(key=lambda e: e["t"], reverse=True)
     return out
-
-
-def lists_from(tg, fdoc, moves, frames, cur_gas, now, keep_s=FINALS_KEEP_S):
-    """(go-arounds doc, movements doc) made from finals.json document fdoc
-    and the state's gate passes and airframes (see events); cur_gas: the
-    current go-arounds.json document (the go-arounds' wind, QNH and the
-    airport and links are still taken from it)."""
-    rows = [r for r in (fdoc or {}).get("finals", []) if isinstance(r, dict) and _num(r.get("t"))]
-    by_key = {r["key"]: r for r in rows if r.get("key")}
-    cgas = [g for g in (cur_gas or {}).get("go_arounds", []) if isinstance(g, dict) and _num(g.get("t"))]
-    moves_out = events(tg, rows, moves, frames, now, keep_s)
-    gas = []
-    for r in rows:
-        if now - r["t"] > keep_s or r["outcome"] not in GA_KINDS:
-            continue
-        reg, typ = ((frames or {}).get(r["hex"]) or [None, None])[:2]
-        gid = f"{r['hex']}-{int(r['t'])}"
-        # missed: given up before the gate (never counted there), as now
-        missed = {"low_ft": r.get("low_ft"), "km": r.get("low_km")} if r.get("gate_t") is None else None
-        cur = next((g for g in cgas if g.get("hex") == r["hex"] and abs(g["t"] - r["t"]) <= LIST_MATCH_S), {})
-        out = ga_outcome(r, by_key, now)
-        gas.append({"id": gid, "t": r["t"], "arr_t": r.get("gate_t"), "hex": r["hex"], "flight": r.get("flight"),
-                    "reg": reg, "type": typ, "rwy": r["rwy"],
-                    "climb_after_s": round(r["t"] - r["gate_t"]) if _num(r.get("gate_t")) else None,
-                    "wind": cur.get("wind"), "wind_rwy": cur.get("wind_rwy"), "qnh": cur.get("qnh"),
-                    "gs": r.get("gs"), "category": r.get("category"), "missed": missed, "outcome": out,
-                    "done": out["status"] != "pending",
-                    "kind": r["outcome"], "reason": r.get("reason"), "low_ft": r.get("low_ft"),
-                    "low_km": r.get("low_km"), "key": r.get("key"), "series": r.get("series"),
-                    "series_n": r.get("series_n"), "glide_deg": r.get("glide_deg"), "glide_src": r.get("glide_src")})
-    moves = moves_out
-    moves.sort(key=lambda m: m["t"], reverse=True)
-    gas.sort(key=lambda g: g["t"], reverse=True)
-    ga_doc = {"schema": FINALS_SCHEMA, "now": now, "go_arounds": gas}
-    for k in ("airport", "links"):
-        if isinstance(cur_gas, dict) and k in cur_gas:
-            ga_doc[k] = cur_gas[k]
-    return ga_doc, {"schema": FINALS_SCHEMA, "now": now, "window_s": keep_s, "movements": moves}
-

@@ -233,7 +233,9 @@ class TestLostAndGoAround(Base):
         dep = [T + 200, "dep", "15", "abc123", "ABC123", 150, "A3", False, "adsb"]
         doc = trace([(T - 60, -3, 0, 800), (T + 60, 1, 0, 300), (T + 200, 3, 0, 1500),
                      (T + 200 + cs.TRK_DEP_AFTER_S, 30, 0, 6000)])
-        st = {"movements": [arr, dep], "go_arounds": [{"t": T + 200, "arr_t": T, "hex": "abc123"}]}
+        # the go-around's final owns its climb's gate pass (finals_track_marks)
+        st = {"movements": [arr, dep], "finals": [{"outcome": "go_around", "hex": "abc123", "t": T + 190,
+                                                   "gate_t": T, "start": T - 300, "release": T + 260}]}
         run(st, T + 200 + cs.TRK_DEP_AFTER_S + 1, self.out, {}, loader=lambda h: doc)
         rows = {r["kind"]: r for r in self.lines()}
         self.assertEqual(rows["dep"]["ga"], {"arr_t": T})
@@ -246,10 +248,11 @@ class TestLostAndGoAround(Base):
         doc = trace([(miss - cs.TRK_MISSED_BEFORE_S - 30, -30, 0, 4000),     # before the reach: left out
                      (miss - 60, -8, 0, 1500), (miss, -6, 0, 900), (miss + 60, -2, 0, 2500),
                      (T - 60, -3, 0, 800), (T + cs.TRK_ARR_AFTER_S, 2, 0, "ground")])
-        gas = [{"t": miss, "arr_t": miss - 5, "hex": "abc123", "missed": {"low_ft": 900, "km": 6.0}},
-               {"t": T - 50 * 60, "hex": "abc123", "missed": {"low_ft": 900, "km": 6.0}},   # too long before
-               {"t": miss, "hex": "def456", "missed": {"low_ft": 900, "km": 6.0}}]          # another aircraft
-        st = {"movements": [arr], "go_arounds": gas}
+        # go-arounds given up before the gate (no gate_t): missed approaches
+        gas = [{"outcome": "go_around", "t": miss, "gate_t": None, "hex": "abc123"},
+               {"outcome": "go_around", "t": T - 50 * 60, "gate_t": None, "hex": "abc123"},   # too long before
+               {"outcome": "go_around", "t": miss, "gate_t": None, "hex": "def456"}]          # another aircraft
+        st = {"movements": [arr], "finals": gas}
         run(st, T + cs.TRK_ARR_AFTER_S + 1, self.out, {}, loader=lambda h: doc)
         r = self.lines()[0]
         self.assertEqual(r["t0"], int(miss - 60))
