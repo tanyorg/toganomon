@@ -95,7 +95,7 @@ body {
 .pk-routes .pk-mv { grid-template-columns: 3.3em 2.4em 2.2em minmax(8ch, 1fr) minmax(0, 2fr) 3.4em 4.6em; }
 .pk-routes .pk-mlat .pk-flight { color: #bc8cff; }
 .pk-route { color: #c9d1d9; }
-.pk-route.odd { color: #d29922; }          /* does not fit the row: ' ?' */
+.pk-route .rt-odd { color: #d29922; font-weight: bold; }   /* does not fit the row: '?' first */
 .pk-route.unverified { color: #7d8590; }   /* not checked */
 .pk-route:not(.odd):not(.unverified) .rt-home { color: #e6edf3; font-weight: 600; }
 

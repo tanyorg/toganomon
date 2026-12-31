@@ -593,8 +593,8 @@ t('Movements.routeCell: the whole route, stops, a route that does not fit', () =
     assert.deepStrictEqual(M.routeCell({ kind: 'arr' }, ['RJTT', 'RJFF'], 'RJFF', name), { text: 'RJTT→RJFF', mark: 'ok' });
     assert.deepStrictEqual(M.routeCell({ kind: 'ga' }, ['RJOO', 'RJOM', 'RJFF'], 'RJFF', name), { text: 'RJOO→RJOM→RJFF', mark: 'ok' });
     assert.deepStrictEqual(M.routeCell({ kind: 'dep' }, ['RJFF', 'RJOM', 'RJOO'], 'RJFF', name), { text: 'RJFF→RJOM→RJOO', mark: 'ok' });
-    assert.deepStrictEqual(M.routeCell({ kind: 'dep' }, ['RJOO', 'RJFF'], 'RJFF', name), { text: 'RJOO→RJFF ?', mark: 'odd' });
-    assert.deepStrictEqual(M.routeCell({ kind: 'arr' }, ['RJFF', 'RJFM'], 'RJFF', name), { text: 'RJFF→RJFM ?', mark: 'odd' });
+    assert.deepStrictEqual(M.routeCell({ kind: 'dep' }, ['RJOO', 'RJFF'], 'RJFF', name), { text: '? RJOO→RJFF', mark: 'odd' });
+    assert.deepStrictEqual(M.routeCell({ kind: 'arr' }, ['RJFF', 'RJFM'], 'RJFF', name), { text: '? RJFF→RJFM', mark: 'odd' });
     assert.deepStrictEqual(M.routeCell({ kind: 'arr' }, ['RJTT', 'RJFF'], null, name), { text: 'RJTT→RJFF', mark: 'unverified' });
     assert.deepStrictEqual(M.routeCell({ kind: 'dep' }, null, 'RJFF', name), { text: '', mark: 'ok' });
     assert.strictEqual(M.matches({ flight: 'JAL300' }, 'rjtt', 'RJFF RJTT'), true);

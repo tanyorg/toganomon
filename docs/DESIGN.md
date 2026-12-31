@@ -446,7 +446,7 @@ in line; a track coloured by height is a scale, not one of these):
 |---|---|
 | Blue | an arrival; descending |
 | Green | a departure; climbing |
-| Amber | caution: a go-around, a route that does not fit, a report getting old |
+| Amber | caution: a go-around (its mark, and the aircraft's callsign after it), the "?" before a route that does not fit, a report getting old |
 | Red | data stopped (a report or the aircraft feed); a gust |
 | Purple | MLAT: listed, never counted, never judged (§3) |
 | Orange | the wind (RWY/WIND's arrow and sector) |

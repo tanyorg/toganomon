@@ -51,7 +51,7 @@
 .tk-table tr.tk-nopos td, .tk-table tr.tk-nopos .tk-callsign { color: #7d8590; }
 /* the route under the callsign (routes.js): "?" in amber, not checked dimmed */
 .tk-route { display: block; font-size: 0.72em; font-weight: normal; color: #8b949e; letter-spacing: 0.02em; }
-.tk-route.odd { color: #d29922; }
+.tk-route .rt-odd { color: #d29922; font-weight: bold; }   /* contradicted: '?' first */
 .tk-route.unverified, .tk-table tr.tk-nopos .tk-route { color: #7d8590; }
 /* the airport this page is for: a little stronger (amber and dimmed routes keep their colour) */
 .tk-route .rt-home { font-weight: 600; }

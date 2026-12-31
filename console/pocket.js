@@ -208,7 +208,7 @@
 
         // MOVEMENTS: the last few, each new one landing or taking off on the dial
         // with routes: a ROUTE column after FLIGHT, as the console's MOVEMENTS
-        // (the whole route, ' ?' when it does not fit the row), in the room of the
+        // (the whole route, an amber '?' first when it does not fit the row), in the room of the
         // source column (an MLAT row has its callsign in MLAT's purple instead)
         let lastDoc = null;
         let icao = o.icao || null;
@@ -219,7 +219,7 @@
             const legs = m.flight ? rt.get(m.flight) : null;
             const rc = M().routeCell(m, legs, icao, rt.text);
             if (!rc.text) return s;
-            root.Routes.fill(s, rt.parts(legs, icao), rc.mark === 'odd' ? ' ?' : '');
+            root.Routes.fill(s, rt.parts(legs, icao), rc.mark === 'odd');
             s.title = rt.text(legs);
             s.classList.toggle('odd', rc.mark === 'odd');
             s.classList.toggle('unverified', rc.mark === 'unverified');
@@ -346,7 +346,7 @@
                 const legs = rt && rt.ready() && r.callsign ? rt.get(r.callsign) : null;
                 if (Array.isArray(legs)) {
                     const i = el('i');
-                    root.Routes.fill(i, rt.parts(legs, icao), '');
+                    root.Routes.fill(i, rt.parts(legs, icao), false);
                     cs.appendChild(i);
                 }
                 const alt = el('span', 'alt', r.alt);

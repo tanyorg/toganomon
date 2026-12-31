@@ -95,7 +95,8 @@
 }
 .mv-routes .mv-row { grid-template-columns: 5.2ch calc(3.2ch + 10px) 3.2ch minmax(7ch, 1fr) 9.6ch 4.4ch 8.2ch 5.4ch calc(3ch + 12px); }
 .mv-row > .mv-route { color: #c9d1d9; }
-.mv-row > .mv-route.odd { color: #d29922; }          /* contradicted: '?' (routes.js) */
+/* contradicted: an amber '?' before the route (routes.js), the route as usual */
+.mv-route .rt-odd { color: #d29922; font-weight: bold; }
 .mv-row > .mv-route.unverified { color: #7d8590; }   /* not checked: dimmed */
 /* the airport this page is for: a little stronger (an amber '?' route keeps its colour) */
 .mv-route .rt-home { font-weight: 600; }
