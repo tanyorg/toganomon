@@ -2,6 +2,7 @@
 """Tests for finals.py (final-outcome prototype, stage 1), on synthetic
 traces along RJFF's 16 final. Run: python3 tests/test_finals.py"""
 import importlib.util
+import contextlib
 import math
 import os
 import sys
@@ -16,6 +17,18 @@ import finals  # noqa: E402
 spec = importlib.util.spec_from_file_location("toganomon", os.path.join(HERE, "..", "toganomon.py"))
 tg = importlib.util.module_from_spec(spec)
 sys.modules["toganomon"] = tg         # as when imported: update_finals_shadow passes itself on
+
+
+@contextlib.contextmanager
+def paths(tmp, history=""):
+    """The traces and the history (tmp/history/) of a test run in tmp."""
+    old = tg.TRACES_DIR, tg.GA_HISTORY, tg.GA_OUT
+    os.makedirs(os.path.join(tmp, history), exist_ok=True)
+    tg.TRACES_DIR, tg.GA_HISTORY, tg.GA_OUT = tmp, os.path.join(tmp, history, "go_arounds.json"), None
+    try:
+        yield
+    finally:
+        tg.TRACES_DIR, tg.GA_HISTORY, tg.GA_OUT = old
 spec.loader.exec_module(tg)
 with open(os.path.join(HERE, "..", "examples", "rjff.toml"), "rb") as _f:
     tg.configure(tg.parse_config(tomllib.load(_f)))
@@ -232,8 +245,8 @@ class Shadow(unittest.TestCase):
         end = T0 + pts[-1][0]
         last = pts[-1]
         snap = lambda now: {"now": now, "aircraft": [{"hex": "abcdef", "lat": last[1], "lon": last[2], "alt_baro": 900}]}
-        state = {}
-        with tempfile.TemporaryDirectory() as tmp:
+        state = {"finals": []}                  # a running state (a new one rebuilds: test_rebuild)
+        with tempfile.TemporaryDirectory() as tmp, paths(tmp):
             out = os.path.join(tmp, "finals-shadow.jsonl")
             for now in (end + 60, end + 120, end + 180):
                 tg.update_finals_shadow(state, snap(now), 0.0, out, loader=lambda hx: d, recent_loader=lambda hx: None)
@@ -241,6 +254,28 @@ class Shadow(unittest.TestCase):
                 rows = [json.loads(line) for line in f]
         self.assertEqual([(r["outcome"], r["rwy"], r["run"]) for r in rows], [("go_around", "16", end + 60)])
         self.assertIn("abcdef", state["finals_near"])
+        self.assertEqual([r["outcome"] for r in state["finals"]], ["go_around"])
+
+    def test_rebuild(self):
+        """A state without finals rebuilds the last day from every trace_full
+        file, once, and does not log that day to the shadow file again."""
+        import json
+        import tempfile
+        pts = self.go_around()
+        end = T0 + pts[-1][0]
+        with tempfile.TemporaryDirectory() as tmp, paths(tmp):
+            os.makedirs(os.path.join(tmp, "ef"))
+            with open(os.path.join(tmp, "ef", "trace_full_abcdef.json"), "w") as f:
+                json.dump(doc(pts), f)
+            out = os.path.join(tmp, "finals-shadow.jsonl")
+            state = {}                          # far away now: only the rebuild can find it
+            far = {"now": end + 4 * 3600, "aircraft": []}
+            tg.update_finals_shadow(state, far, 0.0, out)
+            self.assertEqual([r["outcome"] for r in state["finals"]], ["go_around"])
+            self.assertFalse(os.path.exists(out))
+            tg.update_finals_shadow(state, dict(far, now=far["now"] + 60), 0.0, out)
+            self.assertEqual([r["outcome"] for r in state["finals"]], ["go_around"])
+            self.assertFalse(os.path.exists(out))
 
 
 class AfterGoAround(unittest.TestCase):
@@ -436,14 +471,17 @@ class GlideDrift(unittest.TestCase):
         d = doc(pts)
         last = pts[-1]
         end = T0 + last[0]
-        with tempfile.TemporaryDirectory() as tmp:
+        with tempfile.TemporaryDirectory() as tmp, paths(tmp, history="keep"):
             out = os.path.join(tmp, "finals-shadow.jsonl")
+            with open(os.path.join(tmp, "glide-drift.json"), "w") as f:      # where 0.12's shadow kept it
+                json.dump({"samples": {"34": [[T0, 3.0]]}}, f)
             state = {}
             for now in range(int(end) + 60, int(end) + 900, 60):
                 snap = {"now": now, "aircraft": [{"hex": "abcdef", "lat": last[1], "lon": last[2], "alt_baro": 200}]}
                 tg.update_finals_shadow(state, snap, 0.0, out, loader=lambda hx: d, recent_loader=lambda hx: None)
-            with open(os.path.join(tmp, "glide-drift.json")) as f:
+            with open(os.path.join(tmp, "keep", "glide-drift.json")) as f:  # beside the history now
                 drift = json.load(f)
+        self.assertEqual(drift["samples"]["34"], [[T0, 3.0]])
         self.assertEqual(len(drift["samples"]["16"]), 1)
         self.assertAlmostEqual(drift["samples"]["16"][0][1], 3.3, delta=0.05)
 
@@ -526,7 +564,7 @@ class FinalsDoc(unittest.TestCase):
         a = approach(0, 15.0, 0.6)
         d, last = doc(a), a[-1]
         end = T0 + last[0]
-        with tempfile.TemporaryDirectory() as tmp:
+        with tempfile.TemporaryDirectory() as tmp, paths(tmp):
             out = os.path.join(tmp, "finals-shadow.jsonl")
             state = {}
             for now in range(int(end) + 60, int(end) + 900, 60):
@@ -587,6 +625,21 @@ class ListsFrom(unittest.TestCase):
         moves = [[T0 + 100, "dep", "34", "abc"], [T0 + 85000, "dep", "34", "abc"], "junk", [None, "dep"]]
         ev = finals.events(tg, rows, moves, {}, now)
         self.assertEqual([(e["kind"], e["t"]) for e in ev], [("dep", T0 + 85000), ("arr", T0 + 80000)])
+
+    def test_open_past_the_gate(self):
+        """An open final past the gate is an arrival for now; one before it is not."""
+        now = T0 + 600
+        rows = [{"hex": "abc", "rwy": "16", "outcome": "open", "t": T0 + 560, "start": T0, "gate_t": T0 + 540},
+                {"hex": "def", "rwy": "16", "outcome": "open", "t": T0 + 590, "start": T0 + 100, "gate_t": None}]
+        ev = finals.events(tg, rows, [[T0 + 545, "arr", "16", "abc"]], {}, now)
+        self.assertEqual([(e["kind"], e["hex"], e["t"], e["decided"]) for e in ev], [("arr", "abc", T0 + 540, False)])
+        self.assertEqual(tg.summary_from({"aircraft": {}, "started": T0}, ev, now)["arrivals"], 1)
+
+    def test_drift_add_once(self):
+        drift = {}
+        for _ in range(2):
+            finals.drift_add(drift, "16", T0 + 0.4, 3.01)
+        self.assertEqual(drift["samples"]["16"], [[T0, 3.01]])
 
 
 class SummaryFrom(unittest.TestCase):

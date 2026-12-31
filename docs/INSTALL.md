@@ -281,7 +281,8 @@ path, 3 degrees by default. With `glide_drift` the angle of each end is
 learned from the long finals that landed, like ntpd's drift: once a day,
 an end with 30 or more of them in the last 7 days takes their median
 (kept between 2.5 and 3.8 degrees), stored in `glide-drift.json` next to
-the state. The angle in use moves towards that median by at most 0.1
+the go-around history (it must outlive a reboot; before 1.0 it was next to
+the state, and is read from there once). The angle in use moves towards that median by at most 0.1
 degree a day; once it has reached it, it settles there, and a median 0.4
 degree or more from the settled angle is not followed but logged every
 day: a runway's glide path does not move, so heights that seem to (a
@@ -293,17 +294,21 @@ Each shadow record says the angle its runway end was judged with
 (`glide_deg`, `glide_src`: fixed, drift or default) and, for a long final
 that landed, the angle it measured (`approach_deg`).
 
-The shadow also keeps `finals.json` next to the state: the last day's
+The last day's finals are kept in the state (a new or lost state rebuilds
+them once from the last day of the traces, as the movements are) and
+written to `finals.json` next to it: the last day's
 finals, one entry each (`"schema": 2`), the ones still open last. Each
 says how it ended and why, when that became final (`final`, `final_t`),
 the time the current detection counted it as an arrival in the gate
 (`gate_t`, by the same test; none for a go-around given up before the
 gate, which the lists call a missed approach) and, for a go-around, the final that came next (`next`) and
-its place among repeated ones (`series`, `series_n`). It is not served
-yet: the go-around and movement lists will be made from it in 1.0. Until
-then the shadow writes those two lists made from it as
-`go-arounds-shadow.json` and `movements-shadow.json` beside it, to be
-compared with the served ones (`tools/tune/compare_lists.py`).
+its place among repeated ones (`series`, `series_n`). The movements and
+the summary are made from the finals (1.0, under way): a landed final is
+an arrival, a go-around one row; a final still open past the gate is an
+arrival for now (`"decided": false`), as the gate would count it. The
+go-around list is not yet: until it is, `go-arounds-shadow.json` beside
+the state is the one made from the finals, to be compared with the served
+one (`tools/tune/compare_lists.py`).
 
 
 ### `[stats]` (defaults)

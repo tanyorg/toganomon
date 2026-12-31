@@ -1300,9 +1300,14 @@ def update_finals_shadow(state, snapshot, alt_offset, out_path,
     the newly decided ones to out_path as JSON lines. Keeps only which hex
     to look at (state["finals_near"]) and which episodes were written
     (state["finals_emitted"]) and the last go-around of each aircraft not
-    followed yet (state["finals_last_ga"], for "after"); no episode state.
-    Also rewrites finals.json beside out_path (finals.finals_doc: the last
-    day's finals, open ones included) and the lists made from it,
+    followed yet (state["finals_last_ga"], for "after"), and the last day's
+    finals (state["finals"], finals.finals_doc: open ones included), also
+    written to finals.json beside out_path for the tools. A state without
+    them (the first run, or the state was lost) rebuilds them once from the
+    last day of every trace_full file, as update_movements does the gate
+    passes. The learned glide angles (glide-drift.json) are kept beside the
+    go-around history, which outlives a reboot where the state may be in
+    RAM. Also writes the lists made from the finals,
     go-arounds-shadow.json (finals.lists_from; the movements made from it
     are movements.json itself, see public_movements_from).
     Returns (the new records, the finals.json document)."""
@@ -1323,8 +1328,16 @@ def update_finals_shadow(state, snapshot, alt_offset, out_path,
             near[hx] = now
     for hx in [h for h, t in near.items() if not _isnum(t) or now - t > FINALS_WINDOW_S]:
         del near[hx]
+    rebuild = not isinstance(state.get("finals"), list)
+    window_s, hexes = FINALS_WINDOW_S, list(near)
+    if rebuild and TRACES_DIR:
+        window_s = WINDOW_S
+        for path in glob.glob(os.path.join(TRACES_DIR, "*", "trace_full_*.json")):
+            hx = os.path.basename(path)[len("trace_full_"):-len(".json")]
+            if good_hex(hx) and hx not in hexes:
+                hexes.append(hx)
     docs = {}
-    for hx in near:
+    for hx in hexes:
         full, recent = loader(hx), recent_loader(hx)
         doc = (lost_trace(full, recent) if full and recent else None) or recent or full
         if isinstance(doc, dict):
@@ -1335,15 +1348,19 @@ def update_finals_shadow(state, snapshot, alt_offset, out_path,
     last_ga = state.get("finals_last_ga")
     if not isinstance(last_ga, dict):
         last_ga = state["finals_last_ga"] = {}
-    drift_path = os.path.join(os.path.dirname(out_path), FINALS_DRIFT_FILE)
-    drift = _read_json(drift_path) if FINALS_GLIDE_DRIFT else None
+    drift_path = os.path.join(os.path.dirname(GA_HISTORY or out_path), FINALS_DRIFT_FILE)
+    old_path = os.path.join(os.path.dirname(out_path), FINALS_DRIFT_FILE)
+    drift = None
+    if FINALS_GLIDE_DRIFT:
+        # before 1.0 it was kept beside the state: read it from there once
+        drift = _read_json(drift_path if os.path.exists(drift_path) or not os.path.exists(old_path) else old_path)
     drift = drift if isinstance(drift, dict) else {}
     glide, logs = finals.drift_angles(drift, now, FINALS_GLIDE_DEG) if FINALS_GLIDE_DRIFT \
         else ({e: {"deg": d, "src": "fixed"} for e, d in FINALS_GLIDE_DEG.items()}, [])
     for line in logs:
         print(line, file=sys.stderr)
     opens = []
-    new = finals.shadow_run(sys.modules[__name__], docs, alt_offset, now, emitted, FINALS_WINDOW_S,
+    new = finals.shadow_run(sys.modules[__name__], docs, alt_offset, now, emitted, window_s,
                             FINALS_LOOK_S, last_ga, glide, opens)
     if FINALS_GLIDE_DRIFT:
         for r in new:
@@ -1352,7 +1369,8 @@ def update_finals_shadow(state, snapshot, alt_offset, out_path,
         write_atomic(drift_path, json.dumps(drift, separators=(",", ":")) + "\n")
     # finals.json: the last day's finals (shadow: next to the state, not served)
     fj_path = os.path.join(os.path.dirname(out_path), FINALS_JSON_FILE)
-    fdoc = finals.finals_doc(_read_json(fj_path), new, opens, now)
+    fdoc = finals.finals_doc({"finals": state.get("finals") or []}, new, opens, now)
+    state["finals"] = fdoc["finals"]
     write_atomic(fj_path, json.dumps(fdoc, separators=(",", ":"), ensure_ascii=False) + "\n")
     # the lists made from it and the state's gate passes, beside the current
     # ones to compare (the go-arounds' wind and QNH: the last run's list)
@@ -1360,7 +1378,7 @@ def update_finals_shadow(state, snapshot, alt_offset, out_path,
                                 state.get("airframes") or {}, _read_json(GA_OUT) if GA_OUT else None, now)
     base = os.path.dirname(out_path)
     write_atomic(os.path.join(base, "go-arounds-shadow.json"), json.dumps(gdoc, separators=(",", ":"), ensure_ascii=False) + "\n")
-    if new:
+    if new and not rebuild:     # a rebuilt day was written when it was decided
         with open(out_path, "a", encoding="utf-8") as f:
             for r in new:
                 f.write(json.dumps(dict(r, run=now), separators=(",", ":"), ensure_ascii=False) + "\n")
