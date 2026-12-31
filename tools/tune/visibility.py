@@ -53,8 +53,8 @@ def measure_day(tg, path, series):
             continue
         doc, t0, t1 = by_hex[m[3]]
         q = tune.qnh_at(series, (t0 + t1) / 2) if series else None
-        off = tg.qnh_offset_ft(q) - tg.airport.ELEVATION_FT
-        out.append((m[0], m[2], finals.arrival_end(tg, doc, m[0], m[2], off)))
+        off = tg.airport.qnh_offset_ft(q) - tg.airport.ELEVATION_FT
+        out.append((m[0], m[2], finals.arrival_end(doc, m[0], m[2], off)))
     return out
 
 

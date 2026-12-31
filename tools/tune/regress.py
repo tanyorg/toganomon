@@ -105,12 +105,12 @@ def replay_day(tg, path, series):
     moves, gas, owned = [], [], {}
     for doc, t0, t1 in docs:
         q = tune.qnh_at(series, (t0 + t1) / 2) if series else None
-        off = tg.qnh_offset_ft(q) - tg.airport.ELEVATION_FT
-        eps = finals.episodes(tg, doc, off, now=end)
+        off = tg.airport.qnh_offset_ft(q) - tg.airport.ELEVATION_FT
+        eps = finals.episodes(doc, off, now=end)
         owned[doc["icao"]] = eps
         moves += [[e["t"], "arr", e["rwy"], e["hex"]] for e in eps if e["outcome"] == "landed"]
         gas += [{"t": e["t"], "hex": e["hex"], "rwy": e["rwy"], "flight": e.get("flight"),
-                 "missed": finals.gate_time(tg, doc, e, off) is None} for e in finals.go_arounds(tg, eps)]
+                 "missed": finals.gate_time(doc, e, off) is None} for e in finals.go_arounds(eps)]
     moves += [m[:4] for m in passes if m[1] == "dep" and tg.move_src(m) != "mlat"
               and not finals.owned(owned.get(m[3], []), m[0])]
     return {"moves": sorted(moves), "go_arounds": sorted(gas, key=lambda g: g["t"]), "traces": len(docs)}

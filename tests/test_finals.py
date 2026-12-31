@@ -17,7 +17,6 @@ import finals  # noqa: E402
 sys.path.insert(0, os.path.join(HERE, ".."))     # the modules toganomon.py imports
 spec = importlib.util.spec_from_file_location("toganomon", os.path.join(HERE, "..", "toganomon.py"))
 tg = importlib.util.module_from_spec(spec)
-sys.modules["toganomon"] = tg         # as when imported: update_finals passes itself on
 
 
 @contextlib.contextmanager
@@ -31,6 +30,7 @@ def paths(tmp, history=""):
     finally:
         tg.airport.TRACES_DIR, tg.GA_HISTORY, tg.GA_OUT = old
 spec.loader.exec_module(tg)
+import gates  # noqa: E402
 import common  # noqa: E402
 import tracks  # noqa: E402
 with open(os.path.join(HERE, "..", "examples", "rjff.toml"), "rb") as _f:
@@ -79,33 +79,33 @@ class ArrivalEnd(unittest.TestCase):
     def test_lost_before_the_threshold(self):
         d = doc([point(0, -3.0, 900), point(5, -2.0, 600), point(10, -0.8, 170),
                  point(4000, -50.0, 3000)])       # heard again much later: a new flight
-        r = finals.arrival_end(tg, d, T0, "16", 0.0)
+        r = finals.arrival_end(d, T0, "16", 0.0)
         self.assertEqual(r["end"], "lost")
         self.assertEqual(r["ft"], 170)
         self.assertAlmostEqual(r["km"], -0.8, places=3)
 
     def test_trace_ends(self):
-        r = finals.arrival_end(tg, doc([point(0, -2.0, 600), point(5, -1.0, 200)]), T0, "16", 10.0)
+        r = finals.arrival_end(doc([point(0, -2.0, 600), point(5, -1.0, 200)]), T0, "16", 10.0)
         self.assertEqual((r["end"], r["ft"]), ("lost", 210))
 
     def test_ground_point(self):
         g = point(10, 0.5, "ground")
-        r = finals.arrival_end(tg, doc([point(0, -1.0, 200), point(5, 0.1, 20), g]), T0, "16", 0.0)
+        r = finals.arrival_end(doc([point(0, -1.0, 200), point(5, 0.1, 20), g]), T0, "16", 0.0)
         self.assertEqual((r["end"], r["ft"]), ("ground", 20))
         self.assertAlmostEqual(r["km"], 0.1, places=3)
 
     def test_still_airborne(self):
         pts = [point(i * 30, -3.0, 1000) for i in range(25)]
-        self.assertEqual(finals.arrival_end(tg, doc(pts), T0, "16", 0.0)["end"], "airborne")
+        self.assertEqual(finals.arrival_end(doc(pts), T0, "16", 0.0)["end"], "airborne")
 
     def test_points_before_the_arrival_are_ignored(self):
         d = doc([point(0, -10.0, 3000), point(200, -1.0, 180)])
-        r = finals.arrival_end(tg, d, T0 + 200, "16", 0.0)
+        r = finals.arrival_end(d, T0 + 200, "16", 0.0)
         self.assertEqual((r["end"], r["ft"]), ("lost", 180))
 
     def test_other_end(self):
         # the same point is far past the 34 threshold
-        r = finals.arrival_end(tg, doc([point(0, -0.8, 170)]), T0, "34", 0.0)
+        r = finals.arrival_end(doc([point(0, -0.8, 170)]), T0, "34", 0.0)
         self.assertAlmostEqual(r["km"], 2 * HALF_KM + 0.8, places=3)
 
 
@@ -182,7 +182,7 @@ def climb(dt0, past0, alt0, n=12, **kw):
 
 
 def eps_of(points):
-    return finals.episodes(tg, doc(points), 0.0)
+    return finals.episodes(doc(points), 0.0)
 
 
 class Shadow(unittest.TestCase):
@@ -204,7 +204,7 @@ class Shadow(unittest.TestCase):
         d, emitted, out = doc(pts), {}, []
         now = T0 + 60
         while now <= T0 + pts[-1][0] + 2 * 1800 + 120:     # until it has left the window twice
-            out += finals.shadow_run(tg, {"abcdef": d}, 0.0, now, emitted)
+            out += finals.shadow_run({"abcdef": d}, 0.0, now, emitted)
             now += 60
         self.assertEqual([(r["outcome"], r["key"], r["look_s"]) for r in out],
                          [("go_around", "abcdef|16|%d" % round(out[0]["t"]), finals.LOOK_S)])
@@ -221,10 +221,10 @@ class Shadow(unittest.TestCase):
         d2 = dict(doc(a), timestamp=base + 0.007)   # .4995 -> .5065: the next second
         now = base + last + 300
         emitted = {}
-        first = finals.shadow_run(tg, {"abcdef": d1}, 0.0, now, emitted, look_s=180)
+        first = finals.shadow_run({"abcdef": d1}, 0.0, now, emitted, look_s=180)
         self.assertEqual([r["outcome"] for r in first], ["landed"])
         self.assertNotEqual(finals.key(dict(first[0], t=first[0]["t"] + 0.007))[2], finals.key(first[0])[2])
-        self.assertEqual(finals.shadow_run(tg, {"abcdef": d2}, 0.0, now + 60, emitted, look_s=180), [])
+        self.assertEqual(finals.shadow_run({"abcdef": d2}, 0.0, now + 60, emitted, look_s=180), [])
         self.assertEqual(len(emitted), 1)
 
     def test_emitted_as(self):
@@ -243,7 +243,7 @@ class Shadow(unittest.TestCase):
             emitted, got = {}, None
             now = end + 60
             while got is None and now < end + 900:
-                new = finals.shadow_run(tg, {"abcdef": d}, 0.0, now, emitted, look_s=look)
+                new = finals.shadow_run({"abcdef": d}, 0.0, now, emitted, look_s=look)
                 got = (now, new[0]) if new else None
                 now += 60
             self.assertEqual((got[1]["outcome"], got[1]["look_s"]), ("landed", look))
@@ -280,7 +280,7 @@ class Shadow(unittest.TestCase):
                 json.dump(doc(pts), f)
             # far away now: only the rebuild can find it; written before (a
             # shadow before 1.0), it is still the state's
-            ga_t = next(e["t"] for e in finals.episodes(tg, doc(pts), 0.0, now=end + 3600) if e["outcome"] == "go_around")
+            ga_t = next(e["t"] for e in finals.episodes(doc(pts), 0.0, now=end + 3600) if e["outcome"] == "go_around")
             state = {"finals_emitted": {"abcdef|16|%d" % round(ga_t): ga_t}}
             far = {"now": end + 4 * 3600, "aircraft": []}
             self.assertTrue(tg.update_finals(state, far, 0.0, tmp)[2])
@@ -342,7 +342,7 @@ class AfterGoAround(unittest.TestCase):
         emitted, last, out = {}, {}, []
         now = T0 + 60
         while now <= end + 400:
-            out += finals.shadow_run(tg, {"abcdef": d}, 0.0, now, emitted, look_s=180, last_ga=last)
+            out += finals.shadow_run({"abcdef": d}, 0.0, now, emitted, look_s=180, last_ga=last)
             now += 60
         self.assertEqual([(r["outcome"], r.get("after")) for r in out],
                          [("go_around", None), ("landed", out[0]["key"])])
@@ -367,15 +367,15 @@ class GlideDrift(unittest.TestCase):
         for deg in (3.0, 3.45):
             pts = self.steep(deg)
             d = doc(pts)
-            es = finals.episodes(tg, d, 0.0, now=T0 + pts[-1][0] + 900)
+            es = finals.episodes(d, 0.0, now=T0 + pts[-1][0] + 900)
             self.assertEqual(es[0]["outcome"], "landed")
-            self.assertAlmostEqual(finals.approach_angle(tg, d, es[0], 0.0), deg, delta=0.05)
+            self.assertAlmostEqual(finals.approach_angle(d, es[0], 0.0), deg, delta=0.05)
 
     def test_short_final_gives_no_angle(self):
         pts = self.steep(3.0, from_km=8.0)
         d = doc(pts)
-        es = finals.episodes(tg, d, 0.0, now=T0 + pts[-1][0] + 900)
-        self.assertIsNone(finals.approach_angle(tg, d, es[0], 0.0))
+        es = finals.episodes(d, 0.0, now=T0 + pts[-1][0] + 900)
+        self.assertIsNone(finals.approach_angle(d, es[0], 0.0))
 
     def fill(self, drift, end, t, deg, n=None):
         for i in range(finals.DRIFT_MIN_N if n is None else n):
@@ -463,7 +463,7 @@ class GlideDrift(unittest.TestCase):
         d, end = doc(pts), T0 + pts[-1][0]
         emitted, out, now = {}, [], end + 60
         while not out and now < end + 900:
-            out = finals.shadow_run(tg, {"abcdef": d}, 0.0, now, emitted,
+            out = finals.shadow_run({"abcdef": d}, 0.0, now, emitted,
                                     glide={"16": {"deg": 3.45, "src": "drift"}})
             now += 60
         r = out[0]
@@ -471,7 +471,7 @@ class GlideDrift(unittest.TestCase):
         self.assertAlmostEqual(r["approach_deg"], 3.45, delta=0.05)
         emitted, out, now = {}, [], end + 60
         while not out and now < end + 900:
-            out = finals.shadow_run(tg, {"abcdef": d}, 0.0, now, emitted)
+            out = finals.shadow_run({"abcdef": d}, 0.0, now, emitted)
             now += 60
         self.assertEqual((out[0]["glide_deg"], out[0]["glide_src"]), (3.0, "default"))
 
@@ -535,37 +535,37 @@ class FinalsDoc(unittest.TestCase):
     def test_gate_time_is_the_current_arrival_time(self):
         a = approach(0, 15.0, 0.6)
         d = doc(a)
-        es = finals.episodes(tg, d, 0.0, now=T0 + a[-1][0] + 900)
-        arr = [m for m in tg.detect_movements(d) if m[1] == "arr"]
-        self.assertEqual(finals.gate_time(tg, d, es[0], 0.0), arr[0][0])
+        es = finals.episodes(d, 0.0, now=T0 + a[-1][0] + 900)
+        arr = [m for m in gates.detect_movements(d) if m[1] == "arr"]
+        self.assertEqual(finals.gate_time(d, es[0], 0.0), arr[0][0])
 
     def test_no_gate_time_when_given_up_before_the_gate(self):
-        far = finals.gate_km(tg, "16") + 1.5          # given up outside the gate
+        far = finals.gate_km("16") + 1.5          # given up outside the gate
         a = approach(0, 15.0, far)
         pts = a + climb(a[-1][0] + 5, -far, round(finals.glide_ft(far)))
         d = doc(pts)
-        es = [e for e in finals.episodes(tg, d, 0.0, now=T0 + pts[-1][0] + 900) if e["outcome"] == "go_around"]
+        es = [e for e in finals.episodes(d, 0.0, now=T0 + pts[-1][0] + 900) if e["outcome"] == "go_around"]
         self.assertTrue(es)
-        self.assertIsNone(finals.gate_time(tg, d, es[0], 0.0))
+        self.assertIsNone(finals.gate_time(d, es[0], 0.0))
 
     def test_lost_before_the_gate_is_no_landing(self):
-        far = finals.gate_km(tg, "16") + 2.0
+        far = finals.gate_km("16") + 2.0
         a = approach(0, 15.0, far)
-        es = finals.episodes(tg, doc(a), 0.0, now=T0 + a[-1][0] + 900)
+        es = finals.episodes(doc(a), 0.0, now=T0 + a[-1][0] + 900)
         self.assertEqual((es[0]["outcome"], es[0]["reason"]), ("left", "lost_before_gate"))
         a = approach(0, 15.0, 0.6)
-        es = finals.episodes(tg, doc(a), 0.0, now=T0 + a[-1][0] + 900)
+        es = finals.episodes(doc(a), 0.0, now=T0 + a[-1][0] + 900)
         self.assertEqual((es[0]["outcome"], es[0]["reason"]), ("landed", "lost_low"))
 
     def test_gate_time_and_shadow_opens(self):
         a = approach(0, 15.0, 0.6)
         d, end = doc(a), T0 + a[-1][0]
-        es = finals.episodes(tg, d, 0.0, now=end + 900)
-        gt = finals.gate_time(tg, d, es[0], 0.0)
+        es = finals.episodes(d, 0.0, now=end + 900)
+        gt = finals.gate_time(d, es[0], 0.0)
         self.assertIsNotNone(gt)
         self.assertLess(gt, end)
         opens = []
-        out = finals.shadow_run(tg, {"abcdef": d}, 0.0, end + 30, {}, opens=opens)
+        out = finals.shadow_run({"abcdef": d}, 0.0, end + 30, {}, opens=opens)
         self.assertEqual((out, [o["outcome"] for o in opens]), ([], ["open"]))
 
     def test_update_finals_keeps_the_finals(self):
@@ -593,7 +593,7 @@ class Events(unittest.TestCase):
                 {"hex": "abc", "rwy": "16", "outcome": "landed", "t": T0 + 80000, "start": T0 + 79800,
                  "final": True}]
         moves = [[T0 + 100, "dep", "34", "abc"], [T0 + 85000, "dep", "34", "abc"], "junk", [None, "dep"]]
-        ev = finals.events(tg, rows, moves, {}, now)
+        ev = finals.events(rows, moves, {}, now)
         self.assertEqual([(e["kind"], e["t"]) for e in ev], [("dep", T0 + 85000), ("arr", T0 + 80000)])
 
     def test_open_past_the_gate(self):
@@ -601,7 +601,7 @@ class Events(unittest.TestCase):
         now = T0 + 600
         rows = [{"hex": "abc", "rwy": "16", "outcome": "open", "t": T0 + 560, "start": T0, "gate_t": T0 + 540},
                 {"hex": "def", "rwy": "16", "outcome": "open", "t": T0 + 590, "start": T0 + 100, "gate_t": None}]
-        ev = finals.events(tg, rows, [[T0 + 545, "arr", "16", "abc"]], {}, now)
+        ev = finals.events(rows, [[T0 + 545, "arr", "16", "abc"]], {}, now)
         self.assertEqual([(e["kind"], e["hex"], e["t"], e["decided"]) for e in ev], [("arr", "abc", T0 + 540, False)])
         self.assertEqual(tg.summary_from({"aircraft": {}, "started": T0}, ev, now)["arrivals"], 1)
 
@@ -713,12 +713,12 @@ class LiveWindow(unittest.TestCase):
         while now <= end + self.WINDOW + 120:          # until the episode has left the window
             sub = dict(d, trace=[p for p in d["trace"] if now - self.WINDOW <= ts + p[0] <= now])
             if sub["trace"]:
-                runs.append({finals.key(e) for e in finals.episodes(tg, sub, 0.0, now=now)} - {None})
+                runs.append({finals.key(e) for e in finals.episodes(sub, 0.0, now=now)} - {None})
             now += self.STEP
         return runs
 
     def assert_one_key(self, points, outcome):
-        whole = [e for e in finals.episodes(tg, doc(points), 0.0, now=doc(points)["timestamp"] + 86400)
+        whole = [e for e in finals.episodes(doc(points), 0.0, now=doc(points)["timestamp"] + 86400)
                  if e["outcome"] == outcome]
         self.assertEqual(len(whole), 1)
         seen = set().union(*self.keys_by_run(points))
@@ -752,7 +752,7 @@ class LiveWindow(unittest.TestCase):
         for back in (240, 180):                     # two windows, both holding the climb
             cut = ts + a[-1][0] - back
             sub = dict(d, trace=[p for p in d["trace"] if cut <= ts + p[0] <= now])
-            starts |= {round(e["start"]) for e in finals.episodes(tg, sub, 0.0, now=now) if e["outcome"] == "go_around"}
+            starts |= {round(e["start"]) for e in finals.episodes(sub, 0.0, now=now) if e["outcome"] == "go_around"}
         self.assertEqual(len(starts), 2)
 
 
@@ -774,9 +774,9 @@ class Episodes(unittest.TestCase):
         e, = eps_of(a)                  # the points stop in the band: maybe heard again
         self.assertEqual((e["outcome"], e["reason"]), ("open", "trace_ends"))
         end = T0 + a[-1][0]
-        e, = finals.episodes(tg, doc(a), 0.0, now=end + finals.LOOK_S - 1)
+        e, = finals.episodes(doc(a), 0.0, now=end + finals.LOOK_S - 1)
         self.assertEqual(e["outcome"], "open")
-        e, = finals.episodes(tg, doc(a), 0.0, now=end + finals.LOOK_S)    # the data went on: lost
+        e, = finals.episodes(doc(a), 0.0, now=end + finals.LOOK_S)    # the data went on: lost
         self.assertEqual((e["outcome"], e["reason"]), ("landed", "lost_low"))
 
     def test_lost_far_below_the_path_is_not_a_landing(self):
@@ -804,7 +804,7 @@ class Episodes(unittest.TestCase):
         self.assertEqual((e["outcome"], e["reason"]), ("go_around", "seen_climb"))
         self.assertLessEqual(e["low_ft"], 100)
         self.assertTrue(finals.owned([e], e["t"] + 30))         # its climb is not a departure
-        self.assertEqual(finals.go_arounds(tg, [e]), [e])
+        self.assertEqual(finals.go_arounds([e]), [e])
 
     def test_touch_and_go(self):
         a = approach(0, 10.0, 0.1)
@@ -839,7 +839,7 @@ class Episodes(unittest.TestCase):
         a = approach(0, 12.0, 6.0)                              # down to about 1100 ft, 6 km out
         e, = eps_of(a + climb(a[-1][0] + 5, -5.8, 1150, n=8))
         self.assertEqual(e["outcome"], "go_around")
-        self.assertGreater(e["low_ft"], tg.GATE_ARR_ALT_FT)
+        self.assertGreater(e["low_ft"], tg.gates.GATE_ARR_ALT_FT)
 
     def test_small_climb_far_out_is_no_go_around(self):
         # turning onto the final at about 1000 ft far out, up 200 ft and down

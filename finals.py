@@ -21,8 +21,8 @@ In this module, in order:
   the last day's finals, the one source, and the movements and go-arounds
   made from them.
 
-Every function takes the configured toganomon module as tg (its runway
-geometry and settings); nothing here reads files. Output is runway-relative
+The runways and the trace points come from airport.py, the gate test from
+gates.py, the ma_* settings from configure(); nothing here reads files. Output is runway-relative
 numbers, counts and percentiles only, never positions.
 """
 
@@ -30,6 +30,8 @@ import math
 import statistics
 
 import airport
+import gates
+from common import move_src
 
 GAP_S = 60                  # no point for this long: the aircraft is lost
 LOOK_S = 180                # a final lost low and not seen climbing this long: landed
@@ -41,6 +43,22 @@ FLOOR_RANGE_FT = (-200.0, 1500.0)   # a floor outside this is not believed
 DRIFT_FT = 100.0            # a median floor moving more than this is reported
 PCTS = (10, 50, 90)
 GROUND_SHARE = 0.5          # this share of ground points: the receiver sees the runway
+
+# A final also opens when the aircraft came down into it from outside its
+# band within the last MA_DESCENT_S.
+MA_DESCENT_S = 120
+# A final given up before the gate ([go_around] ma_*): within MA_FINAL_KM
+# before the threshold, at most MA_MAX_FT, climbing MA_CLIMB_FT within
+# MA_WITHIN_S. Set by configure().
+MA_MAX_FT, MA_CLIMB_FT, MA_WITHIN_S, MA_FINAL_KM = 2000, 500, 240, 15.0
+
+
+def configure(cfg):
+    """[go_around] ma_* from a parsed configuration (toganomon.parse_config)."""
+    global MA_MAX_FT, MA_CLIMB_FT, MA_WITHIN_S, MA_FINAL_KM
+    ga = cfg["go_around"]
+    MA_MAX_FT, MA_CLIMB_FT = ga["ma_max_ft"], ga["ma_climb_ft"]
+    MA_WITHIN_S, MA_FINAL_KM = ga["ma_within_s"], ga["ma_final_km"]
 
 
 def percentile(vals, pct):
@@ -54,7 +72,7 @@ def percentile(vals, pct):
     return v[lo] + (v[hi] - v[lo]) * (k - lo)
 
 
-def past_threshold_km(tg, p, rwy):
+def past_threshold_km(p, rwy):
     """km of trace point p past the landing threshold of runway end rwy
     (negative: before it), on the runway's centre line."""
     rw = airport.runway_of(rwy)
@@ -63,7 +81,7 @@ def past_threshold_km(tg, p, rwy):
     return along + half if rwy == rw["ends"][0] else -along + half
 
 
-def arrival_end(tg, doc, t, rwy, off, gap_s=GAP_S, look_s=FLOOR_LOOK_S):
+def arrival_end(doc, t, rwy, off, gap_s=GAP_S, look_s=FLOOR_LOOK_S):
     """How the receiver last saw an arrival at time t on rwy: {"end":
     "ground" (a ground point), "lost" (no point for gap_s, or the trace
     ends) or "airborne" (still in the air look_s later), "ft" (height above
@@ -85,7 +103,7 @@ def arrival_end(tg, doc, t, rwy, off, gap_s=GAP_S, look_s=FLOOR_LOOK_S):
         if isinstance(p[3], (int, float)):
             last = p
     ft = last[3] + off if last is not None else None
-    km = past_threshold_km(tg, last, rwy) if last is not None else None
+    km = past_threshold_km(last, rwy) if last is not None else None
     return {"end": end, "ft": ft, "km": km}
 
 
@@ -173,7 +191,7 @@ SHORT_GAP_S = 180           # a gap on the way down this short is the same final
 LOST_BELOW_FT = 600         # lost further below the glide path than this: not landing on this runway
 
 
-def end_frame(tg, p, rw, end):
+def end_frame(p, rw, end):
     """(km before the threshold of runway end `end` (negative: past it),
     |cross| km, heading towards the runway) of trace point p."""
     along, cross = airport.runway_frame(p[1], p[2], rw)
@@ -184,7 +202,7 @@ def end_frame(tg, p, rw, end):
     return before, abs(cross), hdg
 
 
-def gate_km(tg, rwy):
+def gate_km(rwy):
     """How far before the threshold of runway end rwy its gate reaches."""
     rw = airport.runway_of(rwy)
     return rw["gate_along_km"] - (rw["length_m"] or 3000) / 2000.0
@@ -197,7 +215,7 @@ def glide_ft(km, deg=None):
     return TCH_FT + per_km * max(km, 0.0)
 
 
-def in_band(tg, p, ft, angles=None):
+def in_band(p, ft, angles=None):
     """[(runway end, km before its threshold)] of the bands point p is in,
     nearest the centre line first (parallel runways' bands overlap far out):
     within MA_FINAL_KM before the threshold (or over the runway), inside the
@@ -210,9 +228,9 @@ def in_band(tg, p, ft, angles=None):
         return out
     for rw in airport.RUNWAYS:
         for end in rw["ends"]:
-            before, cross, hdg = end_frame(tg, p, rw, end)
+            before, cross, hdg = end_frame(p, rw, end)
             length_km = (rw["length_m"] or 3000) / 1000.0
-            if not -length_km <= before <= tg.MA_FINAL_KM:
+            if not -length_km <= before <= MA_FINAL_KM:
                 continue
             if cross > max(rw["gate_cross_km"], BAND_SPLAY * before):
                 continue
@@ -227,7 +245,7 @@ def _num(v):
     return isinstance(v, (int, float)) and not isinstance(v, bool)
 
 
-def episodes(tg, doc, off, now=None, look_s=LOOK_S, gap_s=GAP_S, angles=None):
+def episodes(doc, off, now=None, look_s=LOOK_S, gap_s=GAP_S, angles=None):
     """The finals of one trace: [{"hex", "flight", "category", "rwy", "start",
     "outcome" (see above), "reason", "t" (when it was decided: the climb, the
     ground point or the loss), "final_t" (when a landing by loss is final:
@@ -263,7 +281,7 @@ def episodes(tg, doc, off, now=None, look_s=LOOK_S, gap_s=GAP_S, angles=None):
         ft = 0.0 if ground else p[3] + off
         gs = airport._gs(p)
         gap = prev is not None and p[0] - prev[0] > gap_s
-        recent = [] if gap or ground else [r for r in recent if t - r[0] <= tg.MA_DESCENT_S]
+        recent = [] if gap or ground else [r for r in recent if t - r[0] <= MA_DESCENT_S]
         if not ground:
             recent.append((t, ft))
 
@@ -271,46 +289,46 @@ def episodes(tg, doc, off, now=None, look_s=LOOK_S, gap_s=GAP_S, angles=None):
             if gap:
                 lost_ft = 0.0 if prev[3] == "ground" else prev[3] + off
                 if t - (ts + prev[0]) > look_s:
-                    close(*lost_outcome(tg, prev, lost_ft, ep["rwy"], (angles or {}).get(ep["rwy"])), ts + prev[0])
+                    close(*lost_outcome(prev, lost_ft, ep["rwy"], (angles or {}).get(ep["rwy"])), ts + prev[0])
                     ep = None
                 elif ground:
                     close("landed", "seen_on_ground", ts + prev[0])
                     ep = None
-                elif ft >= lost_ft + tg.DEP_CONFIRM_FT and not in_band(tg, p, ft, angles):
+                elif ft >= lost_ft + gates.DEP_CONFIRM_FT and not in_band(p, ft, angles):
                     close("ga_or_tg", "unseen_low", t, release=None)
                     ep["climbed"] = t
                     out.pop()
                 elif t - (ts + prev[0]) > SHORT_GAP_S:
                     # unheard too long to be the same descent: it ended unseen
                     # (KJFK 2026-11-20 N69F: 9 minutes, then low over the runway)
-                    close(*lost_outcome(tg, prev, lost_ft, ep["rwy"], (angles or {}).get(ep["rwy"])), ts + prev[0])
+                    close(*lost_outcome(prev, lost_ft, ep["rwy"], (angles or {}).get(ep["rwy"])), ts + prev[0])
                     ep = None
                 else:
                     # a short gap on the way down: go on, but if it spans the
                     # threshold low, the touchdown zone went unseen
                     rw = airport.runway_of(ep["rwy"])
-                    if end_frame(tg, prev, rw, ep["rwy"])[0] > 0 >= end_frame(tg, p, rw, ep["rwy"])[0] \
-                            and lost_ft <= tg.GATE_ARR_ALT_FT:
+                    if end_frame(prev, rw, ep["rwy"])[0] > 0 >= end_frame(p, rw, ep["rwy"])[0] \
+                            and lost_ft <= gates.GATE_ARR_ALT_FT:
                         ep["unseen_td"] = True
             if ep is not None and ep.get("climbed") is None:
                 if ground:
                     ep.setdefault("ground_t", t)
-                    if gs is not None and gs < tg.GA_MIN_GS_KT:
+                    if gs is not None and gs < gates.GA_MIN_GS_KT:
                         close("landed", "ground", ep["ground_t"])
                         ep = None
                 else:
                     if ft <= ep["low_ft"]:
-                        band = in_band(tg, p, ft, angles)
+                        band = in_band(p, ft, angles)
                         km = next((k for e, k in band if e == ep["rwy"]), ep["low_km"])
                         ep.update(low_ft=ft, low_t=t, low_km=km, gs=gs)
                     # a climb from the lowest point: DEP_CONFIRM_FT within
                     # DEP_CONFIRM_S near the runway (as a gate departure), or
                     # MA_CLIMB_FT within MA_WITHIN_S (as a missed approach)
                     up, since = ft - ep["low_ft"], t - ep["low_t"]
-                    near = ep["low_ft"] <= tg.GATE_ARR_ALT_FT and ep["low_km"] <= gate_km(tg, ep["rwy"])
-                    if ep["low_ft"] <= tg.MA_MAX_FT and (
-                            (near and up >= tg.DEP_CONFIRM_FT and since <= tg.DEP_CONFIRM_S)
-                            or (up >= tg.MA_CLIMB_FT and since <= tg.MA_WITHIN_S)):
+                    near = ep["low_ft"] <= gates.GATE_ARR_ALT_FT and ep["low_km"] <= gate_km(ep["rwy"])
+                    if ep["low_ft"] <= MA_MAX_FT and (
+                            (near and up >= gates.DEP_CONFIRM_FT and since <= gates.DEP_CONFIRM_S)
+                            or (up >= MA_CLIMB_FT and since <= MA_WITHIN_S)):
                         if ep.get("ground_t"):
                             kind, why = "touch_and_go", "ground_then_climb"
                         elif ep.get("unseen_td"):
@@ -318,8 +336,8 @@ def episodes(tg, doc, off, now=None, look_s=LOOK_S, gap_s=GAP_S, angles=None):
                         else:
                             kind, why = "go_around", "seen_climb"
                         ep.update(outcome=kind, reason=why, t=t, final_t=t, climbed=t)
-                    elif ep["low_km"] <= 0 and ft <= tg.GATE_ARR_ALT_FT and gs is not None \
-                            and gs < tg.GA_MIN_GS_KT:
+                    elif ep["low_km"] <= 0 and ft <= gates.GATE_ARR_ALT_FT and gs is not None \
+                            and gs < gates.GA_MIN_GS_KT:
                         # over the runway and too slow to fly: down, whatever
                         # the altitude says
                         close("landed", "slow_past_threshold", t)
@@ -330,10 +348,10 @@ def episodes(tg, doc, off, now=None, look_s=LOOK_S, gap_s=GAP_S, angles=None):
                     elif ep["low_km"] > 0:
                         # on the approach side: still in the band? Once over
                         # the runway, an episode waits for the climb or the ground
-                        band = in_band(tg, p, ft, angles)
+                        band = in_band(p, ft, angles)
                         if any(e == ep["rwy"] for e, _ in band):
                             ep.pop("out_since", None)
-                        elif band and parallel(tg, ep["rwy"], band[0][0]):
+                        elif band and parallel(ep["rwy"], band[0][0]):
                             # on a parallel runway end's final: follow it
                             ep["rwy"], ep["low_km"] = band[0][0], band[0][1]
                             ep.pop("out_since", None)
@@ -344,14 +362,14 @@ def episodes(tg, doc, off, now=None, look_s=LOOK_S, gap_s=GAP_S, angles=None):
                                 ep = None
         elif ep is not None:
             # climbed away: owned until released
-            if (not ground and ft >= tg.GATE_DEP_ALT_FT) or t - ep["climbed"] >= RELEASE_S:
+            if (not ground and ft >= gates.GATE_DEP_ALT_FT) or t - ep["climbed"] >= RELEASE_S:
                 ep["release"] = t
                 out.append(ep)
                 ep = None
 
         # a new episode: a run of band points coming down OPEN_DESCENT_FT
         if ep is None or ep.get("climbed") is not None:
-            band = [] if ground else in_band(tg, p, ft, angles)
+            band = [] if ground else in_band(p, ft, angles)
             if band and (run is None or gap or run["rwy"] not in [e for e, _ in band]):
                 run = {"rwy": band[0][0], "start": t, "top": ft, "km": band[0][1]}
             elif not band:
@@ -364,8 +382,8 @@ def episodes(tg, doc, off, now=None, look_s=LOOK_S, gap_s=GAP_S, angles=None):
             top = max([run["top"]] + [f for _, f in recent]) if run is not None else None
             coming_down = run is not None and km_here > 0 and (
                 top - ft >= OPEN_DESCENT_FT
-                or (ft <= tg.GATE_ARR_ALT_FT and rate is not None and rate <= -tg.RATE_FPM))
-            if coming_down and cat in tg.GA_EXCLUDE_CATEGORIES:
+                or (ft <= gates.GATE_ARR_ALT_FT and rate is not None and rate <= -gates.RATE_FPM))
+            if coming_down and cat in gates.GA_EXCLUDE_CATEGORIES:
                 coming_down = False
             if coming_down and (ep is None or run["start"] > ep["climbed"]):
                 if ep is not None:          # a new final ends the climbed-away one
@@ -383,7 +401,7 @@ def episodes(tg, doc, off, now=None, look_s=LOOK_S, gap_s=GAP_S, angles=None):
             ep["release"] = ts + prev[0]
             out.append(ep)
         elif now is not None and now - (ts + prev[0]) >= look_s and prev[3] != "ground":
-            close(*lost_outcome(tg, prev, prev[3] + off, ep["rwy"], (angles or {}).get(ep["rwy"])), ts + prev[0])
+            close(*lost_outcome(prev, prev[3] + off, ep["rwy"], (angles or {}).get(ep["rwy"])), ts + prev[0])
         else:
             # the points stop near the end of the data: the aircraft may still
             # be heard (live) or go on in the next day's file
@@ -395,7 +413,7 @@ def episodes(tg, doc, off, now=None, look_s=LOOK_S, gap_s=GAP_S, angles=None):
     return out
 
 
-def parallel(tg, a, b):
+def parallel(a, b):
     """True for two runway ends landed on in the same direction (within 10 degrees)."""
     def hdg(end):
         rw = airport.runway_of(end)
@@ -403,7 +421,7 @@ def parallel(tg, a, b):
     return a != b and airport._angdiff(hdg(a), hdg(b)) <= 10.0
 
 
-def lost_outcome(tg, p, ft, rwy, deg=None):
+def lost_outcome(p, ft, rwy, deg=None):
     """(outcome, reason) of an episode whose aircraft was last seen at point
     p (ft above the airport) and not again within LOOK_S: landed when it was
     lost inside the runway end's arrival gate (gate_km before the threshold
@@ -412,10 +430,10 @@ def lost_outcome(tg, p, ft, rwy, deg=None):
     final, not a landing) or far below the glide path (coming down
     somewhere else, e.g. a helicopter to a heliport under the final)."""
     rw = airport.runway_of(rwy)
-    km = end_frame(tg, p, rw, rwy)[0]
+    km = end_frame(p, rw, rwy)[0]
     if ft < glide_ft(km, deg) - LOST_BELOW_FT:
         return "left", "lost_below_path"
-    if km > gate_km(tg, rwy) or ft > tg.GATE_ARR_ALT_FT:
+    if km > gate_km(rwy) or ft > gates.GATE_ARR_ALT_FT:
         return "left", "lost_before_gate"
     return "landed", "lost_low"
 
@@ -425,12 +443,12 @@ def owned(eps, t):
     return any(e["start"] <= t <= e["release"] for e in eps)
 
 
-def go_arounds(tg, eps):
+def go_arounds(eps):
     """The episodes a go-around list shows: go-arounds, touch-and-goes and
     the ones this receiver cannot tell apart, of aircraft that can go around
     (toganomon's _ga_capable: not too slow, not a rotorcraft)."""
     return [e for e in eps if e["outcome"] in ("go_around", "touch_and_go", "ga_or_tg")
-            and tg._ga_capable([None] * 5 + [e.get("gs"), e.get("category")])]
+            and gates._ga_capable([None] * 5 + [e.get("gs"), e.get("category")])]
 
 
 DECIDED = ("landed", "go_around", "touch_and_go", "ga_or_tg", "left")
@@ -519,7 +537,7 @@ def link_after(eps, last_ga=None, now=None):
     return eps
 
 
-def gate_time(tg, doc, e, off):
+def gate_time(doc, e, off):
     """When episode e was first counted as an arrival in its runway end's
     gate by the gate's own test (classify_point: the gate, its height,
     the track and the descent), inside the episode: the gate pass's
@@ -537,13 +555,13 @@ def gate_time(tg, doc, e, off):
             continue
         if t > e["t"] + 1:
             break
-        hit = tg.classify_point(p, off)
+        hit = gates.classify_point(p, off)
         if hit and hit[0] == "arr" and hit[1] == e["rwy"]:
             return t
     return None
 
 
-def shadow_run(tg, docs, off, now, emitted, window_s=1800, look_s=LOOK_S, last_ga=None, glide=None,
+def shadow_run(docs, off, now, emitted, window_s=1800, look_s=LOOK_S, last_ga=None, glide=None,
                opens=None):
     """One live run (the name is from the shadow before 1.0): the episodes of each doc (hex -> trace
     doc) in the last window_s, recomputed from scratch, and the decided
@@ -564,13 +582,13 @@ def shadow_run(tg, docs, off, now, emitted, window_s=1800, look_s=LOOK_S, last_g
         sub = window_doc(docs[hx], now, window_s)
         if sub is None:
             continue
-        for e in episodes(tg, sub, off, now=now, look_s=look_s, angles=angles):
+        for e in episodes(sub, off, now=now, look_s=look_s, angles=angles):
             k = key(e)
             if k is None:
                 if opens is not None and e.get("outcome") == "open":
                     g = glide.get(e["rwy"]) or {"deg": GLIDE_DEFAULT_DEG, "src": "default"}
                     opens.append(dict({f: v for f, v in e.items() if not f.startswith("_")}, look_s=look_s,
-                                      glide_deg=g["deg"], glide_src=g["src"], gate_t=gate_time(tg, sub, e, off)))
+                                      glide_deg=g["deg"], glide_src=g["src"], gate_t=gate_time(sub, e, off)))
                 continue
             if emitted_as(emitted, k, e["t"]) is not None:
                 continue
@@ -579,10 +597,10 @@ def shadow_run(tg, docs, off, now, emitted, window_s=1800, look_s=LOOK_S, last_g
             g = glide.get(e["rwy"]) or {"deg": GLIDE_DEFAULT_DEG, "src": "default"}
             r = dict({f: v for f, v in e.items() if not f.startswith("_")}, key=ks, look_s=look_s,
                      glide_deg=g["deg"], glide_src=g["src"])
-            a = approach_angle(tg, sub, e, off)
+            a = approach_angle(sub, e, off)
             if a is not None:
                 r["approach_deg"] = round(a, 3)
-            r["gate_t"] = gate_time(tg, sub, e, off)
+            r["gate_t"] = gate_time(sub, e, off)
             out.append(r)
     for ks in [ks for ks, t in emitted.items() if not isinstance(t, (int, float)) or t < now - 2 * window_s]:
         del emitted[ks]
@@ -612,7 +630,7 @@ DRIFT_SLEW_DEG = 0.1        # the angle in use moves at most this far a day (lik
 DRIFT_PANIC_DEG = 0.4       # once settled, a median this far from where it settled is not followed             # a change this big is logged
 
 
-def approach_angle(tg, doc, e, off):
+def approach_angle(doc, e, off):
     """The glide angle (degrees) of a landed episode e of trace doc, from its
     heights DRIFT_AT_KM before the threshold, or None when it is no long
     final (first band point nearer than DRIFT_LONG_KM) or a height is missing."""
@@ -621,7 +639,7 @@ def approach_angle(tg, doc, e, off):
     ts, rw = doc.get("timestamp"), airport.runway_of(e["rwy"])
     if not _num(ts) or rw is None:
         return None
-    seg = [(end_frame(tg, p, rw, e["rwy"])[0], p[3] + off) for p in doc.get("trace") or []
+    seg = [(end_frame(p, rw, e["rwy"])[0], p[3] + off) for p in doc.get("trace") or []
            if isinstance(p, list) and len(p) > 5 and _num(p[0]) and _num(p[1]) and _num(p[2])
            and _num(p[3]) and not airport.is_mlat(p) and e["start"] - 5 <= ts + p[0] <= e["t"] + 1]
     if not seg or seg[0][0] < DRIFT_LONG_KM:
@@ -786,7 +804,7 @@ def history_entry(r):
     return e
 
 
-def event_row(tg, m, frames):
+def event_row(m, frames):
     """One recorded gate pass (a state "movements" entry: [t, kind, rwy,
     hex, flight, gs, category, ...]) as a movements.json row, with the
     registration and type from frames (hex -> [reg, type])."""
@@ -794,10 +812,10 @@ def event_row(tg, m, frames):
     flight, gs, cat = (list(m[4:7]) + [None] * 3)[:3]
     reg, typ = ((frames or {}).get(hx) or [None, None])[:2]
     return {"t": t, "kind": kind, "rwy": rwy, "hex": hx, "flight": flight, "gs": gs, "category": cat,
-            "reg": reg, "type": typ, "ga": None, "src": tg.move_src(m)}
+            "reg": reg, "type": typ, "ga": None, "src": move_src(m)}
 
 
-def events(tg, rows, moves, frames, now, keep_s=FINALS_KEEP_S):
+def events(rows, moves, frames, now, keep_s=FINALS_KEEP_S):
     """The last keep_s of movements, newest first, made from the finals
     (rows: the state's "finals") and the recorded gate passes (moves: the
     state's "movements", frames: its "airframes"): a landed final is an
@@ -836,10 +854,10 @@ def events(tg, rows, moves, frames, now, keep_s=FINALS_KEEP_S):
     for m in moves or []:
         if not (isinstance(m, list) and len(m) >= 4 and _num(m[0])) or now - m[0] > keep_s:
             continue
-        mlat = tg.move_src(m) == "mlat" and m[1] in ("arr", "dep")
-        dep = m[1] == "dep" and tg.move_src(m) != "mlat" \
+        mlat = move_src(m) == "mlat" and m[1] in ("arr", "dep")
+        dep = m[1] == "dep" and move_src(m) != "mlat" \
             and not any(a <= m[0] <= b for a, b in owned_by.get(m[3], []))
         if mlat or dep:
-            out.append(event_row(tg, m, frames))
+            out.append(event_row(m, frames))
     out.sort(key=lambda e: e["t"], reverse=True)
     return out

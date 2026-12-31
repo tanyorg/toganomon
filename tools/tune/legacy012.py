@@ -35,13 +35,13 @@ def _finals(tg, p, aligned=True):
     track out: the approach side of each runway end."""
     out = []
     for rw in tg.airport.RUNWAYS:
-        along, cross = tg.runway_frame(p[1], p[2], rw)
+        along, cross = tg.airport.runway_frame(p[1], p[2], rw)
         if abs(cross) > rw["gate_cross_km"]:
             continue
         end_km = (rw["length_m"] or 3000) / 2000.0 + MA_THRESHOLD_KM
         for rwy, hdg, before in ((rw["ends"][0], rw["true_track"], -along),
                                  (rw["ends"][1], rw["true_track"] + 180.0, along)):
-            if end_km <= before <= tg.MA_FINAL_KM and (not aligned or tg._angdiff(p[5], hdg) <= tg.TRACK_TOL_DEG):
+            if end_km <= before <= tg.finals.MA_FINAL_KM and (not aligned or tg.airport._angdiff(p[5], hdg) <= tg.gates.TRACK_TOL_DEG):
                 out.append((rwy, before))
     return out
 
@@ -73,13 +73,13 @@ def detect_missed(tg, doc, alt_offset=0.0):
     low = None          # [t, ft, runway, km, gs] of the lowest point so far
     recent = []         # [(t, ft)] of the last MA_DESCENT_S
     prev = None
-    for p in tg.fill_tracks(doc.get("trace")):
+    for p in tg.airport.fill_tracks(doc.get("trace")):
         if not (isinstance(p, list) and p and isinstance(p[0], (int, float))):
             continue
-        if tg.is_mlat(p):
+        if tg.airport.is_mlat(p):
             continue        # a go-around only from ADS-B
-        flight = tg._flight(p) or flight
-        cat = tg._category(p) or cat
+        flight = tg.airport._flight(p) or flight
+        cat = tg.airport._category(p) or cat
         t = t0 + p[0]
         if len(p) > 3 and p[3] == "ground":
             low, recent, prev = None, [], None
@@ -88,17 +88,17 @@ def detect_missed(tg, doc, alt_offset=0.0):
         if len(p) < 6 or not all(isinstance(v, num) and not isinstance(v, bool) for v in (p[1], p[2], p[3], p[4], p[5])):
             continue
         ft = p[3] + alt_offset
-        recent = [r for r in recent if t - r[0] <= tg.MA_DESCENT_S] + [(t, ft)]
-        if low is not None and t - low[0] > tg.MA_WITHIN_S:
+        recent = [r for r in recent if t - r[0] <= tg.finals.MA_DESCENT_S] + [(t, ft)]
+        if low is not None and t - low[0] > tg.finals.MA_WITHIN_S:
             low = None
-        low_ok = ft <= tg.MA_MAX_FT and p[4] >= tg.GA_MIN_GS_KT
+        low_ok = ft <= tg.finals.MA_MAX_FT and p[4] >= tg.gates.GA_MIN_GS_KT
         on = _finals(tg, p) if low_ok else []
         side = on or (_finals(tg, p, aligned=False) if low_ok else [])
         descending = prev is not None and prev >= ft
         if side and descending and (low is not None or max(r[1] for r in recent) >= ft + MA_DESCENT_FT) \
                 and (low is None or ft <= low[1]):
             low = [t, ft, side[0][0], side[0][1], p[4], bool(on)]
-        elif low is not None and ft >= low[1] + tg.MA_CLIMB_FT \
+        elif low is not None and ft >= low[1] + tg.finals.MA_CLIMB_FT \
                 and (low[5] or any(r == low[2] for r, _ in _finals(tg, p))):
             if not out or t - out[-1][0] > MA_MERGE_S:
                 out.append((t, low[2], flight, round(low[4]), cat,
@@ -129,14 +129,14 @@ def find_go_arounds(tg, moves, missed=()):
             continue
         a = last_arr.pop(hx, None)
         landed = len(m) > 7 and m[7]
-        if a and a[2] == rwy and 0 < t - a[0] <= WINDOW_S and tg._ga_capable(a) and not landed:
+        if a and a[2] == rwy and 0 < t - a[0] <= WINDOW_S and tg.gates._ga_capable(a) and not landed:
             cat = (m[6] if len(m) > 6 else None) or (a[6] if len(a) > 6 else None)
             out.append({"t": t, "arr_t": a[0], "hex": hx,
                         "flight": flight or (a[4] if len(a) > 4 else None), "rwy": rwy,
                         "gs": a[5] if len(a) > 5 else None, "category": cat})
     pairs = list(out)
     for t, rwy, hx, flight, gs, cat, info in missed:
-        if not tg._ga_capable([None] * 5 + [gs, cat]):
+        if not tg.gates._ga_capable([None] * 5 + [gs, cat]):
             continue
         if any(g["hex"] == hx and abs(g["t"] - t) <= WINDOW_S for g in pairs):
             continue
