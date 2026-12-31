@@ -480,6 +480,7 @@ A new login forgets it: if a command stops with
 sudo git clone https://github.com/tanyorg/toganomon.git /usr/local/src/toganomon
 cd /usr/local/src/toganomon
 sudo install -m 0755 toganomon.py fetch_wx.py /usr/local/bin/
+sudo install -m 0644 finals.py /usr/local/bin/
 sudo install -D -m 0644 airports.json /usr/local/share/toganomon/airports.json
 
 id toganomon 2>/dev/null || sudo useradd --system --no-create-home --shell /usr/sbin/nologin toganomon

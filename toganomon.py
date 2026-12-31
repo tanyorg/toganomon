@@ -126,6 +126,7 @@ import glob
 import gzip
 import hashlib
 import io
+import importlib.util
 import json
 import math
 import os
@@ -1179,6 +1180,17 @@ def check_config(now=None):
     Reads only; the places are checked for the user running it."""
     now = time.time() if now is None else now
     out = [("OK", "configuration", f"{ICAO}, {len(RUNWAYS)} runway(s)")]
+    # finals.py is imported from the directory toganomon.py runs from: one
+    # left behind when copying the programs stops every run that needs it
+    here = os.path.dirname(os.path.abspath(__file__))
+    path = os.path.join(here, "finals.py")
+    try:
+        spec = importlib.util.spec_from_file_location("finals_check", path)
+        spec.loader.exec_module(importlib.util.module_from_spec(spec))
+        out.append(("OK", "finals", path))
+    except (OSError, SyntaxError, ImportError) as e:
+        out.append(("ERROR", "finals", f"cannot load {path} ({type(e).__name__}): "
+                                       "copy finals.py next to toganomon.py"))
     try:
         with open(AIRCRAFT_JSON, encoding="utf-8") as f:
             age = now - json.load(f)["now"]

@@ -97,8 +97,9 @@ fi
 # ---- Programs, user, directories ----------------------------------------
 
 install -m 0755 toganomon.py fetch_wx.py /usr/local/bin/
+install -m 0644 finals.py /usr/local/bin/        # imported by toganomon.py from its own directory
 install -D -m 0644 airports.json /usr/local/share/toganomon/airports.json
-say "installed toganomon.py, fetch_wx.py, airports.json"
+say "installed toganomon.py, finals.py, fetch_wx.py, airports.json"
 
 if id toganomon >/dev/null 2>&1; then
     say "user toganomon is there"

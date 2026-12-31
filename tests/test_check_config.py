@@ -56,8 +56,28 @@ class CheckConfig(unittest.TestCase):
         self.config()
         got = tg.check_config(self.now)
         self.assertEqual({lv for lv, _, _ in got}, {"OK"})
-        self.assertEqual([i for _, i, _ in got][:3], ["configuration", "aircraft", "traces"])
+        self.assertEqual([i for _, i, _ in got][:4], ["configuration", "finals", "aircraft", "traces"])
         self.assertFalse(os.path.exists(os.path.join(self.d, "lib")))      # nothing written
+
+    def test_finals_next_to_toganomon(self):
+        # A copy of toganomon.py without finals.py beside it: ERROR.
+        lone = os.path.join(self.d, "lone")
+        os.makedirs(lone)
+        with open(os.path.join(HERE, "..", "toganomon.py")) as f, open(os.path.join(lone, "toganomon.py"), "w") as g:
+            g.write(f.read())
+        sp = importlib.util.spec_from_file_location("toganomon_lone", os.path.join(lone, "toganomon.py"))
+        m = importlib.util.module_from_spec(sp)
+        sp.loader.exec_module(m)
+        with open(os.path.join(HERE, "..", "examples", "rjff.toml"), "rb") as f:
+            doc = tomllib.load(f)
+        doc["paths"] = {"aircraft": os.path.join(self.d, "run", "aircraft.json"),
+                        "traces": os.path.join(self.d, "run", "traces"),
+                        "airports": os.path.join(HERE, "..", "airports.json")}
+        m.configure(m.parse_config(doc))
+        got = {i: lv for lv, i, _ in m.check_config(self.now)}
+        self.assertEqual(got["finals"], "ERROR")
+        self.config()
+        self.assertEqual(self.levels()["finals"], "OK")
 
     def test_stale_or_missing_aircraft(self):
         self.config()
