@@ -84,7 +84,8 @@ sudo install -D -m 0644 airports.json /usr/local/share/toganomon/airports.json
 sudo install -m 0644 examples/rjff.toml /etc/toganomon.toml    # edit it as in section 4
 ```
 
-The modules (`finals.py` and the others) are imported from the directory
+The modules (`common.py`, `airport.py`, `gates.py`, `finals.py`,
+`history.py`, `stats.py`, `catch.py`, `tracks.py`) are imported from the directory
 `toganomon.py` really is in: keep them together, and link to
 `toganomon.py` rather than copy it alone. `airports.json` is looked for
 next to the script, then in
@@ -487,7 +488,7 @@ sudo -u <user> /usr/local/bin/toganomon.py -c /etc/toganomon.toml --check-config
 Run it as the user cron runs toganomon as: the places it writes are
 checked for that user. It writes nothing, and says on one line each
 (`OK`, `WARN` or `ERROR`) whether the configuration reads, the modules
-(`finals.py` and the others) are next to `toganomon.py`, `aircraft.json`
+(every `.py` file of the release) are next to `toganomon.py`, `aircraft.json`
 is fresh (readsb is running), there are traces, each place in `[paths]`
 can be written, the history can be read, the METAR gives a recent QNH and
 the aircraft database has files.
@@ -785,10 +786,13 @@ tar1090's `config.js` (Docker: comment out `TAR1090_CONFIGJS_APPEND`).
 
 ## 9. Upgrading and removing
 
-- Upgrade: replace `toganomon.py`, `finals.py` and `airports.json`, then run
+- Upgrade: install the release's `.py` files into `/usr/local/lib/toganomon`
+  again (all of them: the modules go with `toganomon.py`) and replace
+  `airports.json`, then run
   `--check-config` ([Checking the configuration](#checking-the-configuration)).
   The state and the history carry over.
-- Remove: the cron line, `/usr/local/bin/toganomon.py`, `/usr/local/bin/finals.py`,
+- Remove: the cron line, the link `/usr/local/bin/toganomon.py`,
+  `/usr/local/lib/toganomon/`,
   `/usr/local/share/toganomon/`, `/etc/toganomon.toml` and the files in `[paths]`.
 
 ## 10. Known limitations

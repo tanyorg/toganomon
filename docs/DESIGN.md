@@ -117,7 +117,8 @@ aircraft.
 
 ## 2. Where the numbers come from
 
-Defaults live at the top of `toganomon.py` and `finals.py` and in the
+Defaults live at the top of the module that uses them (`gates.py`,
+`finals.py`, `history.py`, `tracks.py`, ...) and in the
 configuration's `[gate]`, `[go_around]`, `[finals]` and `[candidates]`. All were set on RJFF traffic
 (one receiver, runway 16/34) and then replayed on recorded days of RJBB,
 RJTT, KLAX and KJFK (`tools/tune/`).
@@ -306,13 +307,20 @@ finds go-arounds in bad weather alone fails the replay.
 These hold across releases. A change that breaks one is a different
 program, and needs a reason stronger than convenience.
 
-- **The standard library only, where it runs.** `toganomon.py` and
-  `fetch_wx.py` need Python 3.11 or later and nothing else (3.11 for
+- **The standard library only, where it runs.** `toganomon.py`, its
+  modules and `fetch_wx.py` need Python 3.11 or later and nothing else (3.11 for
   `tomllib`). Pillow is for the map tool only, run once per airport.
-- **A few files to install.** `toganomon.py` and `finals.py` (the
-  finals, kept apart since 1.0, next to it), with `fetch_wx.py`: installing
-  stays copying them and writing a configuration, on a Pi as in Docker.
-  `--check-config` says when `finals.py` was left behind.
+- **A few files to install, in one directory.** `toganomon.py` (the
+  configuration, one run, `--check-config`) and the modules it imports,
+  split from it in 1.0: `common.py` (shared helpers), `airport.py` (the
+  runways, the traces, the METAR), `gates.py` (gate passes, candidates),
+  `finals.py` (each final by how it ends), `history.py` (the go-around
+  history and the console's lists), `stats.py`, `catch.py` and
+  `tracks.py`; with `fetch_wx.py`. Installing stays copying the release's
+  `.py` files into one directory (`/usr/local/lib/toganomon` on a Pi,
+  linked from `/usr/local/bin`; `/app` in Docker) and writing a
+  configuration. `--check-config` says which module is missing, and
+  `toganomon.py` copied alone stops with one line saying what to copy.
 - **The console needs no build.** Plain scripts and style sheets, one
   `?v=` stamp per file (`tools/stamp_console.py`), three.js 0.147.0 kept in
   `console/lib/`. What is in the repository is what the browser gets.

@@ -199,9 +199,9 @@ ear) or a false one is fixed, with `basis` saying how it is known.
 
 ## How far down the receiver sees (experimental)
 
-`visibility.py` is stage 1 of a planned rework of the go-around detection
-(each final judged by how it ends; `finals.py`, not used by toganomon.py
-yet). It replays trace days with the current detection and, for each
+`visibility.py` was stage 1 of the rework of the go-around detection that
+became 1.0 (each final judged by how it ends; `finals.py`). It replays
+trace days with 0.12's detection (`legacy012.py`) and, for each
 runway end, says how the ordinary arrivals were last seen: a ground point,
 lost (no point for 60 s), or still airborne after 10 minutes; and for the
 lost ones, the height above the airport and the distance past the
