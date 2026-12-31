@@ -52,6 +52,17 @@ class CheckConfig(unittest.TestCase):
     def levels(self, now=None):
         return {item: level for level, item, _ in tg.check_config(self.now if now is None else now)}
 
+    def test_obsolete_keys(self):
+        with open(os.path.join(HERE, "..", "examples", "rjff.toml"), "rb") as f:
+            doc = tomllib.load(f)
+        doc["go_around"]["window_s"] = 600
+        doc["finals"] = {"shadow": True}
+        tg.parse_config(doc)
+        got = [m for lv, i, m in tg.check_config(self.now) if lv == "WARN" and i == "configuration"]
+        self.assertEqual(got, ["no longer used since 1.0, can be removed: [go_around] window_s, [finals] shadow"])
+        self.config()                           # a newer file: none
+        self.assertEqual(tg.CONFIG_OBSOLETE, [])
+
     def test_all_ok(self):
         self.config()
         got = tg.check_config(self.now)

@@ -257,36 +257,17 @@ tools/tune/compare_finals.py RJFF --data ~/archive/globe-history \
 A difference is for a person to judge, not a failure. Callsigns, hex,
 times and runway ends only: no position is printed.
 
-## The live shadow against the current detection (experimental)
+## compare_lists.py: two installs' lists side by side
 
-With `[finals] shadow = true` (Docker: `TOGANOMON_FINALS_SHADOW=1`) every
-run logs the newly decided finals to `finals-shadow.jsonl` next to the
-state. `compare_shadow.py` sets that log against the console's
-`movements.json` and `go-arounds.json` of the same host:
-
-```sh
-docker cp toganomon:/var/lib/toganomon/finals-shadow.jsonl .
-docker cp toganomon:/srv/toganomon/movements.json .
-docker cp toganomon:/srv/toganomon/go-arounds.json .
-tools/tune/compare_shadow.py --shadow finals-shadow.jsonl \
-    --movements movements.json --go-arounds go-arounds.json
-```
-
-It counts, per runway end, the current ADS-B arrivals that were not
-go-arounds against the shadow's landed episodes, and lists the go-arounds
-and arrivals only one side has (same hex within 300 s is one event).
-
-## compare_lists.py: the lists made from finals.json against the current ones
-
-With `[finals] shadow`, toganomon also writes `go-arounds-shadow.json` and
-`movements-shadow.json` next to the state: the console's two lists made
-from `finals.json`, in the readers' own shape. `compare_lists.py` puts them
-beside the current `go-arounds.json` and `movements.json`: the arrivals,
-go-arounds and departures only one side has, the go-arounds whose outcome
-or missed differs, and how the arrival times compare (`t`, and `gate_t`,
-the current detection's arrival time). Callsigns, hex, times and runway
-ends only.
+`compare_lists.py` puts the console's two lists of one install
+(`movements.json`, `go-arounds.json`) beside another's fed by the same
+receiver, say a 0.12 install beside a 1.0 one while 1.0 is checked: the
+arrivals, go-arounds and departures only one side has, the go-arounds
+whose outcome or missed differs, and how the arrival times compare (`t`,
+and `gate_t`, the gate pass's arrival time). Callsigns, hex, times and
+runway ends only. The `--shadow-*` side is the one made from the finals
+(1.0).
 
     tools/tune/compare_lists.py --movements movements.json --go-arounds go-arounds.json \
-        --shadow-movements movements-shadow.json --shadow-go-arounds go-arounds-shadow.json
+        --shadow-movements movements-1.0.json --shadow-go-arounds go-arounds-1.0.json
 

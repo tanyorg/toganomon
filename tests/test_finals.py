@@ -16,7 +16,7 @@ import finals  # noqa: E402
 
 spec = importlib.util.spec_from_file_location("toganomon", os.path.join(HERE, "..", "toganomon.py"))
 tg = importlib.util.module_from_spec(spec)
-sys.modules["toganomon"] = tg         # as when imported: update_finals_shadow passes itself on
+sys.modules["toganomon"] = tg         # as when imported: update_finals passes itself on
 
 
 @contextlib.contextmanager
@@ -174,7 +174,7 @@ def eps_of(points):
 
 
 class Shadow(unittest.TestCase):
-    """shadow_run and toganomon's update_finals_shadow: one record per
+    """shadow_run and toganomon's update_finals: one record per
     decided episode however many runs see it."""
 
     def go_around(self):
@@ -237,8 +237,7 @@ class Shadow(unittest.TestCase):
             self.assertEqual((got[1]["outcome"], got[1]["look_s"]), ("landed", look))
             self.assertLessEqual(got[0] - end, look + 60)
 
-    def test_update_finals_shadow_writes_once(self):
-        import json
+    def test_update_finals_decides_once(self):
         import tempfile
         pts = self.go_around()
         d = doc(pts)
@@ -246,19 +245,19 @@ class Shadow(unittest.TestCase):
         last = pts[-1]
         snap = lambda now: {"now": now, "aircraft": [{"hex": "abcdef", "lat": last[1], "lon": last[2], "alt_baro": 900}]}
         state = {"finals": []}                  # a running state (a new one rebuilds: test_rebuild)
+        rows = []
         with tempfile.TemporaryDirectory() as tmp, paths(tmp):
-            out = os.path.join(tmp, "finals-shadow.jsonl")
             for now in (end + 60, end + 120, end + 180):
-                tg.update_finals_shadow(state, snap(now), 0.0, out, loader=lambda hx: d, recent_loader=lambda hx: None)
-            with open(out) as f:
-                rows = [json.loads(line) for line in f]
-        self.assertEqual([(r["outcome"], r["rwy"], r["run"]) for r in rows], [("go_around", "16", end + 60)])
+                new, _, rebuilt = tg.update_finals(state, snap(now), 0.0, tmp, loader=lambda hx: d,
+                                                   recent_loader=lambda hx: None)
+                rows += [(r["outcome"], r["rwy"], now, rebuilt) for r in new]
+        self.assertEqual(rows, [("go_around", "16", end + 60, False)])
         self.assertIn("abcdef", state["finals_near"])
         self.assertEqual([r["outcome"] for r in state["finals"]], ["go_around"])
 
     def test_rebuild(self):
         """A state without finals rebuilds the last day from every trace_full
-        file, once, and does not log that day to the shadow file again."""
+        file, once (and says so: its go-arounds are not logged again)."""
         import json
         import tempfile
         pts = self.go_around()
@@ -267,18 +266,15 @@ class Shadow(unittest.TestCase):
             os.makedirs(os.path.join(tmp, "ef"))
             with open(os.path.join(tmp, "ef", "trace_full_abcdef.json"), "w") as f:
                 json.dump(doc(pts), f)
-            out = os.path.join(tmp, "finals-shadow.jsonl")
             # far away now: only the rebuild can find it; written before (a
             # shadow before 1.0), it is still the state's
             ga_t = next(e["t"] for e in finals.episodes(tg, doc(pts), 0.0, now=end + 3600) if e["outcome"] == "go_around")
             state = {"finals_emitted": {"abcdef|16|%d" % round(ga_t): ga_t}}
             far = {"now": end + 4 * 3600, "aircraft": []}
-            tg.update_finals_shadow(state, far, 0.0, out)
+            self.assertTrue(tg.update_finals(state, far, 0.0, tmp)[2])
             self.assertEqual([r["outcome"] for r in state["finals"]], ["go_around"])
-            self.assertFalse(os.path.exists(out))
-            tg.update_finals_shadow(state, dict(far, now=far["now"] + 60), 0.0, out)
+            self.assertFalse(tg.update_finals(state, dict(far, now=far["now"] + 60), 0.0, tmp)[2])
             self.assertEqual([r["outcome"] for r in state["finals"]], ["go_around"])
-            self.assertFalse(os.path.exists(out))
 
 
 class AfterGoAround(unittest.TestCase):
@@ -467,7 +463,7 @@ class GlideDrift(unittest.TestCase):
             now += 60
         self.assertEqual((out[0]["glide_deg"], out[0]["glide_src"]), (3.0, "default"))
 
-    def test_update_finals_shadow_keeps_the_drift(self):
+    def test_update_finals_keeps_the_drift(self):
         import json
         import tempfile
         pts = self.steep(3.3)
@@ -475,13 +471,12 @@ class GlideDrift(unittest.TestCase):
         last = pts[-1]
         end = T0 + last[0]
         with tempfile.TemporaryDirectory() as tmp, paths(tmp, history="keep"):
-            out = os.path.join(tmp, "finals-shadow.jsonl")
             with open(os.path.join(tmp, "glide-drift.json"), "w") as f:      # where 0.12's shadow kept it
                 json.dump({"samples": {"34": [[T0, 3.0]]}}, f)
             state = {}
             for now in range(int(end) + 60, int(end) + 900, 60):
                 snap = {"now": now, "aircraft": [{"hex": "abcdef", "lat": last[1], "lon": last[2], "alt_baro": 200}]}
-                tg.update_finals_shadow(state, snap, 0.0, out, loader=lambda hx: d, recent_loader=lambda hx: None)
+                tg.update_finals(state, snap, 0.0, tmp, loader=lambda hx: d, recent_loader=lambda hx: None)
             with open(os.path.join(tmp, "keep", "glide-drift.json")) as f:  # beside the history now
                 drift = json.load(f)
         self.assertEqual(drift["samples"]["34"], [[T0, 3.0]])
@@ -561,64 +556,24 @@ class FinalsDoc(unittest.TestCase):
         out = finals.shadow_run(tg, {"abcdef": d}, 0.0, end + 30, {}, opens=opens)
         self.assertEqual((out, [o["outcome"] for o in opens]), ([], ["open"]))
 
-    def test_update_finals_shadow_writes_finals_json(self):
-        import json
+    def test_update_finals_keeps_the_finals(self):
         import tempfile
         a = approach(0, 15.0, 0.6)
         d, last = doc(a), a[-1]
         end = T0 + last[0]
         with tempfile.TemporaryDirectory() as tmp, paths(tmp):
-            out = os.path.join(tmp, "finals-shadow.jsonl")
             state = {}
             for now in range(int(end) + 60, int(end) + 900, 60):
                 snap = {"now": now, "aircraft": [{"hex": "abcdef", "lat": last[1], "lon": last[2], "alt_baro": 200}]}
-                tg.update_finals_shadow(state, snap, 0.0, out, loader=lambda hx: d, recent_loader=lambda hx: None)
-            with open(os.path.join(tmp, "finals.json")) as f:
-                fj = json.load(f)
+                fj = tg.update_finals(state, snap, 0.0, tmp, loader=lambda hx: d, recent_loader=lambda hx: None)[1]
+            self.assertEqual(fj["finals"], state["finals"])
+            self.assertFalse(os.path.exists(os.path.join(tmp, "finals.json")))
         self.assertEqual([(x["outcome"], x["final"]) for x in fj["finals"]], [("landed", True)])
         self.assertIsNotNone(fj["finals"][0]["gate_t"])
 
 
-class ListsFrom(unittest.TestCase):
-    """lists_from: go-arounds.json and movements.json made from finals.json."""
-
-    def test_lists(self):
-        now = T0 + 3500
-        g1 = {"key": "abc|16|%d" % (T0 + 100), "hex": "abc", "rwy": "16", "outcome": "go_around", "t": T0 + 100,
-              "start": T0, "release": T0 + 300, "gate_t": T0 + 60, "low_ft": 158, "low_km": 0.7, "gs": 127,
-              "flight": "XYZ1", "final": True, "series": "abc|16|%d" % (T0 + 100), "series_n": 1}
-        land = {"key": "abc|16|%d" % (T0 + 1000), "hex": "abc", "rwy": "16", "outcome": "landed", "t": T0 + 1000,
-                "start": T0 + 800, "release": T0 + 1000, "gate_t": T0 + 950, "after": g1["key"], "final": True}
-        g1["next"] = land["key"]
-        hi = {"key": "def|34|%d" % (T0 + 200), "hex": "def", "rwy": "34", "outcome": "go_around", "t": T0 + 200,
-              "start": T0 + 50, "release": T0 + 400, "gate_t": None, "low_ft": 1500, "low_km": 6.0, "final": True,
-              "next": None}
-        fdoc = {"finals": [g1, hi, land, {"hex": "zzz", "rwy": "16", "outcome": "open", "t": T0 + 3400}]}
-        moves = [                               # the state's gate passes: [t, kind, rwy, hex, flight, gs, cat, _, src]
-            [T0 + 950, "arr", "16", "abc", "XYZ1", 130, "A3"],   # an arrival: the finals give it
-            [T0 + 250, "dep", "34", "def", None, 150, "A3"],     # inside its final (the climb): dropped
-            [T0 + 3000, "dep", "16", "ggg", "ABC2", 160, "A3"],
-            [T0 + 3100, "arr", "16", "mmm", "MLT3", 120, "A2", None, "mlat"]]
-        frames = {"abc": ["JA000X", "A20N"]}
-        cur_gas = {"airport": {"icao": "RJFF"}, "links": [], "go_arounds": [
-            {"t": T0 + 95, "hex": "abc", "wind": {"dir": 140}, "qnh": 1025.0}]}
-        gdoc, mdoc = finals.lists_from(tg, fdoc, moves, frames, cur_gas, now)
-        self.assertEqual((gdoc["schema"], gdoc["airport"]), (2, {"icao": "RJFF"}))
-        by = {g["hex"]: g for g in gdoc["go_arounds"]}
-        self.assertEqual((by["abc"]["outcome"]["status"], by["abc"]["missed"], by["abc"]["climb_after_s"],
-                          by["abc"]["wind"], by["abc"]["reg"]), ("landed", None, 40, {"dir": 140}, "JA000X"))
-        self.assertEqual((by["def"]["outcome"]["status"], by["def"]["missed"]), ("pending", {"low_ft": 1500, "km": 6.0}))
-        kinds = sorted((m["kind"], m["hex"], m["src"]) for m in mdoc["movements"])
-        self.assertEqual(kinds, [("arr", "abc", "adsb"), ("arr", "mmm", "mlat"), ("dep", "ggg", "adsb"),
-                                 ("ga", "abc", "adsb"), ("ga", "def", "adsb")])
-        arr = next(m for m in mdoc["movements"] if m["kind"] == "arr" and m["hex"] == "abc")
-        self.assertEqual((arr["gate_t"], arr["decided"]), (T0 + 950, True))
-        later = finals.lists_from(tg, fdoc, moves, frames, cur_gas, T0 + 200 + finals.AFTER_S + 10)[0]
-        self.assertEqual({g["hex"]: g["outcome"]["status"] for g in later["go_arounds"]}["def"], "not_landed")
-        dep = next(m for m in mdoc["movements"] if m["kind"] == "dep")
-        self.assertEqual((dep["flight"], dep["gs"], dep["reg"], dep["ga"]), ("ABC2", 160, None, None))
-        mlat = next(m for m in mdoc["movements"] if m["src"] == "mlat")
-        self.assertEqual((mlat["kind"], mlat["flight"]), ("arr", "MLT3"))
+class Events(unittest.TestCase):
+    """events: movements.json made from the finals and the gate passes."""
 
     def test_events_window(self):
         now = T0 + 90000
@@ -731,7 +686,7 @@ class StatsAndTracks(unittest.TestCase):
         self.assertEqual(tg.finals_track_marks(state),
                          [{"hex": "abc", "t": T0 + 120, "arr_t": T0 + 60, "missed": None},
                           {"hex": "def", "t": T0 + 400, "arr_t": None, "missed": True}])
-        self.assertEqual(tg.finals_track_marks({"go_arounds": [{"hex": "zzz", "t": T0}]}), [{"hex": "zzz", "t": T0}])
+        self.assertEqual(tg.finals_track_marks({"go_arounds": [{"hex": "zzz", "t": T0}]}), [])
 
 
 class LiveWindow(unittest.TestCase):

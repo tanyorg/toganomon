@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
-"""Compare the lists made from finals.json with the current ones.
+"""Compare two installs' lists: 0.12's (or any) beside the ones made from
+the finals (1.0), fed by the same receiver.
 
     tools/tune/compare_lists.py --movements movements.json --go-arounds go-arounds.json \
-        --shadow-movements movements-shadow.json --shadow-go-arounds go-arounds-shadow.json \
+        --shadow-movements movements-1.0.json --shadow-go-arounds go-arounds-1.0.json \
         [--since EPOCH] [--until EPOCH]
 
-The shadow ([finals] shadow) writes go-arounds-shadow.json and
-movements-shadow.json next to the state, made from finals.json in the
-readers' own shape; the current ones are the console's files. Prints the
-arrivals, go-arounds and departures only one side has, the go-arounds
-whose outcome or missed differs, and how the arrival times compare
-(t, and gate_t: the current detection's arrival time). Callsigns, hex,
-times and runway ends only: no position is printed.
+The --shadow-* files are the 1.0 install's movements.json and
+go-arounds.json (before 1.0, the shadow's movements-shadow.json and
+go-arounds-shadow.json). Prints the arrivals, go-arounds and departures
+only one side has, the go-arounds whose outcome or missed differs, and how
+the arrival times compare (t, and gate_t: the gate pass's arrival time).
+Callsigns, hex, times and runway ends only: no position is printed.
 """
 import argparse
 import json
@@ -34,8 +34,8 @@ def load(path, key):
 
 
 def when(r):
-    """An arrival made from finals.json counts at its gate time, the time the
-    current detection gives the same arrival; anything else at its t."""
+    """An arrival made from the finals counts at its gate time, the time a
+    gate pass gives the same arrival; anything else at its t."""
     return r["gate_t"] if isinstance(r.get("gate_t"), (int, float)) else r["t"]
 
 

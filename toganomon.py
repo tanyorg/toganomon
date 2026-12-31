@@ -236,8 +236,10 @@ KM_PER_DEG = 111.2
 DEFAULTS = {
     "airport": {"icao": None, "arp": None, "elevation_ft": None},
     "gate": {"arr_alt_ft": 1000, "dep_alt_ft": 2000, "track_tol_deg": 20.0, "rate_fpm": 200},
-    # missed_approach: also count a missed approach flown above the gate
-    # (see detect_missed); ma_* are its limits.
+    # min_gs_kt, exclude_categories: aircraft never given a go-around (too
+    # slow, rotorcraft). ma_*: a final given up before the gate (finals.py:
+    # within ma_final_km, at most ma_max_ft, climbing ma_climb_ft within
+    # ma_within_s). window_s, missed_approach: 0.12's pairing (tools only).
     "go_around": {"window_s": 600, "min_gs_kt": 60, "exclude_categories": ["A7"],
                   "missed_approach": True, "ma_max_ft": 2000, "ma_climb_ft": 500,
                   "ma_within_s": 240, "ma_final_km": 15.0},
@@ -254,14 +256,14 @@ DEFAULTS = {
     "tracks": {"keep_days": 7, "coverage": False},
     # keep_days: days of daily statistics (update_stats) kept; 0 keeps them all.
     "stats": {"keep_days": 35},
-    # shadow: also decide each final by how it ends (finals.py) and log the
-    # decided episodes to finals-shadow.jsonl next to the state; nothing
-    # else changes. window_s: the recent trace recomputed every run;
+    # The finals (finals.py: each final decided by how it ends) decide the
+    # arrivals and the go-arounds. shadow: no longer used (1.0; it switched
+    # them on beside 0.12's detection). window_s: the recent trace recomputed every run;
     # look_s: how long a final lost low waits for a climb before it is a
     # landing (finals.LOOK_S).
     # glide_drift: learn each runway end's glide angle from the long finals
     # that landed (finals.drift_angles, kept in glide-drift.json next to the
-    # state); glide_deg: angles set by hand, runway end -> degrees, which win.
+    # history); glide_deg: angles set by hand, runway end -> degrees, which win.
     "finals": {"shadow": False, "window_s": 1800, "look_s": 180, "glide_drift": True, "glide_deg": {}},
     # ignore: callsign beginnings that are usual here though not an
     # airline's ICAO callsign (three letters, then the number): "JL" leaves
@@ -314,14 +316,12 @@ MOVES_LOG = AIRCRAFT_DB = None
 TRACKS_DIR, TRACKS_KEEP_DAYS = None, 0
 STATS_DIR, STATS_KEEP_DAYS = None, 35
 COVERAGE_ON = False
-FINALS_SHADOW, FINALS_WINDOW_S, FINALS_LOOK_S = False, 1800, 180
+FINALS_WINDOW_S, FINALS_LOOK_S = 1800, 180
 FINALS_GLIDE_DRIFT, FINALS_GLIDE_DEG = True, {}
 FINALS_DRIFT_FILE = "glide-drift.json"
-FINALS_JSON_FILE = "finals.json"
-# how near and low an aircraft is kept for the shadow episodes (a final
+# how near and low an aircraft is kept for the finals (a final
 # begins MA_FINAL_KM before the threshold, up to some 3500 ft)
 FINALS_KM_PAST_FINAL = 5.0
-FINALS_SHADOW_FILE = "finals-shadow.jsonl"
 CATCH_IGNORE, CATCH_PATH, CATCH_CHIME = [], None, ["MIL"]
 FLIGHT_LINKS = DEFAULTS["web"]["flight_links"]
 
@@ -431,6 +431,14 @@ def _catch_ignore(items):
     return out
 
 
+# Keys a 1.0 run no longer uses: still read, so an older file keeps
+# working, and listed by --check-config (CONFIG_OBSOLETE: the ones set).
+# [go_around] window_s and missed_approach drive 0.12's pairing, which only
+# the tools in tools/tune use now.
+OBSOLETE_KEYS = {"go_around": ("window_s", "missed_approach"), "finals": ("shadow",)}
+CONFIG_OBSOLETE = []
+
+
 def parse_config(doc, airports=None):
     """TOML document (dict) -> complete configuration; raises ConfigError.
 
@@ -439,6 +447,7 @@ def parse_config(doc, airports=None):
     or None to load it from [paths] airports / AIRPORTS_SEARCH when needed.
     """
     cfg = {k: dict(v) for k, v in DEFAULTS.items()}
+    obsolete = []
     for section, values in doc.items():
         if section == "runway":
             continue
@@ -448,6 +457,7 @@ def parse_config(doc, airports=None):
         if unknown:
             raise ConfigError(f"unknown key(s) in [{section}]: {', '.join(sorted(unknown))}")
         cfg[section].update(values)
+        obsolete += [f"[{section}] {k}" for k in OBSOLETE_KEYS.get(section, ()) if k in values]
     a = cfg["airport"]
     if not isinstance(a["icao"], str) or not a["icao"]:
         raise ConfigError("[airport] icao is required")
@@ -540,6 +550,7 @@ def parse_config(doc, airports=None):
         p["catch"] = os.path.join(os.path.dirname(p["summary"]), "catch.json")
     elif p["catch"] == "":
         p["catch"] = None
+    CONFIG_OBSOLETE[:] = obsolete
     return cfg
 
 
@@ -559,7 +570,7 @@ def configure(cfg):
     global AIRCRAFT_JSON, TRACES_DIR, STATE_PATH, GA_HISTORY, OUT_PATH, GA_OUT, METAR_PATH, GA_LOG
     global MOVES_LOG, MOVES_OUT, AIRCRAFT_DB, MLAT_ON, TRACKS_DIR, TRACKS_KEEP_DAYS, COVERAGE_ON, FLIGHT_LINKS
     global STATS_DIR, STATS_KEEP_DAYS, CATCH_IGNORE, CATCH_PATH, CATCH_CHIME
-    global FINALS_SHADOW, FINALS_WINDOW_S, FINALS_LOOK_S, FINALS_GLIDE_DRIFT, FINALS_GLIDE_DEG
+    global FINALS_WINDOW_S, FINALS_LOOK_S, FINALS_GLIDE_DRIFT, FINALS_GLIDE_DEG
     ICAO = cfg["airport"]["icao"]
     ARP_LAT, ARP_LON = cfg["airport"]["arp"]
     ELEVATION_FT = cfg["airport"]["elevation_ft"]
@@ -587,7 +598,7 @@ def configure(cfg):
     FLIGHT_LINKS = cfg["web"]["flight_links"]
     CATCH_IGNORE, CATCH_PATH = cfg["catch"]["ignore"], p["catch"]
     CATCH_CHIME = cfg["catch"]["chime"]
-    FINALS_SHADOW, FINALS_WINDOW_S = cfg["finals"]["shadow"], cfg["finals"]["window_s"]
+    FINALS_WINDOW_S = cfg["finals"]["window_s"]
     FINALS_LOOK_S = cfg["finals"]["look_s"]
     FINALS_GLIDE_DRIFT, FINALS_GLIDE_DEG = cfg["finals"]["glide_drift"], dict(cfg["finals"]["glide_deg"])
 
@@ -973,21 +984,6 @@ def detect_missed(doc, alt_offset=0.0):
     return out
 
 
-def record_missed(state, hx, events, now):
-    """Add one aircraft's missed approaches to state["missed"] ([time, runway,
-    hex, callsign, ground speed, category, info]), one per MA_MERGE_S, and
-    prune it to WINDOW_S."""
-    missed = state.get("missed")
-    if not isinstance(missed, list):
-        missed = state["missed"] = []
-    for t, rwy, flight, gs, cat, info in events:
-        if t < now - WINDOW_S or any(m[2] == hx and abs(m[0] - t) <= MA_MERGE_S for m in missed):
-            continue
-        missed.append([t, rwy, hx, flight, gs, cat, info])
-    missed[:] = sorted((m for m in missed if m[0] >= now - WINDOW_S), key=lambda m: m[0])
-    return state
-
-
 def _ident_after(pts, i, flight, cat):
     """Callsign and category for a departure at pts[i]: the first ones
     broadcast within DEP_IDENT_S from the pass, else what was known before;
@@ -1180,6 +1176,9 @@ def check_config(now=None):
     Reads only; the places are checked for the user running it."""
     now = time.time() if now is None else now
     out = [("OK", "configuration", f"{ICAO}, {len(RUNWAYS)} runway(s)")]
+    if CONFIG_OBSOLETE:
+        out.append(("WARN", "configuration", "no longer used since 1.0, can be removed: "
+                                             + ", ".join(CONFIG_OBSOLETE)))
     # finals.py is imported from the directory toganomon.py runs from: one
     # left behind when copying the programs stops every run that needs it
     here = os.path.dirname(os.path.abspath(__file__))
@@ -1275,7 +1274,6 @@ def update_movements(state, snapshot, alt_offset=0.0):
             doc = load_trace(path)
             if doc and isinstance(doc.get("icao"), str):
                 record_movements(state, doc["icao"], detect_movements(doc, alt_offset), now)
-                record_missed(state, doc["icao"], detect_missed(doc, alt_offset), now)
     keep = state.get("candidates")
     if not isinstance(keep, dict):
         keep = state["candidates"] = {}
@@ -1287,30 +1285,26 @@ def update_movements(state, snapshot, alt_offset=0.0):
         doc = load_trace(trace_path(hx, "recent"))
         if doc:
             record_movements(state, hx, detect_movements(doc, alt_offset, now), now)
-            record_missed(state, hx, detect_missed(doc, alt_offset), now)
-    record_missed(state, "", [], now)
     return record_movements(state, "", [], now)
 
 
-def update_finals_shadow(state, snapshot, alt_offset, out_path,
-                         loader=None, recent_loader=None):
-    """[finals] shadow: recompute the episodes (finals.py) of the aircraft
-    near and low in the last FINALS_WINDOW_S from their traces (trace_full
-    with trace_recent joined after it, else trace_recent alone) and append
-    the newly decided ones to out_path as JSON lines. Keeps only which hex
-    to look at (state["finals_near"]) and which episodes were written
-    (state["finals_emitted"]) and the last go-around of each aircraft not
-    followed yet (state["finals_last_ga"], for "after"), and the last day's
-    finals (state["finals"], finals.finals_doc: open ones included), also
-    written to finals.json beside out_path for the tools. A state without
-    them (the first run, or the state was lost) rebuilds them once from the
-    last day of every trace_full file, as update_movements does the gate
-    passes. The learned glide angles (glide-drift.json) are kept beside the
-    go-around history, which outlives a reboot where the state may be in
-    RAM. The movements, the summary and the go-around history are made
-    from the finals (finals.events, add_finals_history).
-    Returns (the new records, the finals.json document, whether this run
-    rebuilt the day)."""
+def update_finals(state, snapshot, alt_offset, state_dir, loader=None, recent_loader=None):
+    """Recompute the finals (finals.py) of the aircraft near and low in the
+    last FINALS_WINDOW_S from their traces (trace_full with trace_recent
+    joined after it, else trace_recent alone), stateless but for which hex
+    to look at (state["finals_near"]), which episodes were decided
+    (state["finals_emitted"]), the last go-around of each aircraft not
+    followed yet (state["finals_last_ga"], for "after") and the last day's
+    finals (state["finals"], finals.finals_doc: open ones included). A
+    state without them (the first run, or the state was lost) rebuilds
+    them once from the last day of every trace_full file, as
+    update_movements does the gate passes. The learned glide angles
+    (glide-drift.json) are kept beside the go-around history, which
+    outlives a reboot where the state may be in RAM (state_dir: where 0.12
+    kept them, read from there once). The movements, the summary and the
+    go-around history are made from the finals (finals.events,
+    add_finals_history). Returns (the newly decided records, the finals
+    document, whether this run rebuilt the day)."""
     import finals
     loader = loader or (lambda hx: load_trace(trace_path(hx, "full")))
     recent_loader = recent_loader or (lambda hx: load_trace(trace_path(hx, "recent")))
@@ -1349,8 +1343,8 @@ def update_finals_shadow(state, snapshot, alt_offset, out_path,
     last_ga = state.get("finals_last_ga")
     if not isinstance(last_ga, dict):
         last_ga = state["finals_last_ga"] = {}
-    drift_path = os.path.join(os.path.dirname(GA_HISTORY or out_path), FINALS_DRIFT_FILE)
-    old_path = os.path.join(os.path.dirname(out_path), FINALS_DRIFT_FILE)
+    drift_path = os.path.join(os.path.dirname(GA_HISTORY) if GA_HISTORY else state_dir, FINALS_DRIFT_FILE)
+    old_path = os.path.join(state_dir, FINALS_DRIFT_FILE)
     drift = None
     if FINALS_GLIDE_DRIFT:
         # before 1.0 it was kept beside the state: read it from there once
@@ -1368,15 +1362,8 @@ def update_finals_shadow(state, snapshot, alt_offset, out_path,
             if "approach_deg" in r:
                 finals.drift_add(drift, r["rwy"], r["t"], r["approach_deg"])
         write_atomic(drift_path, json.dumps(drift, separators=(",", ":")) + "\n")
-    # finals.json: the last day's finals (shadow: next to the state, not served)
-    fj_path = os.path.join(os.path.dirname(out_path), FINALS_JSON_FILE)
     fdoc = finals.finals_doc({"finals": state.get("finals") or []}, new, opens, now)
     state["finals"] = fdoc["finals"]
-    write_atomic(fj_path, json.dumps(fdoc, separators=(",", ":"), ensure_ascii=False) + "\n")
-    if new and not rebuild:     # a rebuilt day was written when it was decided
-        with open(out_path, "a", encoding="utf-8") as f:
-            for r in new:
-                f.write(json.dumps(dict(r, run=now), separators=(",", ":"), ensure_ascii=False) + "\n")
     return new, fdoc, rebuild
 
 
@@ -1464,22 +1451,6 @@ def movement_lines(moves, known):
                               str(round(gs)) if isinstance(gs, (int, float)) else "-", cat or "-",
                               move_src(m)]) + "\n")
     return out
-
-
-def update_go_arounds(state, now):
-    """Record go-arounds not seen before; returns the new ones (the caller
-    logs them: see write_ga_log)."""
-    known = state.setdefault("go_arounds", [])
-    new = []
-    for ga in find_go_arounds(state.get("movements", []), state.get("missed", [])):
-        if any(k["hex"] == ga["hex"] and abs(k["t"] - ga["t"]) < 60 for k in known):
-            continue
-        if not ga["flight"]:
-            ga["flight"] = flight_from_trace(ga["hex"], ga["t"])
-        known.append(ga)
-        new.append(ga)
-    known[:] = [k for k in known if k["t"] >= now - WINDOW_S]
-    return new
 
 
 def write_ga_log(path, new, stamp):
@@ -1625,14 +1596,16 @@ def read_text(path):
 
 
 def update_history(history, state, now, metar_text=None, trace_loader=None, qnh=None):
-    """Add new go-arounds to the history, settle outcomes and grow tracks.
+    """Add the finals' new go-arounds to the history (add_finals_history),
+    settle outcomes and grow tracks.
 
     qnh is the value the gate was corrected with (kept for later checks).
-    An outcome is judged from the state's movements. A go-around from
-    before the state started (the state was lost: a Raspberry Pi keeping
-    it in RAM, rebooted) may have landed with no trace of it left, so the
-    lack of an arrival proves nothing there: an outcome already found is
-    kept, and a pending one settles as "unknown", not "not_landed"."""
+    An outcome is the go-around's next final (finals.ga_outcome). One whose
+    finals are gone while it is still pending (the state was lost: a
+    Raspberry Pi keeping it in RAM, rebooted), and one 0.12 recorded that
+    the finals never took over, settles as "unknown" after OUTCOME_WAIT_S:
+    no next final seen proves nothing there."""
+    import finals
     load = trace_loader or (lambda hx: load_trace(trace_path(hx, "full")))
     docs = {}       # one read per aircraft and run, as save_tracks
 
@@ -1640,28 +1613,9 @@ def update_history(history, state, now, metar_text=None, trace_loader=None, qnh=
         if hx not in docs:
             docs[hx] = load(hx)
         return docs[hx]
-    ids = {h["id"] for h in history}
-    rows = state.get("finals") if isinstance(state.get("finals"), list) else None
-    if rows is not None:
-        add_finals_history(history, rows, now, metar_text, qnh)
-    for ga in [] if rows is not None else state.get("go_arounds", []):
-        gid = f"{ga['hex']}-{int(ga['t'])}"
-        if gid in ids:
-            continue
-        wind = parse_metar_wind(metar_text) if now - ga["t"] <= METAR_FRESH_S else None
-        history.append({
-            "id": gid, "t": ga["t"], "arr_t": ga.get("arr_t"), "hex": ga["hex"],
-            "flight": ga.get("flight"), "rwy": ga["rwy"],
-            "climb_after_s": round(ga["t"] - ga["arr_t"]) if ga.get("arr_t") else None,
-            "wind": wind, "wind_rwy": wind_components(wind, ga["rwy"]), "qnh": qnh,
-            "gs": ga.get("gs"), "category": ga.get("category"), "missed": ga.get("missed"),
-            "outcome": {"status": "pending"}, "track": [], "track_from": None, "done": False,
-        })
-        ids.add(gid)
-    moves = state.get("movements", [])
-    started = state.get("started")
-    import finals
-    by_key = {r["key"]: r for r in rows or [] if isinstance(r, dict) and r.get("key")}
+    rows = state.get("finals") if isinstance(state.get("finals"), list) else []
+    add_finals_history(history, rows, now, metar_text, qnh)
+    by_key = {r["key"]: r for r in rows if isinstance(r, dict) and r.get("key")}
     for h in history:
         if h.get("done"):
             # Settled before trace_full reached the end of the track (before
@@ -1677,30 +1631,12 @@ def update_history(history, state, now, metar_text=None, trace_loader=None, qnh=
                         h["track"], h["track_from"] = track, start
                 h["track_full"] = full
             continue
-        if h.get("key") and rows is not None:
-            # 1.0: from the finals: the go-around's next final
-            r = by_key.get(h["key"])
-            if r is not None:
-                h["outcome"] = finals.ga_outcome(r, by_key, now)
-                h["series"], h["series_n"] = r.get("series"), r.get("series_n")
-            elif h["outcome"].get("status") == "pending" and now - h["t"] > OUTCOME_WAIT_S:
-                h["outcome"] = {"status": "unknown"}     # its finals are gone (the state was lost)
-            settle_track(h, now, trace_loader)
-            continue
-        # Re-judged every run until settled: an arrival that looked like a
-        # landing can still turn into a second go-around.
-        later = sorted(m for m in moves if m[3] == h["hex"] and m[1] == "arr" and h["t"] < m[0] <= h["t"] + OUTCOME_WAIT_S)
-        covered = not isinstance(started, (int, float)) or h["t"] >= started
-        if later:
-            again = any(o["hex"] == h["hex"] and o.get("arr_t") == later[0][0] for o in history)
-            h["outcome"] = {"status": "again" if again else "landed", "t": later[0][0], "rwy": later[0][2]}
-        elif not covered and h["outcome"].get("status") in ("landed", "again"):
-            pass                                    # found before the state was lost
-        elif now - h["t"] > OUTCOME_WAIT_S:
-            h["outcome"] = ({"status": "not_landed", "within_s": OUTCOME_WAIT_S} if covered
-                            else {"status": "unknown"})
-        else:
-            h["outcome"] = {"status": "pending"}
+        r = by_key.get(h.get("key"))
+        if r is not None:
+            h["outcome"] = finals.ga_outcome(r, by_key, now)
+            h["series"], h["series_n"] = r.get("series"), r.get("series_n")
+        elif h["outcome"].get("status") == "pending" and now - h["t"] > OUTCOME_WAIT_S:
+            h["outcome"] = {"status": "unknown"}
         settle_track(h, now, trace_loader)
     history.sort(key=lambda h: h["t"])
     return history
@@ -1914,45 +1850,6 @@ def ga_movement_keys(gas, moves=()):
         if g.get("arr_t") is not None:
             keys.add((g.get("hex"), "arr", g.get("arr_t")))
     return keys
-
-
-def counted_movements(state, cutoff):
-    """The movements since cutoff that are real arrivals and departures:
-    not the arrival and the climb of a go-around (summary, runways in use)."""
-    keys = ga_movement_keys(state.get("go_arounds", []), state.get("movements", []))
-    return [m for m in state.get("movements", []) if m[0] >= cutoff and (m[3], m[1], m[0]) not in keys]
-
-
-def public_movements(state, history, now):
-    """Movements JSON for the console: the last WINDOW_S, newest first, each
-    with the registration and type (null when unknown). A go-around is one
-    row of kind "ga" at its time (instead of its arrival and climb): "ga" its
-    id (null without a history), "final" true when it was given up above the
-    gate (a missed approach), the arrival's ground speed. Arrivals and
-    departures have "ga" null. "src": "adsb" or "mlat", where the position
-    in the gate came from."""
-    cutoff = now - WINDOW_S
-    gas = [h for h in (history if history is not None else state.get("go_arounds", []))
-           if isinstance(h.get("t"), (int, float)) and h["t"] >= cutoff]
-    keys = ga_movement_keys(gas, state.get("movements", []))
-    frames = state.get("airframes") or {}
-    out = []
-    for m in state.get("movements", []):
-        if m[0] < cutoff or (m[3], m[1], m[0]) in keys:
-            continue
-        t, kind, rwy, hx = m[:4]
-        flight, gs, cat = (list(m[4:7]) + [None] * 3)[:3]
-        reg, typ = (frames.get(hx) or [None, None])[:2]
-        out.append({"t": t, "kind": kind, "rwy": rwy, "hex": hx, "flight": flight, "gs": gs,
-                    "category": cat, "reg": reg, "type": typ, "ga": None, "src": move_src(m)})
-    for g in gas:
-        reg, typ = (frames.get(g.get("hex")) or [None, None])[:2]
-        out.append({"t": g["t"], "kind": "ga", "rwy": g.get("rwy"), "hex": g.get("hex"), "flight": g.get("flight"),
-                    "gs": g.get("gs"), "category": g.get("category"), "reg": g.get("reg") or reg,
-                    "type": g.get("type") or typ, "ga": g.get("id"), "final": bool(g.get("missed")),
-                    "src": "adsb"})
-    out.sort(key=lambda r: r["t"], reverse=True)
-    return {"now": now, "window_s": WINDOW_S, "movements": out}
 
 
 def public_movements_from(events, now):
@@ -2472,11 +2369,10 @@ def finals_track_marks(state):
     """The go-arounds save_tracks marks the tracks with, in the 0.12 form
     ({hex, t, arr_t, missed}): from the state's finals (1.0) a go-around
     through the gate at the time of its climb's gate pass (the departure
-    inside its final), one given up before it (missed) at its own time;
-    without finals, state["go_arounds"]."""
+    inside its final), one given up before it (missed) at its own time."""
     rows = state.get("finals")
     if not isinstance(rows, list):
-        return state.get("go_arounds", [])
+        return []
     import finals
     deps = [m for m in state.get("movements", []) if isinstance(m, list) and len(m) >= 4 and m[1] == "dep"
             and _isnum(m[0])]
@@ -3136,32 +3032,6 @@ def stats_backfill(force, now=None):
     return 0
 
 
-def summary(state, now):
-    cutoff = now - WINDOW_S
-    ac = state["aircraft"].values()
-    moves = counted_movements(state, cutoff)
-    # the counts are ADS-B only; MLAT ones apart
-    mlat = [m for m in moves if move_src(m) == "mlat"]
-    moves = [m for m in moves if move_src(m) != "mlat"]
-    gas = sorted((g for g in state.get("go_arounds", []) if g["t"] >= cutoff), key=lambda g: g["t"])
-    return {
-        "now": now,
-        "window_s": WINDOW_S,
-        "total": len(ac),
-        "with_pos": sum(1 for e in ac if e["p"] is not None and e["p"] >= cutoff),
-        "started": state["started"],
-        "arrivals": sum(1 for m in moves if m[1] == "arr"),
-        "departures": sum(1 for m in moves if m[1] == "dep"),
-        "arrivals_mlat": sum(1 for m in mlat if m[1] == "arr"),
-        "departures_mlat": sum(1 for m in mlat if m[1] == "dep"),
-        "runway": moves[-1][2] if moves else None,
-        "runway_t": moves[-1][0] if moves else None,
-        "runways": runways_in_use(moves, now),
-        "go_arounds": len(gas),
-        "last_go_around": {"t": gas[-1]["t"], "flight": gas[-1]["flight"]} if gas else None,
-    }
-
-
 def main(argv=None):
     ap = argparse.ArgumentParser(description="Airport movements and probable go-arounds from readsb traces.")
     ap.add_argument("-c", "--config", default=DEFAULT_CONFIG, help=f"TOML configuration (default {DEFAULT_CONFIG})")
@@ -3222,18 +3092,19 @@ def main(argv=None):
     known = {movement_key(m) for m in state.get("movements", []) if isinstance(m, list) and len(m) >= 4}
     # The gates and the candidate altitude are heights above the airport.
     update_movements(state, snapshot, qnh_offset_ft(qnh) - ELEVATION_FT)
-    # The finals (finals.py) decide the movements and the summary (1.0, stage 4).
-    # Until the go-around history moves too, a run that cannot work them out
-    # falls back to the gate passes as before (fdoc None).
+    # The finals (finals.py) decide the arrivals and the go-arounds. A run
+    # that cannot work them out leaves the summary and the movements as the
+    # last run wrote them (evs None) and says so.
+    import finals
+    state.pop("go_arounds", None)       # 0.12's pairs, not kept since 1.0
     fdoc, fnew, frebuilt = None, [], False
     try:
-        fnew, fdoc, frebuilt = update_finals_shadow(state, snapshot, qnh_offset_ft(qnh) - ELEVATION_FT,
-                                       os.path.join(os.path.dirname(STATE_PATH), FINALS_SHADOW_FILE))
+        fnew, fdoc, frebuilt = update_finals(state, snapshot, qnh_offset_ft(qnh) - ELEVATION_FT,
+                                             os.path.dirname(STATE_PATH))
     except Exception as e:
         print(f"[{stamp}] finals: {type(e).__name__}: {e}", file=sys.stderr)
     evs = None
     if fdoc is not None:
-        import finals
         evs = finals.events(sys.modules[__name__], fdoc.get("finals", []), state.get("movements", []),
                             state.get("airframes") or {}, now)
     if MOVES_LOG:
@@ -3242,10 +3113,8 @@ def main(argv=None):
                 log.writelines(movement_lines(state["movements"], known))
         except OSError as e:
             print(f"[{stamp}] cannot write {MOVES_LOG}: {e}", file=sys.stderr)
-    new_gas = update_go_arounds(state, now)
-    if evs is not None:
-        # 1.0: the go-arounds decided this run (a rebuilt day was logged then)
-        new_gas = [] if frebuilt else [r for r in fnew if r.get("outcome") in finals.GA_KINDS]
+    # the go-arounds decided this run (a rebuilt day was logged then)
+    new_gas = [] if frebuilt else [r for r in fnew if r.get("outcome") in finals.GA_KINDS]
     if GA_LOG:
         write_ga_log(GA_LOG, new_gas, stamp)
     history = load_history(GA_HISTORY)
@@ -3291,9 +3160,8 @@ def main(argv=None):
         try:
             new_moves = [m for m in state.get("movements", [])
                          if isinstance(m, list) and len(m) >= 4 and movement_key(m) not in known]
-            if evs is not None:
-                # 1.0: what the finals decided this run, as the summary counts
-                new_moves = stats_moves(fnew, new_moves, evs)
+            # what the finals decided this run, as the summary counts
+            new_moves = stats_moves(fnew, new_moves, evs or [])
             update_stats(STATS_DIR, new_moves, new_gas, now, rebuilt=rebuilt or frebuilt,
                          type_of=aircraft_types(AIRCRAFT_DB), logged=None if frebuilt and not rebuilt else logged)
             update_stats_catch(STATS_DIR, now, catch_touched, catch_seen, types=bool(AIRCRAFT_DB))
@@ -3315,17 +3183,17 @@ def main(argv=None):
         if text != history_text or not os.path.exists(GA_HISTORY):
             write_atomic(GA_HISTORY, text, 0o600)
         write_atomic(GA_OUT, json.dumps(pub, separators=(",", ":"), ensure_ascii=False))
-    write_atomic(OUT_PATH, json.dumps(summary(state, now) if evs is None else summary_from(state, evs, now)))
+    if evs is not None:
+        write_atomic(OUT_PATH, json.dumps(summary_from(state, evs, now)))
     if CATCH_PATH:
         try:
             write_atomic(CATCH_PATH, json.dumps(catch_doc, separators=(",", ":"), ensure_ascii=False))
         except OSError as e:
             print(f"[{stamp}] cannot write {CATCH_PATH}: {e}", file=sys.stderr)
             rc = 1
-    if MOVES_OUT:
+    if MOVES_OUT and evs is not None:
         try:
-            doc = public_movements(state, history, now) if evs is None else public_movements_from(evs, now)
-            write_atomic(MOVES_OUT, json.dumps(doc, separators=(",", ":")))
+            write_atomic(MOVES_OUT, json.dumps(public_movements_from(evs, now), separators=(",", ":")))
         except OSError as e:
             print(f"[{stamp}] cannot write {MOVES_OUT}: {e}", file=sys.stderr)
             rc = 1
