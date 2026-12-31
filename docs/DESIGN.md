@@ -467,8 +467,10 @@ a joined bar. A key that is on, or the one chosen of several, is **white
 on green** (`#238636`): the convention of the Boeing 787 flight deck,
 where a selected key lights green. The green is darker than the
 departures' green so the white text reads. A key that is off is dim.
-This holds for the ground switch (tar1090 / 3D MAP / Cockpit) and for
-TRACK 3D's switches (3D / 2D, FOLLOW, LABELS, WIND, MLAT, AIRPORTS, TOUR,
-COVERAGE, COCKPIT). The window buttons, several of which are open at
-once, mark an open window with a white edge only.
+This holds for the ground switch (tar1090 / 3D MAP / Cockpit), the
+window buttons (an open window) and TRACK 3D's switches (FOLLOW, LABELS,
+WIND, MLAT, AIRPORTS, TOUR, COVERAGE, COCKPIT). Two ways of looking at
+the same thing are one key, not two to choose from: TRACK 3D's 3D / 2D
+key names the view in use and switches it, so its state is read in one
+place.
 

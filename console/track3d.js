@@ -1546,7 +1546,7 @@
   <input type="date" class="t3-day" aria-label="Day">
   <select class="t3-pick" aria-label="Movement" title="A movement, or live: SKY: ALL AIRCRAFT or one of them (Esc: every aircraft again)"></select>
   <div class="t3-tools">
-    <span class="t3-grp"><button type="button" data-view="3d" aria-pressed="true">3D</button><button type="button" data-view="2d" aria-pressed="false" title="A plan view: one scale over the whole screen">2D</button></span>
+    <span class="t3-grp"><button type="button" class="t3-viewbtn" title="The view in use; press to switch 3D / 2D (2D: a plan view: one scale over the whole screen)">3D</button></span>
     <span class="t3-grp"><button type="button" class="t3-codes" hidden title="Airport codes of the routes: ICAO or IATA (the whole page)"></button></span>
     <span class="t3-grp"><button type="button" class="t3-follow" aria-pressed="true">FOLLOW</button><label class="t3-box t3-tourbox" hidden title="SKY: an aircraft picked at random, another every 40 s. AROUND, NEAR and LANDING with the airport's code: turn round the airport (AROUND over to each landing or take-off and back; NEAR over to its arrivals and departures by the routes; LANDING over to the arrival to land next). FIXED: the camera stays where it is and turns to those arrivals and departures. Each keeps its own HEIGHT. A drag, a click or Esc stops it">TOUR<select class="t3-toursel"><option value="off">OFF</option><option value="sky">SKY</option><option value="airport1" hidden>AROUND AIRPORT</option><option value="airport2" hidden>NEAR AIRPORT</option><option value="airport3" hidden>LANDING AIRPORT</option><option value="fixed" hidden>FIXED</option></select></label></span>
     <span class="t3-grp"><button type="button" class="t3-labels" aria-pressed="false" hidden title="The other aircraft's callsign and height: always (on) or when pointed at (off)">LABELS</button><button type="button" class="t3-wind" aria-pressed="false" hidden title="A ring beating round each aircraft landing or taking off, faster and wider the harder the METAR wind is on its runway (gust crosswind, tailwind): levels 1-4, none at 0">WIND</button><button type="button" class="t3-mlat" aria-pressed="true" title="The positions from MLAT: on, shown; off, left out (for screenshots to share: MLAT results are the MLAT network's, not to be passed on). Only the view: nothing else changes">MLAT</button></span>
@@ -2238,8 +2238,9 @@
         // showing what 2D showed. The view's own button
         // again (or instant: a new track, the ground changed) starts it afresh.
         function setView(name, instant) {
-            // the view in use lit (3D or 2D)
-            el.querySelectorAll('[data-view]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.view === name)));
+            // one key names the view in use (3D or 2D) and switches it
+            const vb = el.querySelector('.t3-viewbtn');
+            if (vb) vb.textContent = name.toUpperCase();
             if (instant) { kept['3d'] = kept['2d'] = null; }
             else if (name !== view) keepView();
             const v = (name !== view && !instant && keptView(name)) || views()[name];
@@ -2655,7 +2656,7 @@
             renderDetail(); buildSel(); updateList(); drawStrip();
             if (fly && !follow) flyTo(it.t);
         }
-        el.querySelectorAll('[data-view]').forEach(b => { b.onclick = () => { stopTour(); if (frame0) { setFollow(false); setView(b.dataset.view); } }; });
+        el.querySelector('.t3-viewbtn').onclick = () => { stopTour(); if (frame0) { setFollow(false); setView(view === '2d' ? '3d' : '2d'); } };
         const followBtn = $('.t3-follow');
         // Esc (or SKY: ALL AIRCRAFT in the list) while an aircraft is in front of the live sky
         const canUnpick = () => !!(sky && live);

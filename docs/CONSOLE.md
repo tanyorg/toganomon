@@ -373,12 +373,12 @@ Its buttons are in the top row, by the pickers.
 
 ### Views and buttons
 
-- **3D / 2D** switch the view: drag to turn it, wheel to zoom. Both
-  start north up. 2D is a plan view, one scale over the whole screen and
+- **3D / 2D** is one key: it names the view in use and switches to the
+  other. Drag to turn the view, wheel to zoom. Both start north up. 2D is a plan view, one scale over the whole screen and
   every aircraft straight above where it is: there a drag moves the map,
   a right drag turns it, and a faint cross marks the middle, where 3D
   will look. 3D and 2D each keep their own scale while the page is open,
-  looking at the same place; a view's button pressed again resets it.
+  looking at the same place.
 - **ICAO / IATA** switches the codes on the whole page: the routes, the
   airport's code on the ground and the FLIGHT window, live or saved.
 - **FOLLOW** keeps the aircraft in the middle.

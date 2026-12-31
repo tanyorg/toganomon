@@ -37,7 +37,8 @@ main iframe { display: block; width: 100%; height: 100%; border: 0; }
     filter: grayscale(1) opacity(0.6);
 }
 .win-btn:hover { border-color: var(--dim); }
-.win-btn.active { filter: none; border-color: #e6edf3; }
+/* an open window: white on green, as the ground in use (docs/DESIGN.md §8) */
+.win-btn.active { filter: none; border-color: #238636; background: #238636; }
 
 /* the ground switch: tar1090 or TRACK 3D (console.js); the one in use lit.
    Separate rounded buttons, as TRACK 3D's tools. */

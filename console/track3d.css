@@ -55,7 +55,7 @@
 .t3 select option { background: var(--t3-panel2); color: var(--t3-fg); }
 .t3 button:hover, .t3 select:hover { border-color: var(--t3-dim); }
 .t3 button:focus-visible, .t3 select:focus-visible, .t3 li:focus-visible { outline: 2px solid var(--t3-app); outline-offset: 1px; }
-/* a switch in the top row (3D / 2D, FOLLOW, LABELS, WIND, MLAT, AIRPORTS):
+/* a switch in the top row (FOLLOW, LABELS, WIND, MLAT, AIRPORTS):
    white on green when on, dimmer when off. MAP ONLY / ALL PANELS says its
    state in its words. */
 .t3-tools button[aria-pressed]:not(.t3-maxbtn) { color: var(--t3-dim); }
