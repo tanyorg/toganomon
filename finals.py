@@ -634,8 +634,11 @@ def approach_angle(tg, doc, e, off):
 
 
 def drift_add(drift, end, t, deg):
-    """Note one long final's angle for runway end `end` at time t."""
-    drift.setdefault("samples", {}).setdefault(end, []).append([round(t), round(deg, 3)])
+    """Note one long final's angle for runway end `end` at time t (once:
+    a rebuilt day adds the finals it already noted again)."""
+    s = drift.setdefault("samples", {}).setdefault(end, [])
+    if not any(isinstance(x, list) and x and x[0] == round(t) for x in s):
+        s.append([round(t), round(deg, 3)])
 
 
 def drift_angles(drift, now, fixed=None):
@@ -782,7 +785,9 @@ def events(tg, rows, moves, frames, now, keep_s=FINALS_KEEP_S):
     arrival, a go-around (or touch-and-go) one "ga" row; a departure is
     taken from the gate passes when no final owns its time (a go-around's
     climb is part of its final), and MLAT arrivals and departures as they
-    are (MLAT is never judged)."""
+    are (MLAT is never judged). A final still open past the gate is an
+    arrival at its gate time with "decided" false, as the gate passes would
+    count it; once it ends it is a landing or a go-around."""
     out = []
     for r in rows:
         if not _num(r.get("t")) or now - r["t"] > keep_s:
@@ -793,6 +798,13 @@ def events(tg, rows, moves, frames, now, keep_s=FINALS_KEEP_S):
                         "gs": r.get("gs"), "category": r.get("category"), "reg": reg, "type": typ, "ga": None,
                         "src": "adsb", "gate_t": r.get("gate_t"), "decided": bool(r.get("final")),
                         "reason": r.get("reason")})
+        elif r["outcome"] == "open" and _num(r.get("gate_t")):
+            # past the gate, not decided yet: an arrival for now ("decided"
+            # false), as the gate passes count it; it becomes a landing or
+            # a go-around when the final ends
+            out.append({"t": r["gate_t"], "kind": "arr", "rwy": r["rwy"], "hex": r["hex"], "flight": r.get("flight"),
+                        "gs": r.get("gs"), "category": r.get("category"), "reg": reg, "type": typ, "ga": None,
+                        "src": "adsb", "gate_t": r["gate_t"], "decided": False, "reason": "open"})
         elif r["outcome"] in GA_KINDS:
             out.append({"t": r["t"], "kind": "ga", "rwy": r["rwy"], "hex": r["hex"], "flight": r.get("flight"),
                         "gs": r.get("gs"), "category": r.get("category"), "reg": reg, "type": typ,
