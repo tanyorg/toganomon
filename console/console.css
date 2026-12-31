@@ -31,7 +31,7 @@ main iframe { display: block; width: 100%; height: 100%; border: 0; }
     height: 28px;
     background: var(--bg);
     border: 1px solid var(--line);
-    border-radius: 4px;
+    border-radius: 6px;
     font-size: 0.95rem;
     cursor: pointer;
     filter: grayscale(1) opacity(0.6);
@@ -39,14 +39,16 @@ main iframe { display: block; width: 100%; height: 100%; border: 0; }
 .win-btn:hover { border-color: var(--dim); }
 .win-btn.active { filter: none; border-color: #e6edf3; }
 
-/* the ground switch: tar1090 or TRACK 3D (console.js); the one in use lit */
-.base-group { display: flex; }
+/* the ground switch: tar1090 or TRACK 3D (console.js); the one in use lit.
+   Separate rounded buttons, as TRACK 3D's tools. */
+.base-group { display: flex; gap: 4px; }
 .base-group[hidden] { display: none; }
 .base-btn {
     height: 28px;
     padding: 0 10px;
     background: var(--bg);
     border: 1px solid var(--line);
+    border-radius: 6px;
     color: var(--dim);
     font: inherit;
     font-size: 0.68rem;
@@ -54,14 +56,10 @@ main iframe { display: block; width: 100%; height: 100%; border: 0; }
     cursor: pointer;
     white-space: nowrap;
 }
-.base-btn:first-child { border-radius: 4px 0 0 4px; }
-.base-btn + .base-btn { margin-left: -1px; }   /* one shared edge */
-.base-btn:last-child { border-radius: 0 4px 4px 0; }
-.base-btn:not(:first-child):not(:last-child) { border-radius: 0; }
 .base-btn:disabled { opacity: 0.4; cursor: default; }
 .base-btn:disabled:hover { color: inherit; }
 .base-btn:hover { color: var(--fg); }
-.base-btn.active { position: relative; z-index: 1; color: #e6edf3; border-color: #e6edf3; background: #1f2937; }   /* its whole frame on top of the shared edge */
+.base-btn.active { color: #e6edf3; border-color: #e6edf3; background: #1f2937; }
 /* TRACK 3D as the ground: tar1090 hidden (still loaded), no TRACK 3D button */
 body.base-3d main iframe { visibility: hidden; }
 body.base-3d #t3Btn { display: none; }
