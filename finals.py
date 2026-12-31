@@ -767,6 +767,22 @@ def ga_outcome(r, by_key, now):
     return {"status": "pending"}
 
 
+HISTORY_FIELDS = ("kind", "reason", "low_ft", "low_km", "key", "series", "series_n", "glide_deg", "glide_src")
+
+
+def history_entry(r):
+    """The go-around history's fields of finals go-around r (the wind and
+    QNH are added by the caller, the outcome and the track later)."""
+    gate = r.get("gate_t")
+    e = {"id": f"{r['hex']}-{int(r['t'])}", "t": r["t"], "arr_t": gate, "hex": r["hex"], "flight": r.get("flight"),
+         "rwy": r["rwy"], "climb_after_s": round(r["t"] - gate) if _num(gate) else None,
+         "gs": r.get("gs"), "category": r.get("category"),
+         # given up before the gate (never counted there): a missed approach
+         "missed": {"low_ft": r.get("low_ft"), "km": r.get("low_km")} if gate is None else None}
+    e.update({"kind": r["outcome"]}, **{f: r.get(f) for f in HISTORY_FIELDS if f != "kind"})
+    return e
+
+
 def event_row(tg, m, frames):
     """One recorded gate pass (a state "movements" entry: [t, kind, rwy,
     hex, flight, gs, category, ...]) as a movements.json row, with the
@@ -808,7 +824,8 @@ def events(tg, rows, moves, frames, now, keep_s=FINALS_KEEP_S):
         elif r["outcome"] in GA_KINDS:
             out.append({"t": r["t"], "kind": "ga", "rwy": r["rwy"], "hex": r["hex"], "flight": r.get("flight"),
                         "gs": r.get("gs"), "category": r.get("category"), "reg": reg, "type": typ,
-                        "ga": f"{r['hex']}-{int(r['t'])}", "final": r.get("gate_t") is None, "src": "adsb"})
+                        "ga": f"{r['hex']}-{int(r['t'])}", "final": r.get("gate_t") is None, "src": "adsb",
+                        "key": r.get("key")})
     owned_by = {}
     for r in rows:
         if _num(r.get("start")):

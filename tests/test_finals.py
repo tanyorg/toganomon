@@ -660,6 +660,45 @@ class SummaryFrom(unittest.TestCase):
         self.assertEqual(tg.public_movements_from(evs, now), {"now": now, "window_s": tg.WINDOW_S, "movements": evs})
 
 
+class FinalsHistory(unittest.TestCase):
+    """The go-around history from the state's finals (1.0, stage 4)."""
+
+    def rows(self, nxt="landed"):
+        ga = {"key": "abc|16|%d" % (T0 + 100), "hex": "abc", "rwy": "16", "outcome": "go_around", "t": T0 + 100,
+              "reason": "seen_climb", "gate_t": T0 + 60, "low_ft": 158, "low_km": 0.7, "flight": "XYZ1",
+              "series": "abc|16|%d" % (T0 + 100), "series_n": 1}
+        land = {"key": "abc|16|%d" % (T0 + 1000), "hex": "abc", "rwy": "16", "outcome": nxt, "t": T0 + 1000,
+                "gate_t": T0 + 950, "after": ga["key"]}
+        return finals.finals_doc(None, [ga, land], [], T0 + 1200)["finals"]
+
+    def run_history(self, history, rows, now):
+        state = {"finals": rows, "movements": [], "go_arounds": [{"hex": "zzz", "t": T0, "rwy": "16"}]}
+        return tg.update_history(history, state, now, trace_loader=lambda hx: None)
+
+    def test_new(self):
+        h = self.run_history([], self.rows(), T0 + 1200)
+        self.assertEqual([(x["id"], x["kind"], x["arr_t"], x["climb_after_s"], x["missed"]) for x in h],
+                         [("abc-%d" % (T0 + 100), "go_around", T0 + 60, 40, None)])  # not 0.12's zzz
+        self.assertEqual(h[0]["outcome"], {"status": "landed", "t": T0 + 1000, "rwy": "16"})
+        again = self.run_history([], self.rows("go_around"), T0 + 1200)
+        self.assertEqual([x["outcome"]["status"] for x in again], ["again", "pending"])
+        self.assertEqual(again[1]["series_n"], 2)
+
+    def test_takes_over_012(self):
+        old = {"id": "abc-%d" % (T0 + 95), "t": T0 + 95, "hex": "abc", "rwy": "16", "outcome": {"status": "pending"},
+               "track": [], "track_from": None, "done": False, "wind": {"dir": 140}}
+        h = self.run_history([old], self.rows(), T0 + 1200)
+        self.assertEqual([(x["id"], x["key"], x["wind"]) for x in h], [("abc-%d" % (T0 + 95), "abc|16|%d" % (T0 + 100),
+                                                                       {"dir": 140})])
+        self.assertEqual(h[0]["outcome"]["status"], "landed")
+
+    def test_finals_gone(self):
+        h = self.run_history([], self.rows(), T0 + 1200)
+        h[0]["outcome"] = {"status": "pending"}
+        h = self.run_history(h, [], T0 + 100 + tg.OUTCOME_WAIT_S + 1)
+        self.assertEqual(h[0]["outcome"], {"status": "unknown"})
+
+
 class LiveWindow(unittest.TestCase):
     """A stateless live run recomputes every minute from the last 30 minutes:
     a decided episode must keep its key from one run to the next."""
