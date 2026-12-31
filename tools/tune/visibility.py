@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Measure how far down a receiver sees the arrivals on each runway end
-(final-outcome prototype, stage 1; see finals.py). Replays recorded readsb
-traces with toganomon's current detection, leaves out MLAT arrivals and the
+(the receiver's floor, stage 1 of the 1.0 rework; see floor.py). Replays
+recorded readsb traces with 0.12's detection (legacy012.py), leaves out MLAT arrivals and the
 arrivals of go-arounds, and prints for each runway end: how the arrivals
 were last seen (ground point / lost / still airborne) and the height above
 the airport and the distance past the threshold where the lost ones were
@@ -26,7 +26,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.dirname(os.path.dirname(HERE)))
-import finals  # noqa: E402
+import floor  # noqa: E402
 import common  # noqa: E402
 import legacy012  # noqa: E402
 import regress  # noqa: E402
@@ -55,7 +55,7 @@ def measure_day(tg, path, series):
         doc, t0, t1 = by_hex[m[3]]
         q = tune.qnh_at(series, (t0 + t1) / 2) if series else None
         off = tg.airport.qnh_offset_ft(q) - tg.airport.ELEVATION_FT
-        out.append((m[0], m[2], finals.arrival_end(doc, m[0], m[2], off)))
+        out.append((m[0], m[2], floor.arrival_end(doc, m[0], m[2], off)))
     return out
 
 
@@ -64,13 +64,13 @@ def fmt(v, scale=1.0):
 
 
 def report(icao, rows, n_days, qnh):
-    s = finals.summarize([(r, e) for _, r, e in rows])
+    s = floor.summarize([(r, e) for _, r, e in rows])
     print(f"{icao}: {n_days} days, {len(rows)} arrivals, QNH {'yes' if qnh else 'no (pressure altitude)'}")
     print(f"  {'end':5s} {'n':>6s} {'ground':>7s} {'lost':>6s} {'air':>4s}  "
           f"{'lost ft p10/50/90':>18s}  {'m past thr p10/50/90':>21s}  usable")
     for rwy, v in s.items():
-        ft = "/".join(fmt(v["ft"][p]) for p in finals.PCTS)
-        km = "/".join(fmt(v["km"][p], 1000) for p in finals.PCTS)
+        ft = "/".join(fmt(v["ft"][p]) for p in floor.PCTS)
+        km = "/".join(fmt(v["km"][p], 1000) for p in floor.PCTS)
         use = "yes" if v["usable"] else "no: " + "; ".join(v["why"])
         print(f"  {rwy:5s} {v['n']:6d} {v['ground']:7d} {v['lost']:6d} {v['airborne']:4d}  {ft:>18s}  {km:>21s}  {use}")
     if rows:
@@ -81,11 +81,11 @@ def report(icao, rows, n_days, qnh):
             weeks.setdefault(int((t - start) // WEEK_S), []).append((r, e))
         prev = None
         for w in sorted(weeks):
-            ws = finals.summarize(weeks[w], min_n=1)
+            ws = floor.summarize(weeks[w], min_n=1)
             day = time.strftime("%Y-%m-%d", time.gmtime(start + w * WEEK_S))
-            cells = "  ".join(f"{r} ground {100 * v['ground'] / v['n']:.0f}% (n={v['n']})" if finals.sees_ground(v)
+            cells = "  ".join(f"{r} ground {100 * v['ground'] / v['n']:.0f}% (n={v['n']})" if floor.sees_ground(v)
                               else f"{r} {fmt(v['ft'][50])} (n={v['lost']})" for r, v in ws.items())
-            moved = finals.drift(prev, ws) if prev else []
+            moved = floor.drift(prev, ws) if prev else []
             note = ("  MOVED: " + ", ".join(f"{r} {a:.0f}->{b:.0f}" for r, a, b in moved)) if moved else ""
             print(f"    {day}  {cells}{note}")
             prev = ws

@@ -4,10 +4,6 @@ state and makes the movements, the summary, the go-around history and the
 statistics from them.
 
 In this module, in order:
-- the receiver's floor per runway end (arrival_end, summarize, drift): how
-  far down it sees an arrival, measured from the ordinary arrivals with
-  guard rails (FLOOR_RANGE_FT, DRIFT_FT). tools/tune/visibility.py prints
-  it; the episodes do not use it.
 - the episodes (episodes, lost_outcome): a band around each runway end's
   glide path; landed, go-around, touch-and-go, go-around or touch-and-go
   (touchdown unseen), left, open, each with a reason.
@@ -23,7 +19,7 @@ In this module, in order:
 
 The runways and the trace points come from airport.py, the gate test from
 gates.py, the ma_* settings from configure(); nothing here reads files. Output is runway-relative
-numbers, counts and percentiles only, never positions.
+numbers and counts only, never positions.
 """
 
 import math
@@ -31,18 +27,12 @@ import statistics
 
 import airport
 import gates
-from common import move_src
+from common import _isnum, move_src
 
 GAP_S = 60                  # no point for this long: the aircraft is lost
 LOOK_S = 180                # a final lost low and not seen climbing this long: landed
                             # (replays: the go-arounds are the same from 120 to 600 s; at 60 s
                             # some seen again 1-2 minutes later are lost). [finals] look_s
-FLOOR_LOOK_S = 600          # still airborne this long after the arrival: neither
-MIN_N = 100                 # arrivals on a runway end before its floor is used
-FLOOR_RANGE_FT = (-200.0, 1500.0)   # a floor outside this is not believed
-DRIFT_FT = 100.0            # a median floor moving more than this is reported
-PCTS = (10, 50, 90)
-GROUND_SHARE = 0.5          # this share of ground points: the receiver sees the runway
 
 # A final also opens when the aircraft came down into it from outside its
 # band within the last MA_DESCENT_S.
@@ -61,102 +51,7 @@ def configure(cfg):
     MA_WITHIN_S, MA_FINAL_KM = ga["ma_within_s"], ga["ma_final_km"]
 
 
-def percentile(vals, pct):
-    """pct (0..100) of vals, linear between the closest ranks; None if empty."""
-    v = sorted(vals)
-    if not v:
-        return None
-    k = (len(v) - 1) * pct / 100.0
-    lo = int(k)
-    hi = min(lo + 1, len(v) - 1)
-    return v[lo] + (v[hi] - v[lo]) * (k - lo)
-
-
-def past_threshold_km(p, rwy):
-    """km of trace point p past the landing threshold of runway end rwy
-    (negative: before it), on the runway's centre line."""
-    rw = airport.runway_of(rwy)
-    along, _ = airport.runway_frame(p[1], p[2], rw)
-    half = (rw["length_m"] or 3000) / 2000.0
-    return along + half if rwy == rw["ends"][0] else -along + half
-
-
-def arrival_end(doc, t, rwy, off, gap_s=GAP_S, look_s=FLOOR_LOOK_S):
-    """How the receiver last saw an arrival at time t on rwy: {"end":
-    "ground" (a ground point), "lost" (no point for gap_s, or the trace
-    ends) or "airborne" (still in the air look_s later), "ft" (height above
-    the airport of the last airborne point, off added), "km"
-    (past_threshold_km of it)}; ft and km are None without such a point."""
-    ts = doc["timestamp"]
-    end, last = "lost", None
-    for p in doc.get("trace") or []:
-        if not (isinstance(p, list) and len(p) > 3) or ts + p[0] < t:
-            continue
-        if last is not None and p[0] - last[0] > gap_s:
-            break
-        if p[3] == "ground":
-            end = "ground"
-            break
-        if ts + p[0] - t > look_s:
-            end = "airborne"
-            break
-        if isinstance(p[3], (int, float)):
-            last = p
-    ft = last[3] + off if last is not None else None
-    km = past_threshold_km(last, rwy) if last is not None else None
-    return {"end": end, "ft": ft, "km": km}
-
-
-def summarize(rows, min_n=MIN_N):
-    """rows [(runway end, arrival_end result)] -> {end: {"n", "ground",
-    "lost", "airborne", "ft" and "km" ({pct: value} of the lost ones),
-    "usable", "why" (reasons it is not)}}. A runway end is usable with at
-    least min_n arrivals and either mostly ground points (GROUND_SHARE) or a
-    median floor within FLOOR_RANGE_FT."""
-    by = {}
-    for rwy, r in rows:
-        by.setdefault(rwy, []).append(r)
-    out = {}
-    for rwy, rs in sorted(by.items()):
-        lost = [r for r in rs if r["end"] == "lost" and r["ft"] is not None]
-        s = {"n": len(rs)}
-        for k in ("ground", "lost", "airborne"):
-            s[k] = sum(r["end"] == k for r in rs)
-        s["ft"] = {p: percentile([r["ft"] for r in lost], p) for p in PCTS}
-        s["km"] = {p: percentile([r["km"] for r in lost], p) for p in PCTS}
-        why = []
-        if s["n"] < min_n:
-            why.append(f"only {s['n']} arrival{'s' if s['n'] != 1 else ''} (< {min_n})")
-        if not sees_ground(s):
-            mid = s["ft"][50]
-            if mid is None or not FLOOR_RANGE_FT[0] <= mid <= FLOOR_RANGE_FT[1]:
-                why.append(f"floor {mid if mid is None else round(mid)} ft outside {FLOOR_RANGE_FT}")
-        s["usable"], s["why"] = not why, why
-        out[rwy] = s
-    return out
-
-
-def sees_ground(s):
-    """A summarize entry of a runway end where the receiver sees the runway."""
-    return s["n"] > 0 and s["ground"] >= GROUND_SHARE * s["n"]
-
-
-def drift(prev, cur, ft=DRIFT_FT):
-    """Runway ends whose median floor moved more than ft between two
-    summarize results (both measured): [(end, previous ft, current ft)].
-    An end where either sees the ground is left out: its few lost arrivals
-    make no floor."""
-    out = []
-    for rwy in sorted(set(prev) & set(cur)):
-        if sees_ground(prev[rwy]) or sees_ground(cur[rwy]):
-            continue
-        a, b = prev[rwy]["ft"][50], cur[rwy]["ft"][50]
-        if a is not None and b is not None and abs(b - a) > ft:
-            out.append((rwy, a, b))
-    return out
-
-
-# ---------- stage 2: one final, decided by how it ends ----------
+# ---------- one final, decided by how it ends ----------
 #
 # An episode opens when an aircraft comes down a runway end's descent-path
 # band and is decided by how it ends:
@@ -241,10 +136,6 @@ def in_band(p, ft, angles=None):
     return [(end, before) for _, end, before in sorted(out)]
 
 
-def _num(v):
-    return isinstance(v, (int, float)) and not isinstance(v, bool)
-
-
 def episodes(doc, off, now=None, look_s=LOOK_S, gap_s=GAP_S, angles=None):
     """The finals of one trace: [{"hex", "flight", "category", "rwy", "start",
     "outcome" (see above), "reason", "t" (when it was decided: the climb, the
@@ -256,11 +147,11 @@ def episodes(doc, off, now=None, look_s=LOOK_S, gap_s=GAP_S, angles=None):
     before it is lost there, a later one is still "open". angles: runway end
     -> glide angle (see in_band)."""
     ts = doc.get("timestamp")
-    if not _num(ts):
+    if not _isnum(ts):
         return []
     pts = [p for p in airport.fill_tracks(doc.get("trace"))
-           if isinstance(p, list) and len(p) > 5 and _num(p[0]) and not airport.is_mlat(p)
-           and _num(p[1]) and _num(p[2]) and (p[3] == "ground" or _num(p[3]))]
+           if isinstance(p, list) and len(p) > 5 and _isnum(p[0]) and not airport.is_mlat(p)
+           and _isnum(p[1]) and _isnum(p[2]) and (p[3] == "ground" or _isnum(p[3]))]
     hx = doc.get("icao")
     out, ep, run, flight, cat = [], None, None, None, None
     prev, recent = None, []         # recent: [(t, ft)] of the last MA_DESCENT_S, anywhere
@@ -375,7 +266,7 @@ def episodes(doc, off, now=None, look_s=LOOK_S, gap_s=GAP_S, angles=None):
             elif not band:
                 run = None
             km_here = next((k for e, k in band if run is not None and e == run["rwy"]), -1.0)
-            rate = p[7] if len(p) > 7 and _num(p[7]) else (p[11] if len(p) > 11 and _num(p[11]) else None)
+            rate = p[7] if len(p) > 7 and _isnum(p[7]) else (p[11] if len(p) > 11 and _isnum(p[11]) else None)
             # come down OPEN_DESCENT_FT in the band, or in the last
             # MA_DESCENT_S before it (a curved or offset approach joins the
             # band late: RJTT 22)
@@ -545,10 +436,10 @@ def gate_time(doc, e, off):
     when it never was (a go-around given up before the gate: a missed
     approach in the lists)."""
     ts = doc.get("timestamp")
-    if not _num(ts):
+    if not _isnum(ts):
         return None
     for p in airport.fill_tracks(doc.get("trace")):
-        if not (isinstance(p, list) and p and _num(p[0])) or airport.is_mlat(p):
+        if not (isinstance(p, list) and p and _isnum(p[0])) or airport.is_mlat(p):
             continue
         t = ts + p[0]
         if t < e["start"] - 5:
@@ -637,11 +528,11 @@ def approach_angle(doc, e, off):
     if e.get("outcome") != "landed":
         return None
     ts, rw = doc.get("timestamp"), airport.runway_of(e["rwy"])
-    if not _num(ts) or rw is None:
+    if not _isnum(ts) or rw is None:
         return None
     seg = [(end_frame(p, rw, e["rwy"])[0], p[3] + off) for p in doc.get("trace") or []
-           if isinstance(p, list) and len(p) > 5 and _num(p[0]) and _num(p[1]) and _num(p[2])
-           and _num(p[3]) and not airport.is_mlat(p) and e["start"] - 5 <= ts + p[0] <= e["t"] + 1]
+           if isinstance(p, list) and len(p) > 5 and _isnum(p[0]) and _isnum(p[1]) and _isnum(p[2])
+           and _isnum(p[3]) and not airport.is_mlat(p) and e["start"] - 5 <= ts + p[0] <= e["t"] + 1]
     if not seg or seg[0][0] < DRIFT_LONG_KM:
         return None
     out = []
@@ -736,7 +627,7 @@ def finals_doc(prev, new, opens, now, keep_s=FINALS_KEEP_S):
     go-around with no next yet has "next": null."""
     rows = {}
     for r in (prev or {}).get("finals", []) if isinstance(prev, dict) else []:
-        if isinstance(r, dict) and r.get("key") and _num(r.get("t")) and now - r["t"] <= keep_s:
+        if isinstance(r, dict) and r.get("key") and _isnum(r.get("t")) and now - r["t"] <= keep_s:
             rows[r["key"]] = r
     for r in new:
         rows[r["key"]] = dict(r)
@@ -744,7 +635,7 @@ def finals_doc(prev, new, opens, now, keep_s=FINALS_KEEP_S):
     by_key = {r["key"]: r for r in decided}
     for r in decided:
         r.pop("next", None)
-        r["final"] = not (_num(r.get("final_t")) and r["final_t"] > now)
+        r["final"] = not (_isnum(r.get("final_t")) and r["final_t"] > now)
     for r in decided:
         prev_ga = by_key.get(r.get("after"))
         # a go-around's next final: the first after it that is not left
@@ -796,7 +687,7 @@ def history_entry(r):
     QNH are added by the caller, the outcome and the track later)."""
     gate = r.get("gate_t")
     e = {"id": f"{r['hex']}-{int(r['t'])}", "t": r["t"], "arr_t": gate, "hex": r["hex"], "flight": r.get("flight"),
-         "rwy": r["rwy"], "climb_after_s": round(r["t"] - gate) if _num(gate) else None,
+         "rwy": r["rwy"], "climb_after_s": round(r["t"] - gate) if _isnum(gate) else None,
          "gs": r.get("gs"), "category": r.get("category"),
          # given up before the gate (never counted there): a missed approach
          "missed": {"low_ft": r.get("low_ft"), "km": r.get("low_km")} if gate is None else None}
@@ -827,7 +718,7 @@ def events(rows, moves, frames, now, keep_s=FINALS_KEEP_S):
     count it; once it ends it is a landing or a go-around."""
     out = []
     for r in rows:
-        if not _num(r.get("t")) or now - r["t"] > keep_s:
+        if not _isnum(r.get("t")) or now - r["t"] > keep_s:
             continue
         reg, typ = ((frames or {}).get(r["hex"]) or [None, None])[:2]
         if r["outcome"] == "landed":
@@ -835,7 +726,7 @@ def events(rows, moves, frames, now, keep_s=FINALS_KEEP_S):
                         "gs": r.get("gs"), "category": r.get("category"), "reg": reg, "type": typ, "ga": None,
                         "src": "adsb", "gate_t": r.get("gate_t"), "decided": bool(r.get("final")),
                         "reason": r.get("reason")})
-        elif r["outcome"] == "open" and _num(r.get("gate_t")):
+        elif r["outcome"] == "open" and _isnum(r.get("gate_t")):
             # past the gate, not decided yet: an arrival for now ("decided"
             # false), as the gate passes count it; it becomes a landing or
             # a go-around when the final ends
@@ -849,10 +740,10 @@ def events(rows, moves, frames, now, keep_s=FINALS_KEEP_S):
                         "key": r.get("key")})
     owned_by = {}
     for r in rows:
-        if _num(r.get("start")):
+        if _isnum(r.get("start")):
             owned_by.setdefault(r["hex"], []).append((r["start"], r.get("release", r["t"])))
     for m in moves or []:
-        if not (isinstance(m, list) and len(m) >= 4 and _num(m[0])) or now - m[0] > keep_s:
+        if not (isinstance(m, list) and len(m) >= 4 and _isnum(m[0])) or now - m[0] > keep_s:
             continue
         mlat = move_src(m) == "mlat" and m[1] in ("arr", "dep")
         dep = m[1] == "dep" and move_src(m) != "mlat" \

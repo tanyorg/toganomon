@@ -18,7 +18,7 @@ import time
 
 import airport
 import finals
-from airport import _flight, is_mlat, load_trace, parse_metar_wind, runway_frame, runway_of, trace_path, wind_components
+from airport import is_mlat, load_trace, parse_metar_wind, runway_frame, runway_of, trace_path, wind_components
 from common import WINDOW_S, _isnum, aircraft_info, move_src, write_atomic
 from tracks import trace_end
 
@@ -68,18 +68,6 @@ def configure(cfg):
     """[web] flight_links from a parsed configuration."""
     global FLIGHT_LINKS
     FLIGHT_LINKS = cfg["web"]["flight_links"]
-
-
-def flight_from_trace(hx, t):
-    """Last callsign broadcast up to time t, from the long trace (or None)."""
-    doc = load_trace(trace_path(hx, "full"))
-    if not doc or not isinstance(doc.get("timestamp"), (int, float)):
-        return None
-    flight = None
-    for p in doc.get("trace") or []:
-        if isinstance(p, list) and p and isinstance(p[0], (int, float)) and doc["timestamp"] + p[0] <= t + 60:
-            flight = _flight(p) or flight
-    return flight
 
 
 def log_line(ga):
