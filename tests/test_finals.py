@@ -589,6 +589,24 @@ class ListsFrom(unittest.TestCase):
         self.assertEqual([(e["kind"], e["t"]) for e in ev], [("dep", T0 + 85000), ("arr", T0 + 80000)])
 
 
+class SummaryFrom(unittest.TestCase):
+    """summary.json and movements.json made from finals.events."""
+
+    def test_counts(self):
+        now = T0 + 3600
+        state = {"aircraft": {"abc": {"p": now - 10}, "ggg": {"p": None}}, "started": T0 - 100}
+        evs = [{"t": T0 + 3000, "kind": "dep", "rwy": "16", "hex": "ggg", "flight": "ABC2", "src": "adsb"},
+               {"t": T0 + 2900, "kind": "arr", "rwy": "16", "hex": "mmm", "flight": "MLT3", "src": "mlat"},
+               {"t": T0 + 1000, "kind": "arr", "rwy": "16", "hex": "abc", "flight": "XYZ1", "src": "adsb"},
+               {"t": T0 + 100, "kind": "ga", "rwy": "16", "hex": "abc", "flight": "XYZ1", "src": "adsb"},
+               {"t": T0 - 90000, "kind": "arr", "rwy": "34", "hex": "old", "flight": None, "src": "adsb"}]
+        sm = tg.summary_from(state, evs, now)
+        self.assertEqual((sm["arrivals"], sm["departures"], sm["arrivals_mlat"], sm["departures_mlat"]), (1, 1, 1, 0))
+        self.assertEqual((sm["go_arounds"], sm["last_go_around"]), (1, {"t": T0 + 100, "flight": "XYZ1"}))
+        self.assertEqual((sm["runway"], sm["runway_t"], sm["total"], sm["with_pos"]), ("16", T0 + 3000, 2, 1))
+        self.assertEqual(tg.public_movements_from(evs, now), {"now": now, "window_s": tg.WINDOW_S, "movements": evs})
+
+
 class LiveWindow(unittest.TestCase):
     """A stateless live run recomputes every minute from the last 30 minutes:
     a decided episode must keep its key from one run to the next."""
