@@ -77,6 +77,7 @@ later (see `done` in section 7).
 
 ```sh
 sudo install -m 0755 toganomon.py /usr/local/bin/
+sudo install -m 0644 finals.py /usr/local/bin/      # next to toganomon.py, which imports it
 sudo install -D -m 0644 airports.json /usr/local/share/toganomon/airports.json
 sudo install -m 0644 examples/rjff.toml /etc/toganomon.toml    # edit it as in section 4
 ```
@@ -473,7 +474,8 @@ sudo -u <user> /usr/local/bin/toganomon.py -c /etc/toganomon.toml --check-config
 
 Run it as the user cron runs toganomon as: the places it writes are
 checked for that user. It writes nothing, and says on one line each
-(`OK`, `WARN` or `ERROR`) whether the configuration reads, `aircraft.json`
+(`OK`, `WARN` or `ERROR`) whether the configuration reads, `finals.py`
+is next to `toganomon.py`, `aircraft.json`
 is fresh (readsb is running), there are traces, each place in `[paths]`
 can be written, the history can be read, the METAR gives a recent QNH and
 the aircraft database has files.
@@ -771,10 +773,10 @@ tar1090's `config.js` (Docker: comment out `TAR1090_CONFIGJS_APPEND`).
 
 ## 9. Upgrading and removing
 
-- Upgrade: replace `toganomon.py` and `airports.json`, then run
+- Upgrade: replace `toganomon.py`, `finals.py` and `airports.json`, then run
   `--check-config` ([Checking the configuration](#checking-the-configuration)).
   The state and the history carry over.
-- Remove: the cron line, `/usr/local/bin/toganomon.py`,
+- Remove: the cron line, `/usr/local/bin/toganomon.py`, `/usr/local/bin/finals.py`,
   `/usr/local/share/toganomon/`, `/etc/toganomon.toml` and the files in `[paths]`.
 
 ## 10. Known limitations
