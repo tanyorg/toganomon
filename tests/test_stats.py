@@ -64,14 +64,14 @@ class Base(unittest.TestCase):
 
 class Airline(unittest.TestCase):
     def test_airline_of(self):
-        self.assertEqual(cs.airline_of("ANA247"), "ANA")
-        self.assertEqual(cs.airline_of(" jal305 "), "JAL")
-        self.assertEqual(cs.airline_of("APJ12A"), "APJ")
-        self.assertEqual(cs.airline_of("JA123A"), "*")       # a registration
-        self.assertEqual(cs.airline_of("N123AB"), "*")
-        self.assertEqual(cs.airline_of("ANA"), "*")
+        self.assertEqual(stats.airline_of("ANA247"), "ANA")
+        self.assertEqual(stats.airline_of(" jal305 "), "JAL")
+        self.assertEqual(stats.airline_of("APJ12A"), "APJ")
+        self.assertEqual(stats.airline_of("JA123A"), "*")       # a registration
+        self.assertEqual(stats.airline_of("N123AB"), "*")
+        self.assertEqual(stats.airline_of("ANA"), "*")
         for none in (None, "", "-", "  "):
-            self.assertEqual(cs.airline_of(none), "?")
+            self.assertEqual(stats.airline_of(none), "?")
 
 
 class DayFile(Base):

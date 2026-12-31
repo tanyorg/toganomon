@@ -20,6 +20,7 @@ sys.path.insert(0, os.path.join(HERE, ".."))     # the modules toganomon.py impo
 spec = importlib.util.spec_from_file_location("toganomon_catch", os.path.join(HERE, "..", "toganomon.py"))
 cs = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(cs)
+import catch  # noqa: E402
 import stats  # noqa: E402
 
 CONFIG = """
@@ -87,7 +88,7 @@ class Config(unittest.TestCase):
 
 class Reasons(unittest.TestCase):
     def reasons(self, a, info=None, ignore=()):
-        return cs.catch_reasons(a, info, ignore, KNOWN)
+        return catch.catch_reasons(a, info, ignore, KNOWN)
 
     def test_an_airline_is_not_caught(self):
         self.assertEqual(self.reasons(ac()), ([], None))
@@ -159,9 +160,9 @@ class UpdateCatch(unittest.TestCase):
         c = doc["caught"][0]
         self.assertEqual((c["t0"], c["t1"], c["alt_max"], c["flight"], c["reg"]), (DAY0 + 100, DAY0 + 700, 23000, "GALOP62", "07-3604"))
         self.assertEqual(seen, [])                                      # once a day
-        doc, _, _ = self.run_catch(state, [], DAY0 + 700 + cs.CATCH_KEEP_S, info)
+        doc, _, _ = self.run_catch(state, [], DAY0 + 700 + catch.CATCH_KEEP_S, info)
         self.assertEqual(len(doc["caught"]), 1)
-        doc, _, _ = self.run_catch(state, [], DAY0 + 701 + cs.CATCH_KEEP_S, info)
+        doc, _, _ = self.run_catch(state, [], DAY0 + 701 + catch.CATCH_KEEP_S, info)
         self.assertEqual(doc["caught"], [])
         self.assertNotIn("lat", json.dumps(doc))                          # no positions
 
@@ -238,16 +239,16 @@ class DayFiles(unittest.TestCase):
 
     def test_known_airlines_need_three_days(self):
         for i, names in enumerate((["ANA", "SKY"], ["ANA"], ["ANA", "SKY"])):
-            day = cs.stats_day(DAY0 + i * 86400)
+            day = stats.stats_day(DAY0 + i * 86400)
             doc = stats.stats_new(day, catch=True)
             doc["airlines"] = {n: [] for n in names[:1]}
             doc["seen"]["airlines"] = {n: 1 for n in names}
             cs.write_atomic(cs.stats_path(self.out, day), json.dumps(doc))
-        self.assertEqual(cs.catch_known_airlines(self.out), {"ANA"})
+        self.assertEqual(catch.catch_known_airlines(self.out), {"ANA"})
         state = {}
         self.assertEqual(cs.catch_known(state, DAY0, self.out), {"ANA"})
         self.assertEqual(state["catch"]["known"], {"day": "2026-12-01", "airlines": ["ANA"]})
-        self.assertEqual(cs.catch_known_airlines(None), set())
+        self.assertEqual(catch.catch_known_airlines(None), set())
 
 
 class Main(unittest.TestCase):
@@ -275,7 +276,7 @@ class Main(unittest.TestCase):
             self.assertEqual([c["hex"] for c in doc["caught"]], ["87cc0a"])
             self.assertEqual(doc["caught"][0]["reasons"], ["CALLSIGN"])     # no aircraft_db: no MIL
             self.assertEqual(doc["chime"], ["MIL"])                          # the default
-            day = cs.stats_day(now)
+            day = stats.stats_day(now)
             with open(os.path.join(d, "stats", f"stats-{day}.json")) as f:
                 st = json.load(f)
             self.assertEqual((st["seen"]["n"], [e["hex"] for e in st["catch"]]), (2, ["87cc0a"]))

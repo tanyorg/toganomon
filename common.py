@@ -1,12 +1,17 @@
 """Small helpers toganomon.py and its modules share: writing a file whole,
-a number test, a movement's position source, and the aircraft database
-(tar1090-db) lookups. Nothing here reads toganomon's settings."""
+a number test, readsb's hex, a movement's position source, and the
+aircraft database (tar1090-db) lookups. Nothing here reads toganomon's settings."""
 
 import gzip
 import json
 import os
+import re
 import tempfile
 import zlib
+
+# readsb's hex: 24-bit address, ~ for a non-ICAO one. Anything else never
+# becomes part of a file name.
+HEX_RE = re.compile(r"~?[0-9a-f]{6}")
 
 
 def write_atomic(path, text, mode=0o644):
