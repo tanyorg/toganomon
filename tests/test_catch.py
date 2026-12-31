@@ -20,6 +20,7 @@ sys.path.insert(0, os.path.join(HERE, ".."))     # the modules toganomon.py impo
 spec = importlib.util.spec_from_file_location("toganomon_catch", os.path.join(HERE, "..", "toganomon.py"))
 cs = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(cs)
+import stats  # noqa: E402
 
 CONFIG = """
 [airport]
@@ -224,7 +225,7 @@ class DayFiles(unittest.TestCase):
 
     def test_a_file_without_them_never_gets_them(self):
         cs.update_stats(self.out, [], [], DAY0)        # nothing: no file
-        doc = cs.stats_new("2026-12-01")                # as a backfill writes it
+        doc = stats.stats_new("2026-12-01")                # as a backfill writes it
         cs.write_atomic(cs.stats_path(self.out, "2026-12-01"), json.dumps(doc))
         c = {"hex": "87cc0a", "t0": DAY0, "t1": DAY0, "reasons": ["MIL"]}
         self.assertFalse(cs.update_stats_catch(self.out, DAY0 + 60, [c], [("ANA", None)]))
@@ -238,7 +239,7 @@ class DayFiles(unittest.TestCase):
     def test_known_airlines_need_three_days(self):
         for i, names in enumerate((["ANA", "SKY"], ["ANA"], ["ANA", "SKY"])):
             day = cs.stats_day(DAY0 + i * 86400)
-            doc = cs.stats_new(day, catch=True)
+            doc = stats.stats_new(day, catch=True)
             doc["airlines"] = {n: [] for n in names[:1]}
             doc["seen"]["airlines"] = {n: 1 for n in names}
             cs.write_atomic(cs.stats_path(self.out, day), json.dumps(doc))

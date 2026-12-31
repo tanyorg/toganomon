@@ -19,6 +19,7 @@ sys.path.insert(0, os.path.join(HERE, ".."))     # the modules toganomon.py impo
 spec = importlib.util.spec_from_file_location("toganomon_stats", os.path.join(HERE, "..", "toganomon.py"))
 cs = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(cs)
+import stats  # noqa: E402
 
 CONFIG = """
 [airport]
@@ -75,40 +76,40 @@ class Airline(unittest.TestCase):
 
 class DayFile(Base):
     def test_bins_sources_and_airlines(self):
-        d = cs.stats_new("2026-12-01")
+        d = stats.stats_new("2026-12-01")
         self.assertEqual((d["t0"], d["bin_s"], d["icao"]), (DAY0, 300, "ZZZZ"))
-        cs.stats_add_movement(d, DAY0 + 10, "arr", "15", "ANA1", "adsb")
-        cs.stats_add_movement(d, DAY0 + 299, "arr", "15", "ANA2", "adsb")
-        cs.stats_add_movement(d, DAY0 + 300, "dep", "33", "JA123A", "adsb")
-        cs.stats_add_movement(d, DAY0 + 86399, "arr", "15", None, "mlat")
-        cs.stats_add_movement(d, DAY1, "arr", "15", "ANA3", "adsb")       # the next day: not here
-        cs.stats_add_movement(d, DAY0 + 5, "taxi", "15", "ANA4", "adsb")  # not a movement
+        stats.stats_add_movement(d, DAY0 + 10, "arr", "15", "ANA1", "adsb")
+        stats.stats_add_movement(d, DAY0 + 299, "arr", "15", "ANA2", "adsb")
+        stats.stats_add_movement(d, DAY0 + 300, "dep", "33", "JA123A", "adsb")
+        stats.stats_add_movement(d, DAY0 + 86399, "arr", "15", None, "mlat")
+        stats.stats_add_movement(d, DAY1, "arr", "15", "ANA3", "adsb")       # the next day: not here
+        stats.stats_add_movement(d, DAY0 + 5, "taxi", "15", "ANA4", "adsb")  # not a movement
         arr = d["counts"]["adsb"]["arr"]["15"]
         self.assertEqual((len(arr), arr[0], sum(arr)), (288, 2, 2))
         self.assertEqual(d["counts"]["adsb"]["dep"]["33"][1], 1)
         self.assertEqual(d["counts"]["mlat"]["arr"]["15"][287], 1)
         self.assertEqual(d["airlines"], {"ANA": [[0, 2, 0, 0, 0]], "*": [[1, 0, 1, 0, 0]], "?": [[287, 0, 0, 1, 0]]})
-        cs.stats_add_movement(d, DAY0 + 20, "dep", "15", "ANA5", "mlat")   # an earlier bin row kept in order
-        cs.stats_add_movement(d, DAY0 + 4000, "arr", "15", "ANA6", "adsb")
+        stats.stats_add_movement(d, DAY0 + 20, "dep", "15", "ANA5", "mlat")   # an earlier bin row kept in order
+        stats.stats_add_movement(d, DAY0 + 4000, "arr", "15", "ANA6", "adsb")
         self.assertEqual(d["airlines"]["ANA"], [[0, 2, 0, 0, 1], [13, 1, 0, 0, 0]])
 
     def test_written_on_an_older_file(self):
-        d = cs.stats_new("2026-12-01")
+        d = stats.stats_new("2026-12-01")
         del d["written"]                                    # a file from before written
-        cs.stats_add_movement(d, DAY0 + 7200, "arr", "15", "ANA1", "adsb", stamp=DAY0 + 7300)
-        cs.stats_add_movement(d, DAY0 + 7200, "taxi", "15", "ANA1", "adsb", stamp=DAY0 + 9999)   # not counted
+        stats.stats_add_movement(d, DAY0 + 7200, "arr", "15", "ANA1", "adsb", stamp=DAY0 + 7300)
+        stats.stats_add_movement(d, DAY0 + 7200, "taxi", "15", "ANA1", "adsb", stamp=DAY0 + 9999)   # not counted
         self.assertEqual(d["written"][2], DAY0 + 7300)
         self.assertEqual(sum(x is not None for x in d["written"]), 1)
 
     def test_types_counted_only_in_a_file_that_counts_them(self):
-        d = cs.stats_new("2026-12-01", types=True)
-        cs.stats_add_movement(d, DAY0 + 10, "arr", "15", "ANA1", "adsb", typ="B738")
-        cs.stats_add_movement(d, DAY0 + 20, "dep", "33", "ANA2", "mlat", typ="B738")
-        cs.stats_add_movement(d, DAY0 + 400, "arr", "15", "JAL1", "adsb")
+        d = stats.stats_new("2026-12-01", types=True)
+        stats.stats_add_movement(d, DAY0 + 10, "arr", "15", "ANA1", "adsb", typ="B738")
+        stats.stats_add_movement(d, DAY0 + 20, "dep", "33", "ANA2", "mlat", typ="B738")
+        stats.stats_add_movement(d, DAY0 + 400, "arr", "15", "JAL1", "adsb")
         self.assertEqual(d["types"], {"B738": [[0, 1, 0, 0, 1]], "?": [[1, 1, 0, 0, 0]]})
-        old = cs.stats_new("2026-12-01")
+        old = stats.stats_new("2026-12-01")
         self.assertNotIn("types", old)
-        cs.stats_add_movement(old, DAY0 + 10, "arr", "15", "ANA1", "adsb", typ="B738")
+        stats.stats_add_movement(old, DAY0 + 10, "arr", "15", "ANA1", "adsb", typ="B738")
         self.assertNotIn("types", old)
 
     def test_update_stats_types_in_new_files_only(self):
@@ -132,11 +133,11 @@ class DayFile(Base):
         self.assertIsNone(cs.aircraft_types(os.path.join(self.tmp.name, "none"))("abc123"))
 
     def test_go_arounds_once(self):
-        d = cs.stats_new("2026-12-01")
-        self.assertTrue(cs.stats_add_go_around(d, {"t": DAY0 + 500, "hex": "abc123", "flight": "ANA1", "rwy": "15"}))
-        self.assertFalse(cs.stats_add_go_around(d, {"t": DAY0 + 530, "hex": "abc123", "flight": "ANA1", "rwy": "15"}))
-        self.assertTrue(cs.stats_add_go_around(d, {"t": DAY0 + 100, "hex": "def456", "flight": "", "rwy": "33"}))
-        self.assertFalse(cs.stats_add_go_around(d, {"t": None, "hex": "x"}))
+        d = stats.stats_new("2026-12-01")
+        self.assertTrue(stats.stats_add_go_around(d, {"t": DAY0 + 500, "hex": "abc123", "flight": "ANA1", "rwy": "15"}))
+        self.assertFalse(stats.stats_add_go_around(d, {"t": DAY0 + 530, "hex": "abc123", "flight": "ANA1", "rwy": "15"}))
+        self.assertTrue(stats.stats_add_go_around(d, {"t": DAY0 + 100, "hex": "def456", "flight": "", "rwy": "33"}))
+        self.assertFalse(stats.stats_add_go_around(d, {"t": None, "hex": "x"}))
         self.assertEqual([(g["hex"], g["flight"]) for g in d["go_arounds"]], [("def456", None), ("abc123", "ANA1")])
 
 
@@ -174,7 +175,7 @@ class Update(Base):
     def test_a_rebuilt_state_checks_the_log_not_last_run(self):
         # before the state was lost: a and b counted (and logged) by the run at 300
         cs.update_stats(self.out, [mv(DAY0 + 100, hx="a"), mv(DAY0 + 200, hx="b")], [], DAY0 + 300)
-        logged = cs.logged_index(["2026-12-01T00:01:40Z\tarr\t15\ta\t-\t-\t-\tadsb\n",
+        logged = stats.logged_index(["2026-12-01T00:01:40Z\tarr\t15\ta\t-\t-\t-\tadsb\n",
                                   "2026-12-01T00:03:20Z\tarr\t15\tb\t-\t-\t-\tadsb\n"])
         # rebuilt: a and b again (b's time a few seconds off), c at 250, which
         # the run at 300 had not detected yet, and d, new
@@ -184,14 +185,14 @@ class Update(Base):
         self.assertEqual(sum(self.doc("2026-12-01")["counts"]["adsb"]["arr"]["15"]), 4)
 
     def test_logged_has(self):
-        idx = cs.logged_index(["2026-12-01T00:10:00Z\tarr\t15\tabc\t-\t-\t-\tadsb\n",
+        idx = stats.logged_index(["2026-12-01T00:10:00Z\tarr\t15\tabc\t-\t-\t-\tadsb\n",
                                "2026-11-30T00:10:00Z\tdep\t33\tabc\t-\t-\t-\tadsb\n", "garbage\n"],
                               since=DAY0)
         self.assertEqual(idx, {("abc", "arr"): [DAY0 + 600]})
-        self.assertTrue(cs.logged_has(idx, DAY0 + 600 + cs.LOG_MATCH_S, "arr", "abc"))
-        self.assertFalse(cs.logged_has(idx, DAY0 + 601 + cs.LOG_MATCH_S, "arr", "abc"))
-        self.assertFalse(cs.logged_has(idx, DAY0 + 600, "dep", "abc"))
-        self.assertFalse(cs.logged_has(idx, DAY0 + 600, "arr", "def"))
+        self.assertTrue(stats.logged_has(idx, DAY0 + 600 + stats.LOG_MATCH_S, "arr", "abc"))
+        self.assertFalse(stats.logged_has(idx, DAY0 + 601 + stats.LOG_MATCH_S, "arr", "abc"))
+        self.assertFalse(stats.logged_has(idx, DAY0 + 600, "dep", "abc"))
+        self.assertFalse(stats.logged_has(idx, DAY0 + 600, "arr", "def"))
         self.assertIsNone(cs.read_logged(os.path.join(self.tmp.name, "none.log"), DAY0))
 
     def test_a_day_file_not_readable_starts_again(self):
@@ -207,7 +208,7 @@ class DaysAndPrune(Base):
         os.makedirs(self.out, exist_ok=True)
         for d in days:
             with open(cs.stats_path(self.out, d), "w") as f:
-                json.dump(cs.stats_new(d), f)
+                json.dump(stats.stats_new(d), f)
 
     def test_days_json_and_prune(self):
         self.make("2026-12-01", "2026-12-10", "2026-12-11")
@@ -268,10 +269,10 @@ class Backfill(Base):
             sys.stdout = out
 
     def test_parse_movement_line(self):
-        self.assertEqual(cs.parse_movement_line("2026-12-01T00:00:10Z\tarr\t15\tabc\t-\t-\t-\n"),
+        self.assertEqual(stats.parse_movement_line("2026-12-01T00:00:10Z\tarr\t15\tabc\t-\t-\t-\n"),
                          (DAY0 + 10, "arr", "15", "abc", None, "adsb"))
-        self.assertIsNone(cs.parse_movement_line("2026-12-01\tarr\t15\tabc\t-\t-\t-\n"))
-        self.assertIsNone(cs.parse_movement_line("2026-12-01T00:00:10Z\tga\t15\tabc\t-\t-\t-\n"))
+        self.assertIsNone(stats.parse_movement_line("2026-12-01\tarr\t15\tabc\t-\t-\t-\n"))
+        self.assertIsNone(stats.parse_movement_line("2026-12-01T00:00:10Z\tga\t15\tabc\t-\t-\t-\n"))
 
     def test_writes_missing_days_and_force_replaces(self):
         self.assertEqual(self.backfill(False, DAY1 + 3600), 0)

@@ -69,7 +69,8 @@ class CheckConfig(unittest.TestCase):
         self.config()
         got = tg.check_config(self.now)
         self.assertEqual({lv for lv, _, _ in got}, {"OK"})
-        self.assertEqual([i for _, i, _ in got][:4], ["configuration", "common", "finals", "aircraft"])
+        self.assertEqual([i for _, i, _ in got][:len(tg.MODULES) + 2],
+                         ["configuration"] + [m + ".py" for m in tg.MODULES] + ["aircraft"])
         self.assertFalse(os.path.exists(os.path.join(self.d, "lib")))      # nothing written
 
     def test_finals_next_to_toganomon(self):
@@ -88,9 +89,9 @@ class CheckConfig(unittest.TestCase):
                         "airports": os.path.join(HERE, "..", "airports.json")}
         m.configure(m.parse_config(doc))
         got = {i: lv for lv, i, _ in m.check_config(self.now)}
-        self.assertEqual(got["finals"], "ERROR")
+        self.assertEqual(got["finals.py"], "ERROR")
         self.config()
-        self.assertEqual(self.levels()["finals"], "OK")
+        self.assertEqual(self.levels()["finals.py"], "OK")
 
     def test_lone_script_says_what_to_copy(self):
         # Run as a script with no module beside it: stops at once, saying so.
@@ -126,7 +127,7 @@ class CheckConfig(unittest.TestCase):
         m.configure(m.parse_config(doc))
         got = {i: (lv, msg) for lv, i, msg in m.check_config(self.now)}
         for name in tg.MODULES:
-            self.assertEqual(got[name], ("OK", os.path.join(lib, name + ".py")))
+            self.assertEqual(got[name + ".py"], ("OK", os.path.join(lib, name + ".py")))
 
     def test_stale_or_missing_aircraft(self):
         self.config()
