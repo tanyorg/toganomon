@@ -14,6 +14,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, ".."))
 import finals  # noqa: E402
 
+sys.path.insert(0, os.path.join(HERE, ".."))     # the modules toganomon.py imports
 spec = importlib.util.spec_from_file_location("toganomon", os.path.join(HERE, "..", "toganomon.py"))
 tg = importlib.util.module_from_spec(spec)
 sys.modules["toganomon"] = tg         # as when imported: update_finals passes itself on
@@ -22,17 +23,28 @@ sys.modules["toganomon"] = tg         # as when imported: update_finals passes i
 @contextlib.contextmanager
 def paths(tmp, history=""):
     """The traces and the history (tmp/history/) of a test run in tmp."""
-    old = tg.TRACES_DIR, tg.GA_HISTORY, tg.GA_OUT
+    old = tg.airport.TRACES_DIR, tg.GA_HISTORY, tg.GA_OUT
     os.makedirs(os.path.join(tmp, history), exist_ok=True)
-    tg.TRACES_DIR, tg.GA_HISTORY, tg.GA_OUT = tmp, os.path.join(tmp, history, "go_arounds.json"), None
+    tg.airport.TRACES_DIR, tg.GA_HISTORY, tg.GA_OUT = tmp, os.path.join(tmp, history, "go_arounds.json"), None
     try:
         yield
     finally:
-        tg.TRACES_DIR, tg.GA_HISTORY, tg.GA_OUT = old
+        tg.airport.TRACES_DIR, tg.GA_HISTORY, tg.GA_OUT = old
 spec.loader.exec_module(tg)
+import common  # noqa: E402
+import tracks  # noqa: E402
 with open(os.path.join(HERE, "..", "examples", "rjff.toml"), "rb") as _f:
-    tg.configure(tg.parse_config(tomllib.load(_f)))
-RW = tg.RUNWAYS[0]
+    RJFF = tg.parse_config(tomllib.load(_f))
+tg.configure(RJFF)
+
+
+def setUpModule():
+    # Every test file loads its own copy of toganomon.py, but they share
+    # its modules (airport, stats): configure again before this file's tests.
+    tg.configure(RJFF)
+
+
+RW = tg.airport.RUNWAYS[0]
 HALF_KM = (RW["length_m"] or 3000) / 2000.0
 T0 = 1_800_000_000.0
 
@@ -615,7 +627,7 @@ class SummaryFrom(unittest.TestCase):
         self.assertEqual((sm["arrivals"], sm["departures"], sm["arrivals_mlat"], sm["departures_mlat"]), (1, 1, 1, 0))
         self.assertEqual((sm["go_arounds"], sm["last_go_around"]), (1, {"t": T0 + 100, "flight": "XYZ1"}))
         self.assertEqual((sm["runway"], sm["runway_t"], sm["total"], sm["with_pos"]), ("16", T0 + 3000, 2, 1))
-        self.assertEqual(tg.public_movements_from(evs, now), {"now": now, "window_s": tg.WINDOW_S, "movements": evs})
+        self.assertEqual(tg.public_movements_from(evs, now), {"now": now, "window_s": common.WINDOW_S, "movements": evs})
 
 
 class FinalsHistory(unittest.TestCase):
@@ -683,10 +695,10 @@ class StatsAndTracks(unittest.TestCase):
                             {"outcome": "go_around", "hex": "def", "t": T0 + 400, "gate_t": None},
                             {"outcome": "landed", "hex": "abc", "t": T0 + 1000, "gate_t": T0 + 950}],
                  "go_arounds": [{"hex": "zzz", "t": T0}]}
-        self.assertEqual(tg.finals_track_marks(state),
+        self.assertEqual(tracks.finals_track_marks(state),
                          [{"hex": "abc", "t": T0 + 120, "arr_t": T0 + 60, "missed": None},
                           {"hex": "def", "t": T0 + 400, "arr_t": None, "missed": True}])
-        self.assertEqual(tg.finals_track_marks({"go_arounds": [{"hex": "zzz", "t": T0}]}), [])
+        self.assertEqual(tracks.finals_track_marks({"go_arounds": [{"hex": "zzz", "t": T0}]}), [])
 
 
 class LiveWindow(unittest.TestCase):
@@ -867,8 +879,8 @@ class Episodes(unittest.TestCase):
         r = math.radians(RW["true_track"])
         other = dict(RW, ends=("16X", "34X"), lat=RW["lat"] - 1.2 * math.sin(r) / 111.2,
                      lon=RW["lon"] + 1.2 * math.cos(r) / (111.2 * math.cos(math.radians(RW["lat"]))))
-        saved = list(tg.RUNWAYS)
-        tg.RUNWAYS.insert(0, other)                 # listed first, as 24R at RJBB
+        saved = list(tg.airport.RUNWAYS)
+        tg.airport.RUNWAYS.insert(0, other)                 # listed first, as 24R at RJBB
         try:
             pts, k = [], 13.0
             for i in range(40):
@@ -877,7 +889,7 @@ class Episodes(unittest.TestCase):
                 k -= 0.33
             e, = eps_of(pts + [pt(205, 0.5, "ground", gs=40)])
         finally:
-            tg.RUNWAYS[:] = saved
+            tg.airport.RUNWAYS[:] = saved
         self.assertEqual((e["outcome"], e["rwy"]), ("landed", "16"))
 
     def test_low_crossing_far_out_is_no_final(self):

@@ -6,11 +6,13 @@ import importlib.util
 import os
 import re
 import subprocess
+import sys
 import tomllib
 import unittest
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 ENTRY = os.path.join(ROOT, "docker", "entrypoint.sh")
+sys.path.insert(0, ROOT)     # the modules toganomon.py imports
 spec = importlib.util.spec_from_file_location("toganomon_ep", os.path.join(ROOT, "toganomon.py"))
 toganomon = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(toganomon)

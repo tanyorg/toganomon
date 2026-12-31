@@ -47,6 +47,8 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
+sys.path.insert(0, HERE)
+import legacy012  # noqa: E402  (0.12's go-arounds, for the reports)
 
 MIN_PASSES = 30          # fewer: keep the entry's track and centre
 WINDOW_HEAD_S = 7200     # the first traces start mid-flight: skip this much
@@ -71,6 +73,8 @@ KEEP_FT = 6000           # ... and this far above it (or on the ground)
 
 def load_toganomon(path=None):
     path = path or os.path.join(ROOT, "toganomon.py")
+    if os.path.dirname(os.path.realpath(path)) not in sys.path:
+        sys.path.insert(0, os.path.dirname(os.path.realpath(path)))     # the modules it imports
     spec = importlib.util.spec_from_file_location("toganomon", path)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
@@ -136,7 +140,7 @@ def trim(tg, trace):
         lat, lon, alt = p[1], p[2], p[3]
         if not (isinstance(lat, (int, float)) and isinstance(lon, (int, float))):
             continue
-        if not (alt == "ground" or (isinstance(alt, (int, float)) and alt - tg.ELEVATION_FT <= KEEP_FT)):
+        if not (alt == "ground" or (isinstance(alt, (int, float)) and alt - tg.airport.ELEVATION_FT <= KEEP_FT)):
             continue
         if tg.arp_distance_km(lat, lon) > KEEP_KM:
             continue
@@ -173,7 +177,7 @@ def configure(tg, icao, entry):
 def parallel_km(tg, rw):
     """Distance from rw's centreline to the nearest parallel runway's, or None."""
     out = None
-    for other in tg.RUNWAYS:
+    for other in tg.airport.RUNWAYS:
         if other is rw:
             continue
         d = abs((other["true_track"] - rw["true_track"] + 90.0) % 180.0 - 90.0)
@@ -189,8 +193,8 @@ def collect_passes(tg, docs, into=None):
     runway]) and return it: the low ones (LOW_PASS_FT and the take-off and
     landing rolls) and up to PASS_FT. Beside a parallel runway only up to
     half way to it."""
-    into = into or [{LOW_PASS_FT: [], PASS_FT: []} for _ in tg.RUNWAYS]
-    for rw, acc in zip(tg.RUNWAYS, into):
+    into = into or [{LOW_PASS_FT: [], PASS_FT: []} for _ in tg.airport.RUNWAYS]
+    for rw, acc in zip(tg.airport.RUNWAYS, into):
         par = parallel_km(tg, rw)
         cross_km = PASS_CROSS_KM if par is None else min(PASS_CROSS_KM, par / 2.0)
         for below in (LOW_PASS_FT, PASS_FT):
@@ -207,7 +211,7 @@ def summarize(tg, collected, min_passes=MIN_PASSES):
     41 and 56 degrees on two days with passes up to 1500 ft; the runway is
     at 51). With a receiver that does not hear that low, up to PASS_FT."""
     out = []
-    for rw, acc in zip(tg.RUNWAYS, collected):
+    for rw, acc in zip(tg.airport.RUNWAYS, collected):
         below = LOW_PASS_FT if len(acc[LOW_PASS_FT]) >= min_passes else PASS_FT
         passes = acc[below]
         r = {"ends": list(rw["ends"]), "passes": len(passes), "below_ft": below,
@@ -289,15 +293,15 @@ def replay(tg, docs, series, missed=None):
     state = {"movements": [], "missed": missed if missed is not None else []}
     for doc, t0, t1 in docs:
         q = qnh_at(series, (t0 + t1) / 2) if series else None
-        off = tg.qnh_offset_ft(q) - tg.ELEVATION_FT
+        off = tg.qnh_offset_ft(q) - tg.airport.ELEVATION_FT
         events = tg.detect_movements(doc, off)
         moves = state.setdefault("movements", [])
         for e in events:
             if not tg._same_pass(moves, doc["icao"], e[1], e[0]):
                 moves.append([e[0], e[1], e[2], doc["icao"]] + list(e[3:8]))
         if missed is not None:
-            for t, rwy, flight, gs, cat, info in tg.detect_missed(doc, off):
-                if not any(m[2] == doc["icao"] and abs(m[0] - t) <= tg.MA_MERGE_S for m in missed):
+            for t, rwy, flight, gs, cat, info in legacy012.detect_missed(tg, doc, off):
+                if not any(m[2] == doc["icao"] and abs(m[0] - t) <= legacy012.MA_MERGE_S for m in missed):
                     missed.append([t, rwy, doc["icao"], flight, gs, cat, info])
     state["movements"].sort(key=lambda m: m[0])
     return state["movements"]
@@ -315,7 +319,7 @@ def low_without_movement(tg, docs, moves, win):
             if not (isinstance(p, list) and len(p) > 3 and all(isinstance(v, (int, float)) for v in p[:4])):
                 continue
             t = doc["timestamp"] + p[0]
-            if win[0] <= t <= win[1] and p[3] - tg.ELEVATION_FT <= LOW_FT and tg.arp_distance_km(p[1], p[2]) <= LOW_KM:
+            if win[0] <= t <= win[1] and p[3] - tg.airport.ELEVATION_FT <= LOW_FT and tg.arp_distance_km(p[1], p[2]) <= LOW_KM:
                 out.append(doc["icao"])
                 break
     return sorted(out)
@@ -346,7 +350,7 @@ def second_approaches(tg, docs, win):
                 continue
             if not isinstance(p[3], (int, float)):
                 continue
-            agl = p[3] - tg.ELEVATION_FT
+            agl = p[3] - tg.airport.ELEVATION_FT
             if agl <= APPROACH_FT and on_final(tg, p):
                 if low is not None and peak is not None and peak - low[1] >= CLIMB_BETWEEN_FT:
                     slow = isinstance(low[2][4], (int, float)) and low[2][4] < tg.GA_MIN_GS_KT
@@ -373,7 +377,7 @@ def on_final(tg, p):
     centre and the gate's width across it. Not a circle around the ARP: that
     takes in the traffic of airports nearby (LaGuardia is 13 km from JFK,
     Hawthorne 5 km from LAX)."""
-    for rw in tg.RUNWAYS:
+    for rw in tg.airport.RUNWAYS:
         along, cross = tg.runway_frame(p[1], p[2], rw)
         if abs(along) <= APPROACH_KM and abs(cross) <= rw["gate_cross_km"]:
             return True
@@ -381,7 +385,7 @@ def on_final(tg, p):
 
 
 def in_any_gate(tg, p):
-    for rw in tg.RUNWAYS:
+    for rw in tg.airport.RUNWAYS:
         along, cross = tg.runway_frame(p[1], p[2], rw)
         if abs(along) <= rw["gate_along_km"] and abs(cross) <= rw["gate_cross_km"]:
             return True
@@ -523,7 +527,7 @@ def tune(icao, traces, metar=None, airports=None, answer=None, min_passes=MIN_PA
                 if tg.move_src(m) == "mlat":
                     mlat[m[1]] += 1
         day = {"dir": d, "label": iso(win[0])[:10], "window": win, "traces": len(docs), "counts": counts, "mlat": mlat,
-               "go_arounds": [g for g in tg.find_go_arounds(moves, missed) if win[0] <= g["t"] <= win[1]],
+               "go_arounds": [g for g in legacy012.find_go_arounds(tg, moves, missed) if win[0] <= g["t"] <= win[1]],
                "low": low_without_movement(tg, docs, moves, win)}
         # a second approach is "found" when a go-around of the same aircraft is within 10 minutes of it
         day["second"] = [dict(s, found=any(g["hex"] == s["hex"] and abs(g["t"] - s["t"]) <= 600

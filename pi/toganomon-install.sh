@@ -96,10 +96,18 @@ fi
 
 # ---- Programs, user, directories ----------------------------------------
 
-install -m 0755 toganomon.py fetch_wx.py /usr/local/bin/
-install -m 0644 finals.py /usr/local/bin/        # imported by toganomon.py from its own directory
+# The programs and the modules toganomon.py imports live together in
+# /usr/local/lib/toganomon; /usr/local/bin has links to the two programs.
+install -d -m 0755 /usr/local/lib/toganomon
+install -m 0644 ./*.py /usr/local/lib/toganomon/
+chmod 0755 /usr/local/lib/toganomon/toganomon.py /usr/local/lib/toganomon/fetch_wx.py
+ln -sf /usr/local/lib/toganomon/toganomon.py /usr/local/bin/toganomon.py
+ln -sf /usr/local/lib/toganomon/fetch_wx.py /usr/local/bin/fetch_wx.py
+if [ -f /usr/local/bin/finals.py ] && [ ! -L /usr/local/bin/finals.py ]; then
+    rm -f /usr/local/bin/finals.py   # where 1.0.0-dev put it
+fi
 install -D -m 0644 airports.json /usr/local/share/toganomon/airports.json
-say "installed toganomon.py, finals.py, fetch_wx.py, airports.json"
+say "installed $(cd /usr/local/lib/toganomon && echo *.py) in /usr/local/lib/toganomon (toganomon.py and fetch_wx.py linked from /usr/local/bin), airports.json"
 
 if id toganomon >/dev/null 2>&1; then
     say "user toganomon is there"

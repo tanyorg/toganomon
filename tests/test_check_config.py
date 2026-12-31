@@ -9,10 +9,12 @@ import os
 import stat
 import tempfile
 import time
+import sys
 import tomllib
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, ".."))     # the modules toganomon.py imports
 spec = importlib.util.spec_from_file_location("toganomon_cc", os.path.join(HERE, "..", "toganomon.py"))
 tg = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(tg)
@@ -67,7 +69,8 @@ class CheckConfig(unittest.TestCase):
         self.config()
         got = tg.check_config(self.now)
         self.assertEqual({lv for lv, _, _ in got}, {"OK"})
-        self.assertEqual([i for _, i, _ in got][:4], ["configuration", "finals", "aircraft", "traces"])
+        self.assertEqual([i for _, i, _ in got][:len(tg.MODULES) + 2],
+                         ["configuration"] + [m + ".py" for m in tg.MODULES] + ["aircraft"])
         self.assertFalse(os.path.exists(os.path.join(self.d, "lib")))      # nothing written
 
     def test_finals_next_to_toganomon(self):
@@ -86,9 +89,45 @@ class CheckConfig(unittest.TestCase):
                         "airports": os.path.join(HERE, "..", "airports.json")}
         m.configure(m.parse_config(doc))
         got = {i: lv for lv, i, _ in m.check_config(self.now)}
-        self.assertEqual(got["finals"], "ERROR")
+        self.assertEqual(got["finals.py"], "ERROR")
         self.config()
-        self.assertEqual(self.levels()["finals"], "OK")
+        self.assertEqual(self.levels()["finals.py"], "OK")
+
+    def test_lone_script_says_what_to_copy(self):
+        # Run as a script with no module beside it: stops at once, saying so.
+        import subprocess
+        lone = os.path.join(self.d, "lone2")
+        os.makedirs(lone)
+        with open(os.path.join(HERE, "..", "toganomon.py")) as f, open(os.path.join(lone, "toganomon.py"), "w") as g:
+            g.write(f.read())
+        r = subprocess.run([sys.executable, "-I", os.path.join(lone, "toganomon.py"), "--check-config"],
+                           capture_output=True, text=True, cwd=self.d)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("cannot import common", r.stderr)
+        self.assertIn("copy all of toganomon's .py files into " + os.path.realpath(lone), r.stderr)
+
+    def test_modules_through_a_link(self):
+        # Installed as on a Pi: the files in a lib directory, a link to
+        # toganomon.py elsewhere; the modules are found beside the real file.
+        lib, bindir = os.path.join(self.d, "lib-tg"), os.path.join(self.d, "bin")
+        os.makedirs(lib)
+        os.makedirs(bindir)
+        for name in ("toganomon",) + tg.MODULES:
+            with open(os.path.join(HERE, "..", name + ".py")) as f, open(os.path.join(lib, name + ".py"), "w") as g:
+                g.write(f.read())
+        os.symlink(os.path.join(lib, "toganomon.py"), os.path.join(bindir, "toganomon.py"))
+        sp = importlib.util.spec_from_file_location("toganomon_link", os.path.join(bindir, "toganomon.py"))
+        m = importlib.util.module_from_spec(sp)
+        sp.loader.exec_module(m)
+        with open(os.path.join(HERE, "..", "examples", "rjff.toml"), "rb") as f:
+            doc = tomllib.load(f)
+        doc["paths"] = {"aircraft": os.path.join(self.d, "run", "aircraft.json"),
+                        "traces": os.path.join(self.d, "run", "traces"),
+                        "airports": os.path.join(HERE, "..", "airports.json")}
+        m.configure(m.parse_config(doc))
+        got = {i: (lv, msg) for lv, i, msg in m.check_config(self.now)}
+        for name in tg.MODULES:
+            self.assertEqual(got[name + ".py"], ("OK", os.path.join(lib, name + ".py")))
 
     def test_stale_or_missing_aircraft(self):
         self.config()

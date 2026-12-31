@@ -77,6 +77,11 @@ def single_runway_airports(d):
 
 
 class Tune(unittest.TestCase):
+    def setUp(self):
+        # The test traces are drawn on RJFF's runway as configured; every copy
+        # of toganomon shares airport.py, which a tune run reconfigures.
+        tm.cs.configure(tm.RJFF)
+
     def run_tune(self, docs, **kw):
         with tempfile.TemporaryDirectory() as d:
             write_traces(d, docs)
@@ -97,10 +102,12 @@ class Tune(unittest.TestCase):
             new, _, res = self.run_tune(day(cross=0.4), airports=single_runway_airports(a))
         self.assertEqual(res["results"][0]["offset_km"], 0.4)
         # measured again against the recommended entry: on the centreline
+        tm.cs.configure(tm.RJFF)
+        traces = day(cross=0.4)                 # drawn on RJFF's runway, as the first time
         tg = tt.load_toganomon()
         tt.configure(tg, "RJFF", new["runways"] and new)
         with tempfile.TemporaryDirectory() as d:
-            write_traces(d, day(cross=0.4))
+            write_traces(d, traces)
             again, = tt.measure(tg, tt.load_docs(tg, tt.trace_files(d)))
         self.assertAlmostEqual(again["offset_km"], 0.0, delta=0.02)
 
@@ -229,8 +236,8 @@ class Tune(unittest.TestCase):
                 for i in range(20)]
         taxi = [[float(i), *tm.gate_point(0, -1.0 + 0.15 * i, 0.0, 0, tm.H16, 0)[1:3], "ground", 20.0, tm.H16]
                 for i in range(20)]
-        self.assertEqual(len(tg.runway_passes({"timestamp": T0, "trace": roll}, tg.RUNWAYS[0], 500)), 1)
-        self.assertEqual(tg.runway_passes({"timestamp": T0, "trace": taxi}, tg.RUNWAYS[0], 500), [])
+        self.assertEqual(len(tg.runway_passes({"timestamp": T0, "trace": roll}, tg.airport.RUNWAYS[0], 500)), 1)
+        self.assertEqual(tg.runway_passes({"timestamp": T0, "trace": taxi}, tg.airport.RUNWAYS[0], 500), [])
 
     def test_parallel_runways_keep_their_own_traffic(self):
         # RJFF's gate split into two parallel runways 1.7 km apart, traffic on both
@@ -301,7 +308,7 @@ class Tune(unittest.TestCase):
     def test_shifted_is_runway_frame_cross(self):
         tg = tt.load_toganomon()
         tt.configure(tg, "RJFF", tg.load_airports()["RJFF"])
-        rw = tg.RUNWAYS[0]
+        rw = tg.airport.RUNWAYS[0]
         lat, lon = tt.shifted([rw["lat"], rw["lon"]], rw["true_track"], 0.5)
         along, cross = tg.runway_frame(lat, lon)
         self.assertAlmostEqual(along, 0.0, places=3)

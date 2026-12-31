@@ -29,6 +29,8 @@ numbers, counts and percentiles only, never positions.
 import math
 import statistics
 
+import airport
+
 GAP_S = 60                  # no point for this long: the aircraft is lost
 LOOK_S = 180                # a final lost low and not seen climbing this long: landed
                             # (replays: the go-arounds are the same from 120 to 600 s; at 60 s
@@ -55,8 +57,8 @@ def percentile(vals, pct):
 def past_threshold_km(tg, p, rwy):
     """km of trace point p past the landing threshold of runway end rwy
     (negative: before it), on the runway's centre line."""
-    rw = tg.runway_of(rwy)
-    along, _ = tg.runway_frame(p[1], p[2], rw)
+    rw = airport.runway_of(rwy)
+    along, _ = airport.runway_frame(p[1], p[2], rw)
     half = (rw["length_m"] or 3000) / 2000.0
     return along + half if rwy == rw["ends"][0] else -along + half
 
@@ -174,7 +176,7 @@ LOST_BELOW_FT = 600         # lost further below the glide path than this: not l
 def end_frame(tg, p, rw, end):
     """(km before the threshold of runway end `end` (negative: past it),
     |cross| km, heading towards the runway) of trace point p."""
-    along, cross = tg.runway_frame(p[1], p[2], rw)
+    along, cross = airport.runway_frame(p[1], p[2], rw)
     half = (rw["length_m"] or 3000) / 2000.0
     first = end == rw["ends"][0]
     before = -(along + half) if first else along - half
@@ -184,7 +186,7 @@ def end_frame(tg, p, rw, end):
 
 def gate_km(tg, rwy):
     """How far before the threshold of runway end rwy its gate reaches."""
-    rw = tg.runway_of(rwy)
+    rw = airport.runway_of(rwy)
     return rw["gate_along_km"] - (rw["length_m"] or 3000) / 2000.0
 
 
@@ -206,7 +208,7 @@ def in_band(tg, p, ft, angles=None):
     out = []
     if not isinstance(p[5], (int, float)):
         return out
-    for rw in tg.RUNWAYS:
+    for rw in airport.RUNWAYS:
         for end in rw["ends"]:
             before, cross, hdg = end_frame(tg, p, rw, end)
             length_km = (rw["length_m"] or 3000) / 1000.0
@@ -215,7 +217,7 @@ def in_band(tg, p, ft, angles=None):
             if cross > max(rw["gate_cross_km"], BAND_SPLAY * before):
                 continue
             g = glide_ft(before, (angles or {}).get(end))
-            if not g - LOST_BELOW_FT <= ft <= g + BAND_ABOVE_FT or tg._angdiff(p[5], hdg) > BAND_TRACK_DEG:
+            if not g - LOST_BELOW_FT <= ft <= g + BAND_ABOVE_FT or airport._angdiff(p[5], hdg) > BAND_TRACK_DEG:
                 continue
             out.append((cross, end, before))
     return [(end, before) for _, end, before in sorted(out)]
@@ -238,8 +240,8 @@ def episodes(tg, doc, off, now=None, look_s=LOOK_S, gap_s=GAP_S, angles=None):
     ts = doc.get("timestamp")
     if not _num(ts):
         return []
-    pts = [p for p in tg.fill_tracks(doc.get("trace"))
-           if isinstance(p, list) and len(p) > 5 and _num(p[0]) and not tg.is_mlat(p)
+    pts = [p for p in airport.fill_tracks(doc.get("trace"))
+           if isinstance(p, list) and len(p) > 5 and _num(p[0]) and not airport.is_mlat(p)
            and _num(p[1]) and _num(p[2]) and (p[3] == "ground" or _num(p[3]))]
     hx = doc.get("icao")
     out, ep, run, flight, cat = [], None, None, None, None
@@ -255,11 +257,11 @@ def episodes(tg, doc, off, now=None, look_s=LOOK_S, gap_s=GAP_S, angles=None):
     while i < len(pts):
         p = pts[i]
         t = ts + p[0]
-        flight = tg._flight(p) or flight
-        cat = tg._category(p) or cat
+        flight = airport._flight(p) or flight
+        cat = airport._category(p) or cat
         ground = p[3] == "ground"
         ft = 0.0 if ground else p[3] + off
-        gs = tg._gs(p)
+        gs = airport._gs(p)
         gap = prev is not None and p[0] - prev[0] > gap_s
         recent = [] if gap or ground else [r for r in recent if t - r[0] <= tg.MA_DESCENT_S]
         if not ground:
@@ -286,7 +288,7 @@ def episodes(tg, doc, off, now=None, look_s=LOOK_S, gap_s=GAP_S, angles=None):
                 else:
                     # a short gap on the way down: go on, but if it spans the
                     # threshold low, the touchdown zone went unseen
-                    rw = tg.runway_of(ep["rwy"])
+                    rw = airport.runway_of(ep["rwy"])
                     if end_frame(tg, prev, rw, ep["rwy"])[0] > 0 >= end_frame(tg, p, rw, ep["rwy"])[0] \
                             and lost_ft <= tg.GATE_ARR_ALT_FT:
                         ep["unseen_td"] = True
@@ -396,9 +398,9 @@ def episodes(tg, doc, off, now=None, look_s=LOOK_S, gap_s=GAP_S, angles=None):
 def parallel(tg, a, b):
     """True for two runway ends landed on in the same direction (within 10 degrees)."""
     def hdg(end):
-        rw = tg.runway_of(end)
+        rw = airport.runway_of(end)
         return rw["true_track"] if end == rw["ends"][0] else rw["true_track"] + 180.0
-    return a != b and tg._angdiff(hdg(a), hdg(b)) <= 10.0
+    return a != b and airport._angdiff(hdg(a), hdg(b)) <= 10.0
 
 
 def lost_outcome(tg, p, ft, rwy, deg=None):
@@ -409,7 +411,7 @@ def lost_outcome(tg, p, ft, rwy, deg=None):
     an arrival); left when it was lost before it (reception lost on the
     final, not a landing) or far below the glide path (coming down
     somewhere else, e.g. a helicopter to a heliport under the final)."""
-    rw = tg.runway_of(rwy)
+    rw = airport.runway_of(rwy)
     km = end_frame(tg, p, rw, rwy)[0]
     if ft < glide_ft(km, deg) - LOST_BELOW_FT:
         return "left", "lost_below_path"
@@ -527,8 +529,8 @@ def gate_time(tg, doc, e, off):
     ts = doc.get("timestamp")
     if not _num(ts):
         return None
-    for p in tg.fill_tracks(doc.get("trace")):
-        if not (isinstance(p, list) and p and _num(p[0])) or tg.is_mlat(p):
+    for p in airport.fill_tracks(doc.get("trace")):
+        if not (isinstance(p, list) and p and _num(p[0])) or airport.is_mlat(p):
             continue
         t = ts + p[0]
         if t < e["start"] - 5:
@@ -616,12 +618,12 @@ def approach_angle(tg, doc, e, off):
     final (first band point nearer than DRIFT_LONG_KM) or a height is missing."""
     if e.get("outcome") != "landed":
         return None
-    ts, rw = doc.get("timestamp"), tg.runway_of(e["rwy"])
+    ts, rw = doc.get("timestamp"), airport.runway_of(e["rwy"])
     if not _num(ts) or rw is None:
         return None
     seg = [(end_frame(tg, p, rw, e["rwy"])[0], p[3] + off) for p in doc.get("trace") or []
            if isinstance(p, list) and len(p) > 5 and _num(p[0]) and _num(p[1]) and _num(p[2])
-           and _num(p[3]) and not tg.is_mlat(p) and e["start"] - 5 <= ts + p[0] <= e["t"] + 1]
+           and _num(p[3]) and not airport.is_mlat(p) and e["start"] - 5 <= ts + p[0] <= e["t"] + 1]
     if not seg or seg[0][0] < DRIFT_LONG_KM:
         return None
     out = []
