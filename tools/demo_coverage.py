@@ -22,6 +22,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import toganomon as tg  # noqa: E402
+import tracks  # noqa: E402
 
 CORRIDOR_KM = 12.0
 STEP_KM = 0.5
@@ -37,7 +38,7 @@ def track_path(records):
         fr = rec.get("frame")
         pts = sorted((p for p in rec.get("p") or [] if isinstance(p, list) and len(p) >= 7 and p[6] != 1
                       and all(tg._isnum(v) for v in p[:3])), key=lambda p: p[0])
-        xy = [tg.frame_to_en(p[1], p[2], fr) for p in pts]
+        xy = [tracks.frame_to_en(p[1], p[2], fr) for p in pts]
         for (e0, n0), (e1, n1) in zip(xy, xy[1:]):
             steps = max(1, math.ceil(math.hypot(e1 - e0, n1 - n0) / STEP_KM))
             out += [(e0 + (e1 - e0) * s / steps, n0 + (n1 - n0) * s / steps) for s in range(steps)]
@@ -48,7 +49,7 @@ def track_path(records):
 def corridor_cells(cells, path, corridor_km):
     """The rows of cells (coverage.json) whose centre is within corridor_km
     of a point of path."""
-    km = tg.COV_CELL_KM
+    km = tracks.COV_CELL_KM
     near = set()
     reach = math.ceil(corridor_km / km) + 1
     for e, n in path:
@@ -79,8 +80,8 @@ def main():
     data = json.loads(m.group(2))
     with open(a.coverage, encoding="utf-8") as f:
         cov = json.load(f)
-    if cov.get("v") != tg.COV_VERSION or not isinstance(cov.get("cells"), list):
-        sys.exit(f"coverage.json is not version {tg.COV_VERSION}")
+    if cov.get("v") != tracks.COV_VERSION or not isinstance(cov.get("cells"), list):
+        sys.exit(f"coverage.json is not version {tracks.COV_VERSION}")
     tg.airport.ARP_LAT, tg.airport.ARP_LON = cov["params"]["arp"]
     cells = corridor_cells(cov["cells"], track_path(data.get("records") or []), a.corridor_km)
     data["coverage"] = dict(cov, cells=cells, note=a.note)

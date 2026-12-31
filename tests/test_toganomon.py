@@ -24,6 +24,7 @@ sys.path.insert(0, os.path.join(HERE, ".."))     # the modules toganomon.py impo
 spec = importlib.util.spec_from_file_location("toganomon", os.path.join(HERE, "..", "toganomon.py"))
 cs = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(cs)
+import common  # noqa: E402
 sys.modules["toganomon"] = cs
 sys.path.insert(0, os.path.join(HERE, ".."))
 import finals  # noqa: E402
@@ -116,10 +117,10 @@ class Update(unittest.TestCase):
     def test_prunes_after_24h(self):
         st = cs.load_state("/nonexistent", T0)
         cs.update(st, snap(T0, {"hex": "aaaaaa", "seen": 0, "lat": 1, "lon": 1, "seen_pos": 0}))
-        cs.update(st, snap(T0 + cs.WINDOW_S - 1, {"hex": "bbbbbb", "seen": 0}))
-        self.assertEqual(summary(st, T0 + cs.WINDOW_S - 1)["total"], 2)
-        cs.update(st, snap(T0 + cs.WINDOW_S + 1, {"hex": "bbbbbb", "seen": 0}))
-        s = summary(st, T0 + cs.WINDOW_S + 1)
+        cs.update(st, snap(T0 + common.WINDOW_S - 1, {"hex": "bbbbbb", "seen": 0}))
+        self.assertEqual(summary(st, T0 + common.WINDOW_S - 1)["total"], 2)
+        cs.update(st, snap(T0 + common.WINDOW_S + 1, {"hex": "bbbbbb", "seen": 0}))
+        s = summary(st, T0 + common.WINDOW_S + 1)
         self.assertEqual((s["total"], s["with_pos"]), (1, 0))
 
     def test_position_seen_earlier_in_window_still_counts(self):
@@ -288,8 +289,8 @@ class Movements(unittest.TestCase):
         s = summary(st, T0 + 3600)
         self.assertEqual((s["arrivals"], s["departures"], s["runway"], s["runway_t"]), (2, 1, "34", T0 + 3600))
         self.assertEqual(s["runways"], {"arr": [], "dep": ["34"]})
-        cs.record_movements(st, "", [], T0 + cs.WINDOW_S + 100)
-        s = summary(st, T0 + cs.WINDOW_S + 100)
+        cs.record_movements(st, "", [], T0 + common.WINDOW_S + 100)
+        s = summary(st, T0 + common.WINDOW_S + 100)
         self.assertEqual((s["arrivals"], s["departures"]), (0, 1))
 
     def test_summary_without_movements(self):
@@ -579,7 +580,7 @@ class GoAround(unittest.TestCase):
         self.assertEqual((s["arrivals"], s["departures"]), (0, 0))
         self.assertEqual(s["runways"], {"arr": [], "dep": []})
         # gone after 24 hours
-        later = T0 + cs.WINDOW_S + 400
+        later = T0 + common.WINDOW_S + 400
         cs.record_movements(st, "", [], later)
         s = summary(st, later, events_of(st, later))
         self.assertEqual((s["go_arounds"], s["last_go_around"]), (0, None))
@@ -969,7 +970,7 @@ class History(unittest.TestCase):
 
         def no_read(hx):
             raise AssertionError("trace read after WINDOW_S")
-        cs.update_history(h, st, T0 + 600 + cs.TRACK_AFTER_S + cs.WINDOW_S + 1, None, no_read)
+        cs.update_history(h, st, T0 + 600 + cs.TRACK_AFTER_S + common.WINDOW_S + 1, None, no_read)
         self.assertEqual((h[0]["track"], h[0]["track_full"]), (track, False))
 
     def test_second_go_around(self):
@@ -1131,7 +1132,7 @@ class MovementsOut(unittest.TestCase):
             cs.update_airframes(st, d)
             self.assertEqual(st["airframes"], {"8681b7": ["JA73NR", "B738"], "87cde5": ["58-1219", "KC2"]})
             doc = cs.public_movements_from(events_of(st, T0 + 1000), T0 + 1000)
-        self.assertEqual(doc["window_s"], cs.WINDOW_S)
+        self.assertEqual(doc["window_s"], common.WINDOW_S)
         m = doc["movements"]
         # the go-around's arrival and climb are one "ga" row at its time
         self.assertEqual([(x["t"], x["kind"]) for x in m], [(T0 + 900, "dep"), (T0 + 600, "arr"), (T0 + 120, "ga")])
@@ -1171,7 +1172,7 @@ class MovementsOut(unittest.TestCase):
         self.assertEqual(st["airframes"], {"8681b7": ["kept", "B738"]})
 
     def test_window_and_no_history(self):
-        now = T0 + cs.WINDOW_S + 300
+        now = T0 + common.WINDOW_S + 300
         doc = cs.public_movements_from(events_of(self.state(), now), now)
         self.assertEqual([x["t"] for x in doc["movements"]], [T0 + 900, T0 + 600])
         self.assertEqual(cs.public_movements_from(events_of({}, T0), T0)["movements"], [])

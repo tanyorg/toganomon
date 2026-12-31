@@ -31,6 +31,8 @@ def paths(tmp, history=""):
     finally:
         tg.airport.TRACES_DIR, tg.GA_HISTORY, tg.GA_OUT = old
 spec.loader.exec_module(tg)
+import common  # noqa: E402
+import tracks  # noqa: E402
 with open(os.path.join(HERE, "..", "examples", "rjff.toml"), "rb") as _f:
     RJFF = tg.parse_config(tomllib.load(_f))
 tg.configure(RJFF)
@@ -625,7 +627,7 @@ class SummaryFrom(unittest.TestCase):
         self.assertEqual((sm["arrivals"], sm["departures"], sm["arrivals_mlat"], sm["departures_mlat"]), (1, 1, 1, 0))
         self.assertEqual((sm["go_arounds"], sm["last_go_around"]), (1, {"t": T0 + 100, "flight": "XYZ1"}))
         self.assertEqual((sm["runway"], sm["runway_t"], sm["total"], sm["with_pos"]), ("16", T0 + 3000, 2, 1))
-        self.assertEqual(tg.public_movements_from(evs, now), {"now": now, "window_s": tg.WINDOW_S, "movements": evs})
+        self.assertEqual(tg.public_movements_from(evs, now), {"now": now, "window_s": common.WINDOW_S, "movements": evs})
 
 
 class FinalsHistory(unittest.TestCase):
@@ -693,10 +695,10 @@ class StatsAndTracks(unittest.TestCase):
                             {"outcome": "go_around", "hex": "def", "t": T0 + 400, "gate_t": None},
                             {"outcome": "landed", "hex": "abc", "t": T0 + 1000, "gate_t": T0 + 950}],
                  "go_arounds": [{"hex": "zzz", "t": T0}]}
-        self.assertEqual(tg.finals_track_marks(state),
+        self.assertEqual(tracks.finals_track_marks(state),
                          [{"hex": "abc", "t": T0 + 120, "arr_t": T0 + 60, "missed": None},
                           {"hex": "def", "t": T0 + 400, "arr_t": None, "missed": True}])
-        self.assertEqual(tg.finals_track_marks({"go_arounds": [{"hex": "zzz", "t": T0}]}), [])
+        self.assertEqual(tracks.finals_track_marks({"go_arounds": [{"hex": "zzz", "t": T0}]}), [])
 
 
 class LiveWindow(unittest.TestCase):

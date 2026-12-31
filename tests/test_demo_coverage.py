@@ -49,7 +49,7 @@ class TestPage(unittest.TestCase):
                 "records": [rec([(0, 0.0, 500), (60, 10.0, 500)])]}
         page = ('<script>var s = \'<script type="application/json" id="t3-data">${data}<\\/script>\';\n</script>\n'
                 f'<script type="application/json" id="t3-data">{json.dumps(data)}</script>\n<script>boot</script>\n')
-        cov = {"v": dc.tg.COV_VERSION, "t": 1, "params": {"arp": ARP}, "days": ["2026-12-01", "2026-12-03"],
+        cov = {"v": dc.tracks.COV_VERSION, "t": 1, "params": {"arp": ARP}, "days": ["2026-12-01", "2026-12-03"],
                "n_days": 3, "complete": True, "cells": [[0, 2, 0, 10, 5, 3], [20, 20, 0, 10, 5, 3]]}
         with tempfile.TemporaryDirectory() as d:
             src, out, cf = (os.path.join(d, n) for n in ("in.html", "out.html", "coverage.json"))

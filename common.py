@@ -9,6 +9,8 @@ import re
 import tempfile
 import zlib
 
+# The state keeps the last WINDOW_S of aircraft, movements and finals.
+WINDOW_S = 24 * 3600
 # readsb's hex: 24-bit address, ~ for a non-ICAO one. Anything else never
 # becomes part of a file name.
 HEX_RE = re.compile(r"~?[0-9a-f]{6}")

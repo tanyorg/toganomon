@@ -18,6 +18,8 @@ sys.path.insert(0, os.path.join(HERE, ".."))     # the modules toganomon.py impo
 spec = importlib.util.spec_from_file_location("toganomon_tracks", os.path.join(HERE, "..", "toganomon.py"))
 cs = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(cs)
+import common  # noqa: E402
+import tracks  # noqa: E402
 
 
 def run(state, now, out_dir, done, qnh=None, loader=None, recent=None):
@@ -50,7 +52,7 @@ def latlon(along_km, cross_km, track=TRUE_TRACK):
     ux, uy = math.sin(math.radians(track)), math.cos(math.radians(track))
     x = along_km * ux + cross_km * uy
     y = along_km * uy - cross_km * ux
-    return LAT0 + y / cs.KM_PER_DEG, LON0 + x / (cs.KM_PER_DEG * math.cos(math.radians(LAT0)))
+    return LAT0 + y / cs.airport.KM_PER_DEG, LON0 + x / (cs.airport.KM_PER_DEG * math.cos(math.radians(LAT0)))
 
 
 def trace(points, t_base=T - 3600):
@@ -77,7 +79,7 @@ class Base(unittest.TestCase):
         self.tmp.cleanup()
 
     def lines(self):
-        path = cs.track_day_file(self.out, T)
+        path = tracks.track_day_file(self.out, T)
         with open(path) as f:
             return [json.loads(x) for x in f]
 
@@ -88,7 +90,7 @@ class TestCut(Base):
         # the first end's frame; saved along must increase.
         doc = trace([(T - 120, 8.0, 0.5, 2000), (T - 60, 4.0, 0.5, 1000), (T, 1.0, 0.0, "ground")])
         m = [T, "arr", "33", "abc123", "ABC123", 140, "A3", True, "adsb"]
-        t0, pts = cs.cut_track(doc, m, -100)
+        t0, pts = tracks.cut_track(doc, m, -100)
         self.assertEqual(t0, T - 120)
         self.assertAlmostEqual(pts[0][1], -8.0, places=2)
         self.assertAlmostEqual(pts[0][2], -0.5, places=2)     # was right of 15 -> left of 33
@@ -98,33 +100,33 @@ class TestCut(Base):
     def test_first_end_keeps_sign(self):
         doc = trace([(T - 60, -4.0, 0.2, 1000), (T, -1.0, 0.0, 200)])
         m = [T, "arr", "15", "abc123"]
-        _, pts = cs.cut_track(doc, m, 0)
+        _, pts = tracks.cut_track(doc, m, 0)
         self.assertAlmostEqual(pts[0][1], -4.0, places=2)
         self.assertAlmostEqual(pts[0][2], 0.2, places=2)
 
     def test_window_and_fields(self):
-        doc = trace([(T - cs.TRK_ARR_BEFORE_S - 10, -40, 0, 9000),
+        doc = trace([(T - tracks.TRK_ARR_BEFORE_S - 10, -40, 0, 9000),
                      (T - 100, -6, 0, 1500, {"nav_altitude_mcp": 3000}),
                      (T - 50, -3, 0, 800, None, "mlat"),
-                     (T + cs.TRK_ARR_AFTER_S + 10, 2, 0, "ground")])
-        _, pts = cs.cut_track(doc, [T, "arr", "15", "abc123"], 0)
+                     (T + tracks.TRK_ARR_AFTER_S + 10, 2, 0, "ground")])
+        _, pts = tracks.cut_track(doc, [T, "arr", "15", "abc123"], 0)
         self.assertEqual(len(pts), 2)                          # outside the window left out
         self.assertEqual(pts[0][4:], [140, -700, 0, 3000])
         self.assertEqual(pts[1][6:], [1, 3000])                # MLAT, selected altitude carried
 
     def test_mcp_before_window_is_carried(self):
-        doc = trace([(T - cs.TRK_ARR_BEFORE_S - 30, -40, 0, 9000, {"nav_altitude_mcp": 4000}),
+        doc = trace([(T - tracks.TRK_ARR_BEFORE_S - 30, -40, 0, 9000, {"nav_altitude_mcp": 4000}),
                      (T - 60, -3, 0, 800)])
-        _, pts = cs.cut_track(doc, [T, "arr", "15", "abc123"], 0)
+        _, pts = tracks.cut_track(doc, [T, "arr", "15", "abc123"], 0)
         self.assertEqual(pts[0][7], 4000)
 
     def test_bad_points_and_docs(self):
         doc = trace([(T - 60, -3, 0, 800)])
         doc["trace"] += [None, [], ["x", 1, 2, 3], [5.0, None, 1, 100], [10.0, 35.0, 135.0, None]]
-        _, pts = cs.cut_track(doc, [T, "arr", "15", "abc123"], 0)
+        _, pts = tracks.cut_track(doc, [T, "arr", "15", "abc123"], 0)
         self.assertEqual(len(pts), 1)
-        self.assertEqual(cs.cut_track(None, [T, "arr", "15", "abc123"], 0), (None, []))
-        self.assertEqual(cs.cut_track({"timestamp": "x"}, [T, "arr", "15", "abc123"], 0), (None, []))
+        self.assertEqual(tracks.cut_track(None, [T, "arr", "15", "abc123"], 0), (None, []))
+        self.assertEqual(tracks.cut_track({"timestamp": "x"}, [T, "arr", "15", "abc123"], 0), (None, []))
 
 
 class TestRun(Base):
@@ -134,9 +136,9 @@ class TestRun(Base):
     def test_waits_for_trace_then_saves_once(self):
         m = [T, "arr", "15", "abc123", "ABC123", 140, "A3", True, "adsb"]
         short = trace([(T - 60, -3, 0, 800), (T + 60, 1, 0, "ground")])
-        full = trace([(T - 60, -3, 0, 800), (T + cs.TRK_ARR_AFTER_S, 2, 0, "ground")])
+        full = trace([(T - 60, -3, 0, 800), (T + tracks.TRK_ARR_AFTER_S, 2, 0, "ground")])
         done = {}
-        now = T + cs.TRK_ARR_AFTER_S + 30
+        now = T + tracks.TRK_ARR_AFTER_S + 30
         self.assertEqual(run(self.state(m), now - 60, self.out, done, loader=lambda h: full), ([], []))
         self.assertEqual(run(self.state(m), now, self.out, done, loader=lambda h: short), ([], []))
         saved, _ = run(self.state(m), now, self.out, done, qnh=1020, loader=lambda h: full)
@@ -155,33 +157,33 @@ class TestRun(Base):
 
     def test_second_end_frame_track(self):
         m = [T, "dep", "33", "abc123"]
-        doc = trace([(T - 30, 1, 0, "ground"), (T + cs.TRK_DEP_AFTER_S, -20, 0, 5000)])
-        run(self.state(m), T + cs.TRK_DEP_AFTER_S + 1, self.out, {}, loader=lambda h: doc)
+        doc = trace([(T - 30, 1, 0, "ground"), (T + tracks.TRK_DEP_AFTER_S, -20, 0, 5000)])
+        run(self.state(m), T + tracks.TRK_DEP_AFTER_S + 1, self.out, {}, loader=lambda h: doc)
         self.assertEqual(self.lines()[0]["frame"]["true_track"], (TRUE_TRACK + 180) % 360)
 
     def test_gives_up_on_a_lost_aircraft(self):
         m = [T, "dep", "15", "abc123"]
         lost = trace([(T - 30, -1, 0, "ground"), (T + 120, 6, 0, 3000)])
         done = {}
-        end = T + cs.TRK_DEP_AFTER_S
+        end = T + tracks.TRK_DEP_AFTER_S
         self.assertEqual(run(self.state(m), end + 600, self.out, done, loader=lambda h: lost), ([], []))
-        saved, _ = run(self.state(m), end + cs.TRK_GIVE_UP_S, self.out, done, loader=lambda h: lost)
+        saved, _ = run(self.state(m), end + tracks.TRK_GIVE_UP_S, self.out, done, loader=lambda h: lost)
         self.assertEqual(len(saved), 1)
         self.assertEqual(len(self.lines()[0]["p"]), 2)
 
     def test_no_trace_is_dropped_after_give_up(self):
         m = [T, "arr", "15", "abc123"]
         done = {}
-        _, dropped = run(self.state(m), T + cs.TRK_ARR_AFTER_S + cs.TRK_GIVE_UP_S, self.out, done, loader=lambda h: None)
+        _, dropped = run(self.state(m), T + tracks.TRK_ARR_AFTER_S + tracks.TRK_GIVE_UP_S, self.out, done, loader=lambda h: None)
         self.assertEqual(dropped, ["abc123|arr|%d" % T])
-        self.assertFalse(os.path.exists(cs.track_day_file(self.out, T)))
+        self.assertFalse(os.path.exists(tracks.track_day_file(self.out, T)))
 
     def test_bad_movements_skipped(self):
         bad = [None, [], ["x", "arr", "15", "abc123"], [T, "taxi", "15", "abc123"], [T, "arr", "15", ""]]
         self.assertEqual(run({"movements": bad}, T + 99999, self.out, {}, loader=lambda h: None), ([], []))
 
     def test_done_is_pruned(self):
-        done = {"old|arr|1": T - 3 * cs.WINDOW_S, "new|arr|2": T - 100}
+        done = {"old|arr|1": T - 3 * common.WINDOW_S, "new|arr|2": T - 100}
         run({"movements": []}, T, self.out, done)
         self.assertEqual(list(done), ["new|arr|2"])
 
@@ -194,7 +196,7 @@ class TestLostAndGoAround(Base):
         full = trace([(T - 800, -30, 0, 5000), (T - 300, -15, 0, 2500)])
         recent = trace([(T - 400, -20, 0, 3000), (T - 100, -5, 0, 1000), (T + 30, 1, 0, "ground")], t_base=T - 500)
         st = {"movements": [m], "aircraft": {"abc123": {"t": T + 30, "p": T + 30}}}
-        now = T + 30 + cs.TRK_LOST_S
+        now = T + 30 + tracks.TRK_LOST_S
         self.assertEqual(run(st, now - 1, self.out, {}, loader=lambda h: full, recent=recent), ([], []))
         self.assertEqual(run(st, now, self.out, {}, loader=lambda h: full, recent=None), ([], []))
         saved, _ = run(st, now, self.out, {}, loader=lambda h: full, recent=recent)
@@ -207,7 +209,7 @@ class TestLostAndGoAround(Base):
         m = [T, "arr", "15", "abc123"]
         full = trace([(T - 800, -30, 0, 5000), (T - 300, -15, 0, 2500)])
         st = {"movements": [m], "aircraft": {"abc123": {"t": T + 30, "p": T + 30}}}
-        now = T + 30 + cs.TRK_LOST_S + 60
+        now = T + 30 + tracks.TRK_LOST_S + 60
         short = trace([(T - 200, -8, 0, 1500)], t_base=T - 500)                 # ends before the last position
         gap = trace([(T - 100, -5, 0, 1000), (T + 30, 1, 0, "ground")], t_base=T - 500)   # starts 200 s after full
         for recent in (short, gap):
@@ -225,7 +227,7 @@ class TestLostAndGoAround(Base):
     def test_still_heard_waits(self):
         m = [T, "dep", "15", "abc123"]
         doc = trace([(T - 30, -1, 0, "ground"), (T + 120, 6, 0, 3000)])
-        now = T + cs.TRK_DEP_AFTER_S + 60
+        now = T + tracks.TRK_DEP_AFTER_S + 60
         st = {"movements": [m], "aircraft": {"abc123": {"t": now - 5, "p": now - 5}}}
         self.assertEqual(run(st, now, self.out, {}, loader=lambda h: doc), ([], []))
 
@@ -233,11 +235,11 @@ class TestLostAndGoAround(Base):
         arr = [T, "arr", "15", "abc123", "ABC123", 140, "A3", False, "adsb"]
         dep = [T + 200, "dep", "15", "abc123", "ABC123", 150, "A3", False, "adsb"]
         doc = trace([(T - 60, -3, 0, 800), (T + 60, 1, 0, 300), (T + 200, 3, 0, 1500),
-                     (T + 200 + cs.TRK_DEP_AFTER_S, 30, 0, 6000)])
+                     (T + 200 + tracks.TRK_DEP_AFTER_S, 30, 0, 6000)])
         # the go-around's final owns its climb's gate pass (finals_track_marks)
         st = {"movements": [arr, dep], "finals": [{"outcome": "go_around", "hex": "abc123", "t": T + 190,
                                                    "gate_t": T, "start": T - 300, "release": T + 260}]}
-        run(st, T + 200 + cs.TRK_DEP_AFTER_S + 1, self.out, {}, loader=lambda h: doc)
+        run(st, T + 200 + tracks.TRK_DEP_AFTER_S + 1, self.out, {}, loader=lambda h: doc)
         rows = {r["kind"]: r for r in self.lines()}
         self.assertEqual(rows["dep"]["ga"], {"arr_t": T})
         self.assertIsNone(rows["arr"]["ga"])
@@ -246,15 +248,15 @@ class TestLostAndGoAround(Base):
         # missed approach 20 min before landing: beyond the usual 15 min
         miss = T - 20 * 60
         arr = [T, "arr", "15", "abc123", "ABC123", 140, "A3", True, "adsb"]
-        doc = trace([(miss - cs.TRK_MISSED_BEFORE_S - 30, -30, 0, 4000),     # before the reach: left out
+        doc = trace([(miss - tracks.TRK_MISSED_BEFORE_S - 30, -30, 0, 4000),     # before the reach: left out
                      (miss - 60, -8, 0, 1500), (miss, -6, 0, 900), (miss + 60, -2, 0, 2500),
-                     (T - 60, -3, 0, 800), (T + cs.TRK_ARR_AFTER_S, 2, 0, "ground")])
+                     (T - 60, -3, 0, 800), (T + tracks.TRK_ARR_AFTER_S, 2, 0, "ground")])
         # go-arounds given up before the gate (no gate_t): missed approaches
         gas = [{"outcome": "go_around", "t": miss, "gate_t": None, "hex": "abc123"},
                {"outcome": "go_around", "t": T - 50 * 60, "gate_t": None, "hex": "abc123"},   # too long before
                {"outcome": "go_around", "t": miss, "gate_t": None, "hex": "def456"}]          # another aircraft
         st = {"movements": [arr], "finals": gas}
-        run(st, T + cs.TRK_ARR_AFTER_S + 1, self.out, {}, loader=lambda h: doc)
+        run(st, T + tracks.TRK_ARR_AFTER_S + 1, self.out, {}, loader=lambda h: doc)
         r = self.lines()[0]
         self.assertEqual(r["t0"], int(miss - 60))
         self.assertEqual(len(r["p"]), 5)
@@ -262,12 +264,12 @@ class TestLostAndGoAround(Base):
     def test_missed_before(self):
         g = lambda t, hx="abc123", missed=True: {"t": t, "hex": hx, "missed": {"km": 6} if missed else None}
         gas = [g(T - 50 * 60), g(T - 30 * 60), g(T - 10 * 60), g(T - 20 * 60, missed=False), g(T - 40 * 60, "def456"), g(T + 60)]
-        self.assertEqual(cs.missed_before(gas, "abc123", T), T - 30 * 60)
-        self.assertIsNone(cs.missed_before(gas, "def456", T + 60 * 60))
-        self.assertIsNone(cs.missed_before(None, "abc123", T))
-        self.assertEqual(cs.track_window([T, "arr", "15", "x"], T - 20 * 60)[0], T - 25 * 60)
-        self.assertEqual(cs.track_window([T, "arr", "15", "x"], T - 5 * 60)[0], T - cs.TRK_ARR_BEFORE_S)
-        self.assertEqual(cs.track_window([T, "dep", "15", "x"], T - 20 * 60)[0], T - cs.TRK_DEP_BEFORE_S)
+        self.assertEqual(tracks.missed_before(gas, "abc123", T), T - 30 * 60)
+        self.assertIsNone(tracks.missed_before(gas, "def456", T + 60 * 60))
+        self.assertIsNone(tracks.missed_before(None, "abc123", T))
+        self.assertEqual(tracks.track_window([T, "arr", "15", "x"], T - 20 * 60)[0], T - 25 * 60)
+        self.assertEqual(tracks.track_window([T, "arr", "15", "x"], T - 5 * 60)[0], T - tracks.TRK_ARR_BEFORE_S)
+        self.assertEqual(tracks.track_window([T, "dep", "15", "x"], T - 20 * 60)[0], T - tracks.TRK_DEP_BEFORE_S)
 
 
 def rec(points, center=(LAT0, LON0), true_track=0.0):
@@ -280,15 +282,15 @@ class TestCoverage(Base):
     def cells(self, *recs):
         cells = {}
         for r in recs:
-            cs.coverage_of_track(r, cells)
+            tracks.coverage_of_track(r, cells)
         return cells
 
     def test_frame_to_en(self):
         fr = {"center": [LAT0, LON0], "true_track": 90.0}
-        e, n = cs.frame_to_en(1.0, 0.5, fr)              # along east, cross (right) south
+        e, n = tracks.frame_to_en(1.0, 0.5, fr)              # along east, cross (right) south
         self.assertAlmostEqual(e, 1.0)
         self.assertAlmostEqual(n, -0.5)
-        e, n = cs.frame_to_en(0, 0, {"center": [LAT0 + 1 / cs.KM_PER_DEG, LON0], "true_track": 0.0})
+        e, n = tracks.frame_to_en(0, 0, {"center": [LAT0 + 1 / cs.airport.KM_PER_DEG, LON0], "true_track": 0.0})
         self.assertAlmostEqual(n, 1.0)
 
     def test_adsb_gap_and_cells(self):
@@ -316,7 +318,7 @@ class TestCoverage(Base):
         self.assertEqual(self.cells(rec([(0, 0.5, 0.5, 500, 1), (10, 0.5, 0.5, 500, 1)])), {})
 
     def test_too_long_gap_and_bad_points(self):
-        c = self.cells(rec([(0, 0.5, 0.5, 500, 0), (cs.COV_GAP_MAX_S + 1, 0.5, 0.5, 500, 0)]))
+        c = self.cells(rec([(0, 0.5, 0.5, 500, 0), (tracks.COV_GAP_MAX_S + 1, 0.5, 0.5, 500, 0)]))
         self.assertEqual(c, {})
         r = rec([(0, 0.5, 0.5, 500, 0), (5, 0.5, 0.5, 500, 0)])
         r["p"].insert(1, [3, "x", 0, 0, None, None, 0, None])
@@ -332,7 +334,7 @@ class TestCoverage(Base):
             f.write("not json\n")
 
     def cov(self):
-        with open(os.path.join(self.out, cs.COV_FILE)) as f:
+        with open(os.path.join(self.out, tracks.COV_FILE)) as f:
             return json.load(f)
 
     def test_update_without_the_tracks_dir_yet(self):
@@ -351,7 +353,7 @@ class TestCoverage(Base):
         d = self.cov()
         self.assertEqual((d["days"], d["n_days"], d["complete"]), (["2026-11-30", "2026-12-01"], 2, True))
         # 3 tracks however short pass; 2 tracks however long do not
-        self.assertEqual(cs.COV_MIN_TRACKS, 3)
+        self.assertEqual(tracks.COV_MIN_TRACKS, 3)
         self.assertEqual(d["cells"], [])
         self.write_day("2026-12-01", long, short)
         cs.update_coverage(self.out, T, force=True)
@@ -360,7 +362,7 @@ class TestCoverage(Base):
         self.assertTrue(os.path.exists(os.path.join(self.out, "coverage-2026-11-30.json")))
         # within COV_EVERY_S: nothing; later or forced: again
         self.assertFalse(cs.update_coverage(self.out, T + 60))
-        self.assertTrue(cs.update_coverage(self.out, T + cs.COV_EVERY_S))
+        self.assertTrue(cs.update_coverage(self.out, T + tracks.COV_EVERY_S))
 
     def test_day_made_again_when_its_file_changes_and_dropped_with_it(self):
         one = rec([(t, 0.5, 0.5, 500, 0) for t in range(0, 151, 10)])
@@ -382,7 +384,7 @@ class TestCoverage(Base):
             self.write_day(f"2026-11-0{d}", one)
         cs.update_coverage(self.out, T)
         d = self.cov()
-        self.assertEqual((d["n_days"], d["complete"], d["days"][1]), (cs.COV_DAYS_PER_RUN, False, "2026-11-05"))
+        self.assertEqual((d["n_days"], d["complete"], d["days"][1]), (tracks.COV_DAYS_PER_RUN, False, "2026-11-05"))
         self.assertTrue(cs.update_coverage(self.out, T + 60))     # incomplete: not held for an hour
         self.assertTrue(self.cov()["complete"])
 
@@ -393,16 +395,16 @@ class TestCoverage(Base):
                 [-1, 2, 1, 10.0, 90.0, 4],     # 90 %
                 [3, 3, 2, 95.0, 5.0, 3]]       # 5 %: not drawn
         ns = {"k": "http://www.opengis.net/kml/2.2"}
-        low = ET.fromstring(cs.coverage_kml(rows, 5000))
+        low = ET.fromstring(tracks.coverage_kml(rows, 5000))
         marks = low.findall(".//k:Placemark", ns)
         self.assertEqual([m.find("k:styleUrl", ns).text for m in marks], ["#g3", "#g0"])
         ring = marks[1].find(".//k:coordinates", ns).text.split()
         self.assertEqual(len(ring), 5)
         lon, lat = map(float, ring[2].split(","))   # north-east corner of cell (0, 0)
-        self.assertAlmostEqual(lat, LAT0 + 2 / cs.KM_PER_DEG, places=5)
-        self.assertAlmostEqual(lon, LON0 + 2 / (cs.KM_PER_DEG * math.cos(math.radians(LAT0))), places=5)
+        self.assertAlmostEqual(lat, LAT0 + 2 / cs.airport.KM_PER_DEG, places=5)
+        self.assertAlmostEqual(lon, LON0 + 2 / (cs.airport.KM_PER_DEG * math.cos(math.radians(LAT0))), places=5)
         # all heights: column (0, 0) is 20 / 200 = 10 %, not drawn
-        every = ET.fromstring(cs.coverage_kml(rows))
+        every = ET.fromstring(tracks.coverage_kml(rows))
         self.assertEqual(len(every.findall(".//k:Placemark", ns)), 1)
 
     def test_update_writes_kml_and_remove_deletes_it(self):
@@ -453,8 +455,8 @@ class TestFiles(unittest.TestCase):
         self.assertFalse(cs.write_track_days("/nonexistent-toganomon-dir", 7))
 
     def test_day_file_is_utc(self):
-        self.assertTrue(cs.track_day_file("/x", 1796169599).endswith("tracks-2026-12-01.jsonl"))   # 23:59:59 UTC
-        self.assertTrue(cs.track_day_file("/x", 1796169600).endswith("tracks-2026-12-02.jsonl"))
+        self.assertTrue(tracks.track_day_file("/x", 1796169599).endswith("tracks-2026-12-01.jsonl"))   # 23:59:59 UTC
+        self.assertTrue(tracks.track_day_file("/x", 1796169600).endswith("tracks-2026-12-02.jsonl"))
 
 
 class TestConfig(unittest.TestCase):
@@ -512,7 +514,7 @@ class TestConfig(unittest.TestCase):
 class TestUnknownRunway(Base):
     def test_movement_on_unknown_runway_is_skipped(self):
         m = [T, "arr", "09", "abc123"]
-        doc = trace([(T - 60, -3, 0, 800), (T + cs.TRK_ARR_AFTER_S, 2, 0, "ground")])
+        doc = trace([(T - 60, -3, 0, 800), (T + tracks.TRK_ARR_AFTER_S, 2, 0, "ground")])
         self.assertEqual(run({"movements": [m]}, T + 99999, self.out, {}, loader=lambda h: doc), ([], []))
 
 
