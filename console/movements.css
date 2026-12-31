@@ -137,3 +137,7 @@
 @media (prefers-reduced-motion: reduce) {
     .mv-pending .mv-dir { animation: none; background: none; color: #58a6ff; outline: 1px solid #58a6ff; }
 }
+
+/* the callsign of an aircraft that went around, on its G/A row and the rows
+   after it for an hour (the next landing), in the go-around's amber */
+.mv-row > .mv-flight.mv-after-ga { color: #d29922; }

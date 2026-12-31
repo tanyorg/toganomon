@@ -80,6 +80,21 @@
         return byGate(m) ? `${m.hex}|gate|${m.gate_t}` : `${m.t}|${m.kind}|${m.hex}`;
     }
 
+    // The rows of aircraft that went around, from the go-around to an hour
+    // after it (the time its outcome is looked for): the ids (idOf) of the
+    // G/A row and the ones after, so the next landing is easy to find.
+    const AFTER_GA_S = 3600;
+    function afterGa(rows) {
+        const gas = (rows || []).filter(m => m && m.kind === 'ga' && m.hex);
+        const out = new Set();
+        for (const m of rows || []) {
+            if (!m || !m.hex) continue;
+            const t = shownT(m);
+            if (gas.some(g => g.hex === m.hex && t >= shownT(g) && t <= shownT(g) + AFTER_GA_S)) out.add(idOf(m));
+        }
+        return out;
+    }
+
     // The list's items, in order: {day} before the first movement of each day, then {m}.
     function withDays(rows, timeZone) {
         const out = [];
@@ -301,6 +316,7 @@
             render();
         }
 
+        let gaIds = new Set();      // afterGa of the whole list, made in render()
         function row(m) {
             const c = cells(m, o.timeZone);
             const r = document.createElement('div');
@@ -326,6 +342,7 @@
                     if (rc.mark === 'odd') s.title += ' — does not fit this row (a timetable route; maybe another flight)';
                 } else {
                     s.textContent = c[k];
+                    if (k === 'flight' && gaIds.has(idOf(m))) s.classList.add('mv-after-ga');
                     // the blink keeps its beat across the polls' redraws
                     if (k === 'dir' && pending) s.style.animationDelay = `-${Date.now() % 1000}ms`;
                 }
@@ -357,6 +374,7 @@
             const routesOn = !!(rt && rt.ready());
             el.classList.toggle('mv-routes', routesOn);
             const v = view(doc, filter, query, routesOn ? routeOf : null);
+            gaIds = afterGa(view(doc, 'ALL').rows);
             for (const f of FILTERS) {
                 tabs[f].textContent = `${f} ${v.counts[f]}`;
                 tabs[f].classList.toggle('active', f === filter);
@@ -417,7 +435,7 @@
 
     const Movements = {
         mount, view, matches, cells, routeCell, traceParams, mapView, sameMovement, newMovements, pulseOf, lastEvent, hhmm, dayText,
-        withDays, showingText, shownT, idOf,
+        withDays, showingText, shownT, idOf, afterGa,
     };
     if (typeof module !== 'undefined' && module.exports) {
         module.exports = Movements;
