@@ -32,7 +32,7 @@ def arrival(hx, t0, cross=0.0, skew=0.0):
     """An arrival on 16 (track 150.3, along 5 -> -1 km) cross km right of the centreline, skew deg off it."""
     doc = tm.pass_trace(t0, 5, -1, 900, 100, tm.H16, -700, cross=cross)
     for p in doc["trace"]:
-        along, c = tm.cs.runway_frame(p[1], p[2])
+        along, c = tm.cs.airport.runway_frame(p[1], p[2])
         q = tm.gate_point(p[0], along, c + along * math.tan(math.radians(skew)), p[3], p[5], p[7])
         p[1], p[2] = q[1], q[2]
     doc["icao"] = hx
@@ -214,7 +214,7 @@ class Tune(unittest.TestCase):
         for i in range(1, 80, 2):
             doc = docs[i]
             for p in doc["trace"]:
-                along, c = tm.cs.runway_frame(p[1], p[2])
+                along, c = tm.cs.airport.runway_frame(p[1], p[2])
                 if p[3] > 600:
                     q = tm.gate_point(p[0], along, c + (along - 2.0) * math.tan(math.radians(25)), p[3], p[5], p[7])
                     p[1], p[2] = q[1], q[2]
@@ -310,7 +310,7 @@ class Tune(unittest.TestCase):
         tt.configure(tg, "RJFF", tg.load_airports()["RJFF"])
         rw = tg.airport.RUNWAYS[0]
         lat, lon = tt.shifted([rw["lat"], rw["lon"]], rw["true_track"], 0.5)
-        along, cross = tg.runway_frame(lat, lon)
+        along, cross = tg.airport.runway_frame(lat, lon)
         self.assertAlmostEqual(along, 0.0, places=3)
         self.assertAlmostEqual(cross, 0.5, places=3)
 

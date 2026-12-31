@@ -142,7 +142,7 @@ def trim(tg, trace):
             continue
         if not (alt == "ground" or (isinstance(alt, (int, float)) and alt - tg.airport.ELEVATION_FT <= KEEP_FT)):
             continue
-        if tg.arp_distance_km(lat, lon) > KEEP_KM:
+        if tg.airport.arp_distance_km(lat, lon) > KEEP_KM:
             continue
         if details is not None:
             q = list(p) + [None] * (9 - len(p))
@@ -158,7 +158,7 @@ def load_docs(tg, paths):
     otherwise), and the times of its first and last point of all."""
     out = []
     for p in paths:
-        doc = tg.load_trace(p)
+        doc = tg.airport.load_trace(p)
         tr = doc.get("trace") if isinstance(doc, dict) else None
         if not tr or not isinstance(doc.get("timestamp"), (int, float)) or not isinstance(doc.get("icao"), str):
             continue
@@ -183,7 +183,7 @@ def parallel_km(tg, rw):
         d = abs((other["true_track"] - rw["true_track"] + 90.0) % 180.0 - 90.0)
         if d > PARALLEL_DEG:
             continue
-        cross = abs(tg.runway_frame(other["lat"], other["lon"], rw)[1])
+        cross = abs(tg.airport.runway_frame(other["lat"], other["lon"], rw)[1])
         out = cross if out is None else min(out, cross)
     return out
 
@@ -293,11 +293,11 @@ def replay(tg, docs, series, missed=None):
     state = {"movements": [], "missed": missed if missed is not None else []}
     for doc, t0, t1 in docs:
         q = qnh_at(series, (t0 + t1) / 2) if series else None
-        off = tg.qnh_offset_ft(q) - tg.airport.ELEVATION_FT
-        events = tg.detect_movements(doc, off)
+        off = tg.airport.qnh_offset_ft(q) - tg.airport.ELEVATION_FT
+        events = tg.gates.detect_movements(doc, off)
         moves = state.setdefault("movements", [])
         for e in events:
-            if not tg._same_pass(moves, doc["icao"], e[1], e[0]):
+            if not tg.gates._same_pass(moves, doc["icao"], e[1], e[0]):
                 moves.append([e[0], e[1], e[2], doc["icao"]] + list(e[3:8]))
         if missed is not None:
             for t, rwy, flight, gs, cat, info in legacy012.detect_missed(tg, doc, off):
@@ -319,7 +319,7 @@ def low_without_movement(tg, docs, moves, win):
             if not (isinstance(p, list) and len(p) > 3 and all(isinstance(v, (int, float)) for v in p[:4])):
                 continue
             t = doc["timestamp"] + p[0]
-            if win[0] <= t <= win[1] and p[3] - tg.airport.ELEVATION_FT <= LOW_FT and tg.arp_distance_km(p[1], p[2]) <= LOW_KM:
+            if win[0] <= t <= win[1] and p[3] - tg.airport.ELEVATION_FT <= LOW_FT and tg.airport.arp_distance_km(p[1], p[2]) <= LOW_KM:
                 out.append(doc["icao"])
                 break
     return sorted(out)
@@ -353,9 +353,9 @@ def second_approaches(tg, docs, win):
             agl = p[3] - tg.airport.ELEVATION_FT
             if agl <= APPROACH_FT and on_final(tg, p):
                 if low is not None and peak is not None and peak - low[1] >= CLIMB_BETWEEN_FT:
-                    slow = isinstance(low[2][4], (int, float)) and low[2][4] < tg.GA_MIN_GS_KT
+                    slow = isinstance(low[2][4], (int, float)) and low[2][4] < tg.gates.GA_MIN_GS_KT
                     if (entered_from_above and t - low[0] <= SECOND_WITHIN_S and win[0] <= low[0] <= win[1]
-                            and not slow and cat not in tg.GA_EXCLUDE_CATEGORIES):
+                            and not slow and cat not in tg.gates.GA_EXCLUDE_CATEGORIES):
                         out.append({"hex": doc["icao"], "flight": flight, "t": low[0], "min_ft": round(low[1]),
                                     "again_t": t, "in_gate": in_any_gate(tg, low[2])})
                     low, peak = None, None
@@ -378,7 +378,7 @@ def on_final(tg, p):
     takes in the traffic of airports nearby (LaGuardia is 13 km from JFK,
     Hawthorne 5 km from LAX)."""
     for rw in tg.airport.RUNWAYS:
-        along, cross = tg.runway_frame(p[1], p[2], rw)
+        along, cross = tg.airport.runway_frame(p[1], p[2], rw)
         if abs(along) <= APPROACH_KM and abs(cross) <= rw["gate_cross_km"]:
             return True
     return False
@@ -386,7 +386,7 @@ def on_final(tg, p):
 
 def in_any_gate(tg, p):
     for rw in tg.airport.RUNWAYS:
-        along, cross = tg.runway_frame(p[1], p[2], rw)
+        along, cross = tg.airport.runway_frame(p[1], p[2], rw)
         if abs(along) <= rw["gate_along_km"] and abs(cross) <= rw["gate_cross_km"]:
             return True
     return False

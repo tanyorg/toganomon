@@ -31,6 +31,7 @@ def paths(tmp, history=""):
     finally:
         tg.airport.TRACES_DIR, tg.GA_HISTORY, tg.GA_OUT = old
 spec.loader.exec_module(tg)
+import gates  # noqa: E402
 import common  # noqa: E402
 import tracks  # noqa: E402
 with open(os.path.join(HERE, "..", "examples", "rjff.toml"), "rb") as _f:
@@ -536,7 +537,7 @@ class FinalsDoc(unittest.TestCase):
         a = approach(0, 15.0, 0.6)
         d = doc(a)
         es = finals.episodes(tg, d, 0.0, now=T0 + a[-1][0] + 900)
-        arr = [m for m in tg.detect_movements(d) if m[1] == "arr"]
+        arr = [m for m in gates.detect_movements(d) if m[1] == "arr"]
         self.assertEqual(finals.gate_time(tg, d, es[0], 0.0), arr[0][0])
 
     def test_no_gate_time_when_given_up_before_the_gate(self):
@@ -839,7 +840,7 @@ class Episodes(unittest.TestCase):
         a = approach(0, 12.0, 6.0)                              # down to about 1100 ft, 6 km out
         e, = eps_of(a + climb(a[-1][0] + 5, -5.8, 1150, n=8))
         self.assertEqual(e["outcome"], "go_around")
-        self.assertGreater(e["low_ft"], tg.GATE_ARR_ALT_FT)
+        self.assertGreater(e["low_ft"], tg.gates.GATE_ARR_ALT_FT)
 
     def test_small_climb_far_out_is_no_go_around(self):
         # turning onto the final at about 1000 ft far out, up 200 ft and down

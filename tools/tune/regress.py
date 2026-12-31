@@ -105,7 +105,7 @@ def replay_day(tg, path, series):
     moves, gas, owned = [], [], {}
     for doc, t0, t1 in docs:
         q = tune.qnh_at(series, (t0 + t1) / 2) if series else None
-        off = tg.qnh_offset_ft(q) - tg.airport.ELEVATION_FT
+        off = tg.airport.qnh_offset_ft(q) - tg.airport.ELEVATION_FT
         eps = finals.episodes(tg, doc, off, now=end)
         owned[doc["icao"]] = eps
         moves += [[e["t"], "arr", e["rwy"], e["hex"]] for e in eps if e["outcome"] == "landed"]

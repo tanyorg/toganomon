@@ -42,7 +42,7 @@ def hhmm(t):
 
 def offset(tg, series, t0, t1):
     q = tune.qnh_at(series, (t0 + t1) / 2) if series else None
-    return tg.qnh_offset_ft(q) - tg.airport.ELEVATION_FT
+    return tg.airport.qnh_offset_ft(q) - tg.airport.ELEVATION_FT
 
 
 def replay_day(tg, path, series):
@@ -107,7 +107,7 @@ def ga_diff(tg, day):
 def check_case(tg, case, eps):
     """regress.check for the new episodes."""
     gas = [{"t": e["t"], "hex": e["hex"], "rwy": e["rwy"], "flight": e.get("flight"),
-            "missed": e["low_km"] > 0 and e["low_ft"] > tg.GATE_ARR_ALT_FT}
+            "missed": e["low_km"] > 0 and e["low_ft"] > tg.gates.GATE_ARR_ALT_FT}
            for e in finals.go_arounds(tg, eps)]
     c = dict(case)
     c.pop("kind", None)     # pair / missed is the current design's split

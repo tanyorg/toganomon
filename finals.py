@@ -30,6 +30,8 @@ import math
 import statistics
 
 import airport
+import gates
+from common import move_src
 
 GAP_S = 60                  # no point for this long: the aircraft is lost
 LOOK_S = 180                # a final lost low and not seen climbing this long: landed
@@ -41,6 +43,22 @@ FLOOR_RANGE_FT = (-200.0, 1500.0)   # a floor outside this is not believed
 DRIFT_FT = 100.0            # a median floor moving more than this is reported
 PCTS = (10, 50, 90)
 GROUND_SHARE = 0.5          # this share of ground points: the receiver sees the runway
+
+# A final also opens when the aircraft came down into it from outside its
+# band within the last MA_DESCENT_S.
+MA_DESCENT_S = 120
+# A final given up before the gate ([go_around] ma_*): within MA_FINAL_KM
+# before the threshold, at most MA_MAX_FT, climbing MA_CLIMB_FT within
+# MA_WITHIN_S. Set by configure().
+MA_MAX_FT, MA_CLIMB_FT, MA_WITHIN_S, MA_FINAL_KM = 2000, 500, 240, 15.0
+
+
+def configure(cfg):
+    """[go_around] ma_* from a parsed configuration (toganomon.parse_config)."""
+    global MA_MAX_FT, MA_CLIMB_FT, MA_WITHIN_S, MA_FINAL_KM
+    ga = cfg["go_around"]
+    MA_MAX_FT, MA_CLIMB_FT = ga["ma_max_ft"], ga["ma_climb_ft"]
+    MA_WITHIN_S, MA_FINAL_KM = ga["ma_within_s"], ga["ma_final_km"]
 
 
 def percentile(vals, pct):
@@ -212,7 +230,7 @@ def in_band(tg, p, ft, angles=None):
         for end in rw["ends"]:
             before, cross, hdg = end_frame(tg, p, rw, end)
             length_km = (rw["length_m"] or 3000) / 1000.0
-            if not -length_km <= before <= tg.MA_FINAL_KM:
+            if not -length_km <= before <= MA_FINAL_KM:
                 continue
             if cross > max(rw["gate_cross_km"], BAND_SPLAY * before):
                 continue
@@ -263,7 +281,7 @@ def episodes(tg, doc, off, now=None, look_s=LOOK_S, gap_s=GAP_S, angles=None):
         ft = 0.0 if ground else p[3] + off
         gs = airport._gs(p)
         gap = prev is not None and p[0] - prev[0] > gap_s
-        recent = [] if gap or ground else [r for r in recent if t - r[0] <= tg.MA_DESCENT_S]
+        recent = [] if gap or ground else [r for r in recent if t - r[0] <= MA_DESCENT_S]
         if not ground:
             recent.append((t, ft))
 
@@ -276,7 +294,7 @@ def episodes(tg, doc, off, now=None, look_s=LOOK_S, gap_s=GAP_S, angles=None):
                 elif ground:
                     close("landed", "seen_on_ground", ts + prev[0])
                     ep = None
-                elif ft >= lost_ft + tg.DEP_CONFIRM_FT and not in_band(tg, p, ft, angles):
+                elif ft >= lost_ft + gates.DEP_CONFIRM_FT and not in_band(tg, p, ft, angles):
                     close("ga_or_tg", "unseen_low", t, release=None)
                     ep["climbed"] = t
                     out.pop()
@@ -290,12 +308,12 @@ def episodes(tg, doc, off, now=None, look_s=LOOK_S, gap_s=GAP_S, angles=None):
                     # threshold low, the touchdown zone went unseen
                     rw = airport.runway_of(ep["rwy"])
                     if end_frame(tg, prev, rw, ep["rwy"])[0] > 0 >= end_frame(tg, p, rw, ep["rwy"])[0] \
-                            and lost_ft <= tg.GATE_ARR_ALT_FT:
+                            and lost_ft <= gates.GATE_ARR_ALT_FT:
                         ep["unseen_td"] = True
             if ep is not None and ep.get("climbed") is None:
                 if ground:
                     ep.setdefault("ground_t", t)
-                    if gs is not None and gs < tg.GA_MIN_GS_KT:
+                    if gs is not None and gs < gates.GA_MIN_GS_KT:
                         close("landed", "ground", ep["ground_t"])
                         ep = None
                 else:
@@ -307,10 +325,10 @@ def episodes(tg, doc, off, now=None, look_s=LOOK_S, gap_s=GAP_S, angles=None):
                     # DEP_CONFIRM_S near the runway (as a gate departure), or
                     # MA_CLIMB_FT within MA_WITHIN_S (as a missed approach)
                     up, since = ft - ep["low_ft"], t - ep["low_t"]
-                    near = ep["low_ft"] <= tg.GATE_ARR_ALT_FT and ep["low_km"] <= gate_km(tg, ep["rwy"])
-                    if ep["low_ft"] <= tg.MA_MAX_FT and (
-                            (near and up >= tg.DEP_CONFIRM_FT and since <= tg.DEP_CONFIRM_S)
-                            or (up >= tg.MA_CLIMB_FT and since <= tg.MA_WITHIN_S)):
+                    near = ep["low_ft"] <= gates.GATE_ARR_ALT_FT and ep["low_km"] <= gate_km(tg, ep["rwy"])
+                    if ep["low_ft"] <= MA_MAX_FT and (
+                            (near and up >= gates.DEP_CONFIRM_FT and since <= gates.DEP_CONFIRM_S)
+                            or (up >= MA_CLIMB_FT and since <= MA_WITHIN_S)):
                         if ep.get("ground_t"):
                             kind, why = "touch_and_go", "ground_then_climb"
                         elif ep.get("unseen_td"):
@@ -318,8 +336,8 @@ def episodes(tg, doc, off, now=None, look_s=LOOK_S, gap_s=GAP_S, angles=None):
                         else:
                             kind, why = "go_around", "seen_climb"
                         ep.update(outcome=kind, reason=why, t=t, final_t=t, climbed=t)
-                    elif ep["low_km"] <= 0 and ft <= tg.GATE_ARR_ALT_FT and gs is not None \
-                            and gs < tg.GA_MIN_GS_KT:
+                    elif ep["low_km"] <= 0 and ft <= gates.GATE_ARR_ALT_FT and gs is not None \
+                            and gs < gates.GA_MIN_GS_KT:
                         # over the runway and too slow to fly: down, whatever
                         # the altitude says
                         close("landed", "slow_past_threshold", t)
@@ -344,7 +362,7 @@ def episodes(tg, doc, off, now=None, look_s=LOOK_S, gap_s=GAP_S, angles=None):
                                 ep = None
         elif ep is not None:
             # climbed away: owned until released
-            if (not ground and ft >= tg.GATE_DEP_ALT_FT) or t - ep["climbed"] >= RELEASE_S:
+            if (not ground and ft >= gates.GATE_DEP_ALT_FT) or t - ep["climbed"] >= RELEASE_S:
                 ep["release"] = t
                 out.append(ep)
                 ep = None
@@ -364,8 +382,8 @@ def episodes(tg, doc, off, now=None, look_s=LOOK_S, gap_s=GAP_S, angles=None):
             top = max([run["top"]] + [f for _, f in recent]) if run is not None else None
             coming_down = run is not None and km_here > 0 and (
                 top - ft >= OPEN_DESCENT_FT
-                or (ft <= tg.GATE_ARR_ALT_FT and rate is not None and rate <= -tg.RATE_FPM))
-            if coming_down and cat in tg.GA_EXCLUDE_CATEGORIES:
+                or (ft <= gates.GATE_ARR_ALT_FT and rate is not None and rate <= -gates.RATE_FPM))
+            if coming_down and cat in gates.GA_EXCLUDE_CATEGORIES:
                 coming_down = False
             if coming_down and (ep is None or run["start"] > ep["climbed"]):
                 if ep is not None:          # a new final ends the climbed-away one
@@ -415,7 +433,7 @@ def lost_outcome(tg, p, ft, rwy, deg=None):
     km = end_frame(tg, p, rw, rwy)[0]
     if ft < glide_ft(km, deg) - LOST_BELOW_FT:
         return "left", "lost_below_path"
-    if km > gate_km(tg, rwy) or ft > tg.GATE_ARR_ALT_FT:
+    if km > gate_km(tg, rwy) or ft > gates.GATE_ARR_ALT_FT:
         return "left", "lost_before_gate"
     return "landed", "lost_low"
 
@@ -430,7 +448,7 @@ def go_arounds(tg, eps):
     the ones this receiver cannot tell apart, of aircraft that can go around
     (toganomon's _ga_capable: not too slow, not a rotorcraft)."""
     return [e for e in eps if e["outcome"] in ("go_around", "touch_and_go", "ga_or_tg")
-            and tg._ga_capable([None] * 5 + [e.get("gs"), e.get("category")])]
+            and gates._ga_capable([None] * 5 + [e.get("gs"), e.get("category")])]
 
 
 DECIDED = ("landed", "go_around", "touch_and_go", "ga_or_tg", "left")
@@ -537,7 +555,7 @@ def gate_time(tg, doc, e, off):
             continue
         if t > e["t"] + 1:
             break
-        hit = tg.classify_point(p, off)
+        hit = gates.classify_point(p, off)
         if hit and hit[0] == "arr" and hit[1] == e["rwy"]:
             return t
     return None
@@ -794,7 +812,7 @@ def event_row(tg, m, frames):
     flight, gs, cat = (list(m[4:7]) + [None] * 3)[:3]
     reg, typ = ((frames or {}).get(hx) or [None, None])[:2]
     return {"t": t, "kind": kind, "rwy": rwy, "hex": hx, "flight": flight, "gs": gs, "category": cat,
-            "reg": reg, "type": typ, "ga": None, "src": tg.move_src(m)}
+            "reg": reg, "type": typ, "ga": None, "src": move_src(m)}
 
 
 def events(tg, rows, moves, frames, now, keep_s=FINALS_KEEP_S):
@@ -836,8 +854,8 @@ def events(tg, rows, moves, frames, now, keep_s=FINALS_KEEP_S):
     for m in moves or []:
         if not (isinstance(m, list) and len(m) >= 4 and _num(m[0])) or now - m[0] > keep_s:
             continue
-        mlat = tg.move_src(m) == "mlat" and m[1] in ("arr", "dep")
-        dep = m[1] == "dep" and tg.move_src(m) != "mlat" \
+        mlat = move_src(m) == "mlat" and m[1] in ("arr", "dep")
+        dep = m[1] == "dep" and move_src(m) != "mlat" \
             and not any(a <= m[0] <= b for a, b in owned_by.get(m[3], []))
         if mlat or dep:
             out.append(event_row(tg, m, frames))

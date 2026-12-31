@@ -16,6 +16,7 @@ import re
 import time
 
 import airport
+import finals
 from airport import KM_PER_DEG, is_mlat, load_trace, qnh_offset_ft, runway_frame, runway_of, trace_path
 from common import WINDOW_S, _isnum, move_src, write_atomic
 
@@ -479,7 +480,6 @@ def finals_track_marks(state):
     rows = state.get("finals")
     if not isinstance(rows, list):
         return []
-    import finals
     deps = [m for m in state.get("movements", []) if isinstance(m, list) and len(m) >= 4 and m[1] == "dep"
             and _isnum(m[0])]
     out = []
