@@ -35,7 +35,7 @@
 // ROUTE column, the whole route (RJTT→RJFF, the stops too); a route that
 // does not fit the row (an arrival whose route does not end here) gets
 // "?" in amber; one that cannot be checked (no airport given) is dimmed.
-// The ICAO / IATA button switches the codes on the whole page (Routes.setCodes).
+// The codes (ICAO / IATA) follow the page's pick (TRACK 3D's ICAO / IATA).
 // The search also looks in the route.
 // Everything but mount() is DOM-free (tests/console_test.js).
 (function (root) {
@@ -78,6 +78,21 @@
     }
     function idOf(m) {
         return byGate(m) ? `${m.hex}|gate|${m.gate_t}` : `${m.t}|${m.kind}|${m.hex}`;
+    }
+
+    // The rows of aircraft that went around, from the go-around to an hour
+    // after it (the time its outcome is looked for): the ids (idOf) of the
+    // G/A row and the ones after, so the next landing is easy to find.
+    const AFTER_GA_S = 3600;
+    function afterGa(rows) {
+        const gas = (rows || []).filter(m => m && m.kind === 'ga' && m.hex);
+        const out = new Set();
+        for (const m of rows || []) {
+            if (!m || !m.hex) continue;
+            const t = shownT(m);
+            if (gas.some(g => g.hex === m.hex && t >= shownT(g) && t <= shownT(g) + AFTER_GA_S)) out.add(idOf(m));
+        }
+        return out;
     }
 
     // The list's items, in order: {day} before the first movement of each day, then {m}.
@@ -279,15 +294,6 @@
         clear.addEventListener('click', () => { setQuery(''); search.focus(); });
         clear.hidden = true;
         bar.append(search, clear);
-        let codesBtn = null;
-        if (rt) {
-            codesBtn = document.createElement('button');
-            codesBtn.className = 'mv-codes';
-            codesBtn.title = 'airport codes of the routes: ICAO or IATA (the whole page)';
-            codesBtn.hidden = true;
-            codesBtn.addEventListener('click', () => rt.setCodes(rt.codes() === 'icao' ? 'iata' : 'icao'));
-            bar.appendChild(codesBtn);
-        }
 
         // shown while a flight's track is on the map
         const showing = document.createElement('div');
@@ -310,6 +316,7 @@
             render();
         }
 
+        let gaIds = new Set();      // afterGa of the whole list, made in render()
         function row(m) {
             const c = cells(m, o.timeZone);
             const r = document.createElement('div');
@@ -335,6 +342,7 @@
                     if (rc.mark === 'odd') s.title += ' — does not fit this row (a timetable route; maybe another flight)';
                 } else {
                     s.textContent = c[k];
+                    if (k === 'flight' && gaIds.has(idOf(m))) s.classList.add('mv-after-ga');
                     // the blink keeps its beat across the polls' redraws
                     if (k === 'dir' && pending) s.style.animationDelay = `-${Date.now() % 1000}ms`;
                 }
@@ -365,11 +373,8 @@
         function render() {
             const routesOn = !!(rt && rt.ready());
             el.classList.toggle('mv-routes', routesOn);
-            if (codesBtn) {
-                codesBtn.hidden = !routesOn;
-                codesBtn.textContent = rt.codes().toUpperCase();
-            }
             const v = view(doc, filter, query, routesOn ? routeOf : null);
+            gaIds = afterGa(view(doc, 'ALL').rows);
             for (const f of FILTERS) {
                 tabs[f].textContent = `${f} ${v.counts[f]}`;
                 tabs[f].classList.toggle('active', f === filter);
@@ -430,7 +435,7 @@
 
     const Movements = {
         mount, view, matches, cells, routeCell, traceParams, mapView, sameMovement, newMovements, pulseOf, lastEvent, hhmm, dayText,
-        withDays, showingText, shownT, idOf,
+        withDays, showingText, shownT, idOf, afterGa,
     };
     if (typeof module !== 'undefined' && module.exports) {
         module.exports = Movements;

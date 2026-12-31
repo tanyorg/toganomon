@@ -17,14 +17,15 @@
 .mv-tab, .mv-back, .mv-open button {
     background: #0d1117;
     border: 1px solid #30363d;
-    border-radius: 3px;
+    border-radius: 4px;
     color: #8b949e;
     font: inherit;
     font-size: 0.65rem;
     padding: 1px 6px;
     cursor: pointer;
 }
-.mv-tab.active { color: #c9d1d9; border-color: #8b949e; }
+/* the filter in use: white on green (docs/DESIGN.md §8) */
+.mv-tab.active { color: #ffffff; border-color: #238636; background: #238636; }
 /* the search box takes the rest of the bar; × clears it */
 .mv-search {
     flex: 1;
@@ -48,7 +49,7 @@
     padding: 0 2px;
     cursor: pointer;
 }
-.mv-clear[hidden], .mv-codes[hidden] { display: none; }
+.mv-clear[hidden] { display: none; }
 /* while one flight's track is on the map */
 .mv-showing {
     display: flex;
@@ -99,8 +100,6 @@
 /* the airport this page is for: a little stronger (an amber '?' route keeps its colour) */
 .mv-route .rt-home { font-weight: 600; }
 .mv-row > .mv-route:not(.odd):not(.unverified) .rt-home { color: #e6edf3; }
-.mv-codes { font: inherit; font-size: 0.62rem; letter-spacing: 0.04em; padding: 1px 5px; background: none;
-    color: #8b949e; border: 1px solid #30363d; border-radius: 3px; cursor: pointer; }
 .mv-row:hover { background: #161b22; }
 .mv-row.selected { background: #1f2937; outline: 1px solid #e6edf3; }
 .mv-row > span { overflow: hidden; text-overflow: ellipsis; }
@@ -138,3 +137,7 @@
 @media (prefers-reduced-motion: reduce) {
     .mv-pending .mv-dir { animation: none; background: none; color: #58a6ff; outline: 1px solid #58a6ff; }
 }
+
+/* the callsign of an aircraft that went around, on its G/A row and the rows
+   after it for an hour (the next landing), in the go-around's amber */
+.mv-row > .mv-flight.mv-after-ga { color: #d29922; }

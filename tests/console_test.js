@@ -339,6 +339,19 @@ t('Movements: a final keeps its place by its gate time (open, landed, go-around)
     assert.deepStrictEqual(M.newMovements({ now: 1080, movements: [ga] }, { now: 1100, movements: [ga] }), []);
 });
 
+t('Movements.afterGa: the go-around row and the rows after it for an hour', () => {
+    const rows = [
+        { t: 900, kind: 'dep', rwy: '16', hex: 'a' },                                   // before: not marked
+        { t: 1070, kind: 'ga', rwy: '34', hex: 'a', gate_t: 1000, final: false },
+        { t: 1900, kind: 'arr', rwy: '34', hex: 'a', gate_t: 1800, decided: true },     // the next landing
+        { t: 1000 + 3700, kind: 'dep', rwy: '34', hex: 'a' },                           // more than an hour on
+        { t: 1500, kind: 'arr', rwy: '34', hex: 'b', gate_t: 1450, decided: true },     // another aircraft
+    ];
+    const ids = M.afterGa(rows);
+    assert.deepStrictEqual(rows.map(m => ids.has(M.idOf(m))), [false, true, true, false, false]);
+    assert.strictEqual(M.afterGa([]).size, 0);
+});
+
 t('Movements.pulseOf: what RWY/WIND shows', () => {
     const t = Date.UTC(2026, 10, 25, 5, 46, 36) / 1000;       // 14:46 JST
     assert.deepStrictEqual(M.pulseOf({ t, kind: 'arr', rwy: '16', flight: 'ANA253', hex: '86951c' }, 'Asia/Tokyo'),

@@ -141,7 +141,7 @@ and in TRACK 3D's labels: RJTT→RJFF, the stops too.
   arrival whose route does not come here), one that cannot be checked (no
   position) is dimmed; otherwise it is shown as is, which means only that
   nothing contradicts it.
-- **ICAO / IATA** switches the codes on the whole page.
+- **ICAO / IATA** (in TRACK 3D) switches the codes on the whole page.
 - Looked up on your own server: no callsign is sent anywhere.
 
 ### The chime
@@ -252,7 +252,10 @@ from (ADS-B, or MLAT in purple); a row shows that flight's track on the
 map, a go-around's ▸ opens it in GO-AROUNDS. The list is rolling (not since midnight),
 with a line for each day. A blue bar and badge mark an arrival (ARR), a
 green one a departure (DEP); the ADS-B ones match LAST 24H's counts, the
-MLAT ones STATS' +n MLAT.
+MLAT ones STATS' +n MLAT. An arrival not decided yet has its ARR blinking
+(see [What counts as a go-around](#what-counts-as-a-go-around)). An
+aircraft that went around has its callsign in amber on its G/A row and
+on its rows for an hour after it, so its next landing is easy to find.
 
 Click a row to see that flight on the map, centred on the airport:
 
