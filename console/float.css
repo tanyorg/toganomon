@@ -82,3 +82,7 @@
     box-shadow: none;
 }
 .float.float-pinned > .float-bar { display: none; }
+
+/* labels and headings in a proportional face, values in the monospaced
+   one: a heading and what it heads tell apart at a glance */
+.float-bar { font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }

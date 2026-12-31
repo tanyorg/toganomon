@@ -63,3 +63,7 @@
 .catch-badge:empty { display: none; }
 /* FLIGHT (TRACK 3D's side panel): why the aircraft shown live is caught */
 .t3-ident .t3-catch { color: #d29922; }
+
+/* labels and headings in a proportional face, values in the monospaced
+   one: a heading and what it heads tell apart at a glance */
+.catch-table th { font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }

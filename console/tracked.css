@@ -70,3 +70,8 @@
 .tk-table tr.tk-live td { background: rgba(230, 237, 243, 0.06); }
 .tk-table tr.tk-live td:first-child { box-shadow: inset 3px 0 0 #e6edf3; }
 .tk-table tr.tk-live .tk-3d { background: #e6edf3; color: #0d1117; opacity: 1; }
+
+/* labels and headings in a proportional face, values in the monospaced
+   one: a heading and what it heads tell apart at a glance */
+.tk-table th { font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+.tk-counts { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }

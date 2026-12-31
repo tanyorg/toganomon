@@ -47,3 +47,7 @@ button.st-tile:disabled { cursor: default; }
 .st-row dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .st-row dd.st-warn { color: #d29922; }
 .st-row dd.st-alert { color: #f85149; }
+
+/* labels and headings in a proportional face, values in the monospaced
+   one: a heading and what it heads tell apart at a glance */
+.st-label, .st-cap, .st-row dt { font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
