@@ -7,22 +7,26 @@ with the traffic they were measured on.
 
 Where a reason is not known, the note says so rather than guess.
 
-Last reviewed: 2026-12-09 (v0.9.0).
+Last reviewed: 2026-12-31 (1.0.0-dev: the go-around detection rebuilt on finals).
 
 ## How to read this note
 
 ```
 Airport (one per instance: a reference point, an elevation, its runways)
-  └─ Runway
+  └─ Runway end
+       ├─ Final (one approach down a band around the end's glide path,
+       │    decided by how it ends: landed, go-around, touch-and-go,
+       │    go-around or touch-and-go unseen, left, or still open)
+       │    └─ Go-around (probable: a final that climbed again without being
+       │         seen to land; a missed approach when it never reached the gate)
+       │          └─ Outcome (the aircraft's next final: landed, again,
+       │               not landed within an hour, or unknown)
        └─ Gate (a box around the runway's extended centreline, below a height)
-            └─ Movement (one pass through a gate: an arrival or a departure)
-                 └─ Go-around (probable: an arrival then a departure of the same
-                    aircraft on the same runway within 10 minutes, or a missed
-                    approach, with no arrival)
-                      └─ Outcome (landed, again, not landed, or unknown)
+            └─ Gate pass (an arrival or a departure: a departure outside any
+                 final, an arrival's time, MLAT movements)
 ```
 
-Candidate feeds Movement: a prefilter (within 15 km, below 6000 ft, kept
+Candidate feeds both: a prefilter (within 15 km, below 6000 ft, kept
 for 5 minutes), not a judgement. Coverage is separate: where this receiver
 loses aircraft, from ADS-B positions only.
 
@@ -45,17 +49,32 @@ sees a movement: no ATC data, no flight plans, no schedules.
   through it (a circling approach, a receiver that loses it low) makes no
   movement.
 
-**Movement.** One pass through a gate: an *arrival* (descending, below
+**Gate pass.** One pass through a gate: an *arrival* (descending, below
 the arrival height) or a *departure* (climbing below the departure
 height, confirmed by a real climb).
-- Not a flight. A go-around is an arrival and a departure of the same
-  aircraft; a touch-and-go is the same; a helicopter crossing a final
-  can be one (filtered, see 2).
+- Not a flight, and since 1.0 not the judge of an arrival either: an
+  arrival is a final that landed, and the gate pass gives it the time
+  0.12 counted it at (`gate_t`). A departure is a gate pass no final owns
+  (a go-around's climb belongs to its final).
 - Recorded once per aircraft and kind within 20 minutes unless the other
-  kind came in between: an arrival, the climb of a go-around and the
-  arrival again are all three recorded as gate passes (how they are
-  counted: see Go-around).
+  kind came in between, and kept as they are in the movements log.
 - An MLAT movement is listed, never counted (see 3).
+
+**Final.** One approach of one aircraft to one runway end: from where it
+comes down a band around the end's glide path (800 ft above, 600 ft
+below, wider farther out; 3 degrees by default, learned per end, see 2)
+to how it ends. It ends *landed* (seen on the ground, slow past the
+threshold, or lost low inside the gate and not seen climbing within
+`look_s`), *go-around* (climbing from its lowest point without touching
+the ground), *touch-and-go* (ground, then a climb), *go-around or
+touch-and-go* (it climbed after a time unseen over the runway or low:
+this receiver cannot tell), *left* (out of the band, past the runway
+without climbing, lost below the path or before the gate), or *open*
+(not decided yet).
+- Not a fix or a procedure, and not a flight plan: the band is drawn
+  from the runway alone.
+- The core of the design: *did not land* is decided by a climb that was
+  seen, never by data that is missing (see 4, "Why finals").
 
 **Candidate.** An aircraft near and low enough (within 15 km of the
 reference point, below 6000 ft) that its readsb trace is read. A
@@ -64,25 +83,25 @@ reading every one each minute would cost a file and a JSON parse per
 aircraft heard, for aircraft that cannot be in a gate. An aircraft stays
 a candidate for 5 minutes after it was one (see 2).
 
-**Go-around.** Always *probable*. Either an arrival followed by a
-departure of the same aircraft on the same runway within 10 minutes, or
-a *missed approach*: down a final and up again above the gate, without
-an arrival.
+**Go-around.** Always *probable*. A final that ended in a go-around, a
+touch-and-go, or one of the two unseen; a *missed approach* when it was
+given up before the arrival gate (no `gate_t`).
 - Not confirmed by anyone: inferred from ADS-B alone, so the console and
   the JSON say "probable". A go-around ordered by ATC, a training
   approach and a missed approach all look the same.
-- Counted once, as a go-around (since 2026-11-26): the summary's
-  arrivals, departures and runways in use leave out its arrival and its
-  climb, and MOVEMENTS shows it as one G/A row. Arrival, go-around,
-  arrival again: 1 arrival, 0 departures, 1 go-around.
+- Counted once, as a go-around: the summary, MOVEMENTS (one G/A row) and,
+  since 1.0, the STATS days leave out its arrival and its climb. Arrival,
+  go-around, arrival again: 1 arrival, 0 departures, 1 go-around.
 - The movements log still keeps every gate pass (there: 2 arrivals,
-  1 departure). Before 2026-11-26 the summary counted the same way, so
-  older figures read higher.
+  1 departure). STATS days before 1.0 counted every gate pass, so they
+  read higher by the go-arounds of the day.
 
-**Outcome.** What the aircraft did after a go-around: *landed*, *again*
-(another go-around), *not landed* within an hour, or *unknown* when the
-state was lost before it could be judged. Re-judged every run until it
-settles; never changed afterwards.
+**Outcome.** What the aircraft did after a go-around: its next final
+within an hour. *Landed*, *again* (another go-around; repeated ones are
+a series, ×2, ×3), *not landed* within an hour, or *unknown* when the
+state was lost before it could be judged. A final that left passes the
+link on to the next one. Re-judged every run until it settles; never
+changed afterwards.
 
 **Coverage.** The gaps in the saved ADS-B tracks, summed per cell: the
 share of time with no position. It estimates where this receiver loses
@@ -98,8 +117,8 @@ aircraft.
 
 ## 2. Where the numbers come from
 
-Defaults live at the top of `toganomon.py` and in the configuration's
-`[gate]`, `[go_around]` and `[candidates]`. All were set on RJFF traffic
+Defaults live at the top of `toganomon.py` and `finals.py` and in the
+configuration's `[gate]`, `[go_around]`, `[finals]` and `[candidates]`. All were set on RJFF traffic
 (one receiver, runway 16/34) and then replayed on recorded days of RJBB,
 RJTT, KLAX and KJFK (`tools/tune/`).
 
@@ -109,14 +128,16 @@ RJTT, KLAX and KJFK (`tools/tune/`).
 | Departure gate | below 2000 ft | Departures from RJFF 16 are first heard anywhere from the ground to about 1400 ft. On the 2026-11-14 traces a 1000 ft gate missed 3 of 219 departures, and with a QNH of 1030 would miss about 30 %. At 2000 ft the counts stay 213/219 for every QNH tried. |
 | QNH correction | (QNH − 1013.25) × 27 ft, METAR at most 3 h old | ADS-B altitudes are pressure altitudes. In a deep low they read high (about +900 ft at 980 hPa) and lift approaches above the gate on exactly the stormy days that bring go-arounds. |
 | Departure confirmed by | +200 ft within 30 s | In gusts the baro rate on final flips positive for single points: JFS91, RJFF 2026-11-20 (290/15G25KT), made a false go-around. The real go-arounds then known climbed 625 ft or more in 30 s. |
-| Go-around ground speed | at least 60 kt at the gate | Leaves out helicopters and light aircraft flying low along the runway. Deliberately low: turboprops entered the gate at 94 kt in light wind. |
-| Emitter category A7 | not paired | Rotorcraft. A rotorcraft sending a wrong category is caught by the speed and by "on the ground slower than 60 kt before the departure" (a helicopter that landed and lifted off 8 minutes later, KJFK 2026-11-15). |
-| Go-around window | 10 minutes | Far longer than any go-around seen and far shorter than a real turnaround. RJFF to 2026-12-09: arrival to climb in 4–93 s over the 27 go-arounds that had an arrival (the other 4 of the 31 in the live history were missed approaches, with no arrival to measure from). The value itself was not tuned. |
-| Missed approach | down 300 ft in 2 min to 2000 ft or lower, up 500 ft in 4 min, one per aircraft in 5 min | Approaches given up before the gate made no arrival: AAR132 RJFF 2026-11-24 (lowest about 1050 ft, 7.5 km out), TWB207 and TWB235 (its second approach) 2026-11-19, JAL323 2026-11-17, all confirmed on FlightAware. Replayed: every earlier go-around still found once; added RJBB 1, RJTT 5, KLAX 1. |
+| Final band | 800 ft above, 600 ft below the glide path | Wide enough for a final flown a little high or low and for the receiver's height error, narrow enough that an aircraft levelling off below the path or crossing it is not on a final. A final opens when it has come down 200 ft inside the band, heading for the runway (within 45°). |
+| Look | 180 s (`[finals] look_s`) | A final lost low inside the gate is a landing once this has passed without a climb seen. Replays of five receivers (RJFF and adsb.lol's RJBB, RJTT, KLAX, KJFK) lost no go-around from 120 s to 600 s and lost some at 60 s; 180 s keeps a minute above that. |
+| Glide angle | 3.0°, then learned per runway end | Like ntpd's drift: once a day an end with 30 or more long landed finals in 7 days moves towards their median, at most 0.1° a day, kept within 2.5–3.8°. Once there it settles; a median 0.4° or more from the settled angle is reported every day, not followed (a glide path does not move; heights that seem to are the receiver or the QNH correction). RJFF 16 settled at 2.97° on its first day (its approach chart: 3.0°). `glide_deg` sets an angle by hand. |
+| Go-around ground speed | at least 60 kt | Leaves out helicopters and light aircraft flying low along the runway. Deliberately low: turboprops entered the gate at 94 kt in light wind. |
+| Emitter category A7 | never a go-around, no final | Rotorcraft. A rotorcraft sending a wrong category is caught by the speed. |
+| Missed approach | a final given up before the gate: lowest at 2000 ft or below within 15 km, then up 500 ft within 4 min | Approaches given up before the gate made no arrival: AAR132 RJFF 2026-11-24 (lowest about 1050 ft, 7.5 km out), TWB207 and TWB235 (its second approach) 2026-11-19, JAL323 2026-11-17, all confirmed on FlightAware. A final that climbs out of the band like this is a go-around; one never through the gate has no `gate_t` and is listed as missed. |
 | Same aircraft, same kind | once per 20 minutes, unless the other kind came in between | One pass can break into two (a gap in the trace, a rate that flips). On the last 24 hours of RJFF traces to 2026-12-09 (941 aircraft) 1 minute counts 7 arrivals twice; 2 minutes to 1 hour all give the same counts. 20 minutes is well inside that plateau. |
 | Candidate kept | 5 minutes | A fast departure goes from the runway to above the candidate height between two runs: ANA260 RJFF 2026-11-19, and 215 arrivals vs 179 departures in a day. trace_recent covers about the last 5 minutes. |
 | Runways in use | ends with a movement in 30 min; an end below 15 % of the busiest left out | KJFK's low shore flights across the 13R approach. On RJTT 2026-11-20 this reads ARR 22/23 · DEP 16R/16L, where the last movement's runway flipped between the four. |
-| Outcome wait | 60 minutes, for each go-around | Set at the start (2026-11-13) because a go-around can end in a diversion. The data since bears it out: of the 31 go-arounds in the live history at RJFF to 2026-12-09, 28 landed and 3 went around again, most within 8–24 minutes; the longest took 44 minutes (ABL509, 2026-11-28, holding in 29020G31KT, then landing on the same runway). TWB235 (2026-11-19) landed 41 minutes after its first go-around on 16, but gave up its second approach on the way (see 4). Some will hold longer still, so the hour stays and is watched. A second go-around settles the first as *again* and waits its own hour. None has ended as not landed yet. |
+| Outcome wait | the next final within 60 minutes | Set at the start (2026-11-13) because a go-around can end in a diversion. The data since bears it out: of the 31 go-arounds in the live history at RJFF to 2026-12-09, 28 landed and 3 went around again, most within 8–24 minutes; the longest took 44 minutes (ABL509, 2026-11-28, holding in 29020G31KT, then landing on the same runway). Since 1.0 the outcome is the aircraft's next final, which says *again* and *landed* the same way. ANA271 (RJFF 2026-12-26) had none within the hour: it diverted to RJTT, and *not landed* is all the receiver can say. |
 | Gate track tolerance | 20° | Set on the first RJFF traces (2026-11-12/13): points below 1000 ft near the airport tracked within a few degrees of the runway. On the last 24 hours of traces to 2026-12-09, 15–20° give the same counts; 10° loses 4 departures, 5° loses 6 arrivals and 11 departures; 30–45° add 1–2 departures that turn early. |
 | Gate vertical rate | 200 fpm | Only the sign and a clear rate are needed. On the same traces 50–500 fpm give the same counts; 800 fpm loses a fifth of the arrivals (a 3° final descends at about 700–800 fpm). |
 | Coverage cell | 2 km × 2 km × 1000 ft, north-up from the reference point | Chosen by eye on RJFF (2026-12-03), as a first try: larger cells filled the sky with boxes, smaller ones left a mottled picture with too few tracks in each. Not measured; a different receiver or airport may want another size. |
@@ -191,6 +212,29 @@ after a rule was added, and the live history is not rewritten (TWB235
 below). Cases from adsb.lol's public data can be replayed
 by anyone; the others only on the maintainer's receiver.
 
+### Why finals (1.0)
+
+Until 0.12 a go-around was an arrival and a departure of the same
+aircraft within 10 minutes, and every case below added a rule to that
+pairing, until the rules were hard to see as a whole. 1.0 asks one
+question instead: *was the aircraft on a final, and did it then not
+land?* Each final is decided by how it ends, and *did not land* needs a
+climb that was seen.
+
+The reason is in one go-around. APJ282 (RJFF 2026-12-30) went around
+with its lowest point 0.7 km before the threshold at 158 ft; ordinary
+landings on the same runway that day disappeared at about 0.53 km and
+156 ft. Where the data stops says nothing about landing or not: this
+receiver hears no point on the ground at RJFF at all, while the
+receivers in adsb.lol's data at other airports hear 96–99 % of landings
+down to the ground. What a receiver cannot see is different everywhere;
+a climb seen is the same everywhere.
+
+All the cases below still pass with finals (34 of 34, `regress.py`).
+The rules they left in the gate (the departure's climb, the callsign at
+the pass, the candidate kept) still apply to gate passes; the pairing
+rules went with the pairing.
+
 ### A go-around that was not one
 
 | Case | What happened | Rule |
@@ -247,25 +291,28 @@ program, and needs a reason stronger than convenience.
 - **The standard library only, where it runs.** `toganomon.py` and
   `fetch_wx.py` need Python 3.11 or later and nothing else (3.11 for
   `tomllib`). Pillow is for the map tool only, run once per airport.
-- **One file to install.** Inside, `toganomon.py` is already in parts: 93
-  small functions in order (configuration, state, gates and movements,
-  go-arounds, weather, history, saved tracks, coverage), 58 of them
-  called directly by the tests. It is kept as one file so that
-  installing stays copying it (and `fetch_wx.py`) and writing a
-  configuration, on a Pi as in Docker.
+- **A few files to install.** `toganomon.py` and `finals.py` (the
+  finals, kept apart since 1.0, next to it), with `fetch_wx.py`: installing
+  stays copying them and writing a configuration, on a Pi as in Docker.
+  `--check-config` says when `finals.py` was left behind.
 - **The console needs no build.** Plain scripts and style sheets, one
   `?v=` stamp per file (`tools/stamp_console.py`), three.js 0.147.0 kept in
   `console/lib/`. What is in the repository is what the browser gets.
-- **What changes every minute stays in RAM on a Pi.** The state and the
-  JSON for the console live in `/run`; only the records (histories, logs,
-  saved tracks) reach the SD card, about 60 MB a day with COVERAGE on.
+- **What changes every minute stays in RAM on a Pi.** The state (with the
+  last day's finals) and the JSON for the console live in `/run`; only the
+  records (histories, logs, saved tracks, the learned glide angles) reach
+  the SD card, about 60 MB a day with COVERAGE on. A lost state rebuilds
+  its last day from readsb's traces.
 - **When unsure, stop rather than write.** An aircraft.json readsb no
   longer updates is not counted; an unreadable history is not written over;
   an airport that cannot be found stops the container with the reason; a
   map whose coastlines do not close is not written.
-- **Say what is not known.** A go-around is *probable*; an outcome that
-  could not be judged is *unknown*, never a guess; a recorded movement or
-  outcome is not rewritten afterwards.
+- **Say what is not known.** A go-around is *probable*; a final this
+  receiver could not see touch down is *go-around or touch-and-go*; an
+  arrival still open past the gate is listed as not decided yet
+  (`"decided": false`); an outcome that could not be judged is *unknown*,
+  never a guess; a recorded movement or outcome is not rewritten
+  afterwards.
 - **Nothing leaves the machine but what the owner shares.** No account, no
   cloud, no feeding of any network by toganomon itself; it fetches only
   METAR/TAF and the route data (see 3).
@@ -330,6 +377,16 @@ an airport it has no case for.
   every commit, and again on GitHub Actions for every push.
 - A change to the detection also runs `regress.py` before and after
   (`--save`, then `--against`), so a case that changes is seen.
+- A new rule for the detection passes three checks: it names no flight,
+  airport or weather; its reason is physics or how the receiver works,
+  not one case; and every replay explains every difference it makes. A
+  special case (a flight inspection's repeated approaches) is replayed to
+  see what the design says, not designed for.
+- A large change runs beside the old one before it replaces it: measure,
+  compare side by side, classify every difference, and replace only when
+  the known cases pass, nothing is lost that cannot be explained, and
+  each runway end has enough arrivals and go-arounds behind it (1.0:
+  replays of 33 RJFF days and five receivers, then a live shadow).
 - A change that cannot be tested this way (how the console looks, a real
   day's sky) is checked by eye in the browser, on a live receiver.
 
