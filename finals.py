@@ -714,7 +714,10 @@ def events(rows, moves, frames, now, keep_s=FINALS_KEEP_S):
     climb is part of its final), and MLAT arrivals and departures as they
     are (MLAT is never judged). A final still open past the gate is an
     arrival at its gate time with "decided" false, as the gate passes would
-    count it; once it ends it is a landing or a go-around."""
+    count it; once it ends it is a landing or a go-around. Arrivals and
+    go-arounds carry "gate_t" (None for a go-around given up before the
+    gate), the same while the final is open and after: a reader tells one
+    final's rows apart by hex and gate_t."""
     out = []
     for r in rows:
         if not _isnum(r.get("t")) or now - r["t"] > keep_s:
@@ -736,6 +739,7 @@ def events(rows, moves, frames, now, keep_s=FINALS_KEEP_S):
             out.append({"t": r["t"], "kind": "ga", "rwy": r["rwy"], "hex": r["hex"], "flight": r.get("flight"),
                         "gs": r.get("gs"), "category": r.get("category"), "reg": reg, "type": typ,
                         "ga": f"{r['hex']}-{int(r['t'])}", "final": r.get("gate_t") is None, "src": "adsb",
+                        "gate_t": r.get("gate_t"),
                         "key": r.get("key")})
     owned_by = {}
     for r in rows:

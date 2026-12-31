@@ -513,6 +513,17 @@ class Events(unittest.TestCase):
         self.assertEqual([(e["kind"], e["hex"], e["t"], e["decided"]) for e in ev], [("arr", "abc", T0 + 540, False)])
         self.assertEqual(history.summary_from({"aircraft": {}, "started": T0}, ev, now)["arrivals"], 1)
 
+    def test_one_final_keeps_its_gate_t(self):
+        """The rows of one final share hex and gate_t whether it is open, landed
+        or a go-around (none for a go-around given up before the gate)."""
+        now = T0 + 900
+        base = {"hex": "abc", "rwy": "16", "start": T0, "gate_t": T0 + 540}
+        for outcome, t in (("open", T0 + 560), ("landed", T0 + 620), ("go_around", T0 + 600)):
+            ev = finals.events([dict(base, outcome=outcome, t=t, final=outcome != "open")], [], {}, now)
+            self.assertEqual([(e["hex"], e["gate_t"]) for e in ev], [("abc", T0 + 540)], outcome)
+        ev = finals.events([dict(base, outcome="go_around", t=T0 + 500, gate_t=None)], [], {}, now)
+        self.assertEqual([(e["kind"], e["gate_t"], e["final"]) for e in ev], [("ga", None, True)])
+
     def test_drift_add_once(self):
         drift = {}
         for _ in range(2):

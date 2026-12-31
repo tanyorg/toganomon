@@ -1146,7 +1146,7 @@ class MovementsOut(unittest.TestCase):
         self.assertEqual(m[2], {"t": T0 + 120, "kind": "ga", "rwy": "16", "hex": "8681b7", "flight": "ANA240",
                                 "gs": 140, "category": "A3", "reg": "JA73NR", "type": "B738",
                                 "ga": "8681b7-1800000120", "final": False, "src": "adsb",
-                                "key": "8681b7|16|1800000120"})
+                                "gate_t": T0, "key": "8681b7|16|1800000120"})
 
     def test_missed_approach_row(self):
         # given up before the gate: no movements of its own, one "ga" row
