@@ -40,6 +40,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 import tune_airport as tune  # noqa: E402
 import finals  # noqa: E402
+import common  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CASES = os.path.join(HERE, "cases.jsonl")
@@ -111,7 +112,7 @@ def replay_day(tg, path, series):
         moves += [[e["t"], "arr", e["rwy"], e["hex"]] for e in eps if e["outcome"] == "landed"]
         gas += [{"t": e["t"], "hex": e["hex"], "rwy": e["rwy"], "flight": e.get("flight"),
                  "missed": finals.gate_time(doc, e, off) is None} for e in finals.go_arounds(eps)]
-    moves += [m[:4] for m in passes if m[1] == "dep" and tg.move_src(m) != "mlat"
+    moves += [m[:4] for m in passes if m[1] == "dep" and common.move_src(m) != "mlat"
               and not finals.owned(owned.get(m[3], []), m[0])]
     return {"moves": sorted(moves), "go_arounds": sorted(gas, key=lambda g: g["t"]), "traces": len(docs)}
 

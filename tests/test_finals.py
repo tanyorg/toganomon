@@ -30,6 +30,7 @@ def paths(tmp, history=""):
     finally:
         tg.airport.TRACES_DIR, tg.GA_HISTORY, tg.GA_OUT = old
 spec.loader.exec_module(tg)
+import history  # noqa: E402
 import gates  # noqa: E402
 import common  # noqa: E402
 import tracks  # noqa: E402
@@ -603,7 +604,7 @@ class Events(unittest.TestCase):
                 {"hex": "def", "rwy": "16", "outcome": "open", "t": T0 + 590, "start": T0 + 100, "gate_t": None}]
         ev = finals.events(rows, [[T0 + 545, "arr", "16", "abc"]], {}, now)
         self.assertEqual([(e["kind"], e["hex"], e["t"], e["decided"]) for e in ev], [("arr", "abc", T0 + 540, False)])
-        self.assertEqual(tg.summary_from({"aircraft": {}, "started": T0}, ev, now)["arrivals"], 1)
+        self.assertEqual(history.summary_from({"aircraft": {}, "started": T0}, ev, now)["arrivals"], 1)
 
     def test_drift_add_once(self):
         drift = {}
@@ -623,11 +624,11 @@ class SummaryFrom(unittest.TestCase):
                {"t": T0 + 1000, "kind": "arr", "rwy": "16", "hex": "abc", "flight": "XYZ1", "src": "adsb"},
                {"t": T0 + 100, "kind": "ga", "rwy": "16", "hex": "abc", "flight": "XYZ1", "src": "adsb"},
                {"t": T0 - 90000, "kind": "arr", "rwy": "34", "hex": "old", "flight": None, "src": "adsb"}]
-        sm = tg.summary_from(state, evs, now)
+        sm = history.summary_from(state, evs, now)
         self.assertEqual((sm["arrivals"], sm["departures"], sm["arrivals_mlat"], sm["departures_mlat"]), (1, 1, 1, 0))
         self.assertEqual((sm["go_arounds"], sm["last_go_around"]), (1, {"t": T0 + 100, "flight": "XYZ1"}))
         self.assertEqual((sm["runway"], sm["runway_t"], sm["total"], sm["with_pos"]), ("16", T0 + 3000, 2, 1))
-        self.assertEqual(tg.public_movements_from(evs, now), {"now": now, "window_s": common.WINDOW_S, "movements": evs})
+        self.assertEqual(history.public_movements_from(evs, now), {"now": now, "window_s": common.WINDOW_S, "movements": evs})
 
 
 class FinalsHistory(unittest.TestCase):
@@ -641,9 +642,9 @@ class FinalsHistory(unittest.TestCase):
                 "gate_t": T0 + 950, "after": ga["key"]}
         return finals.finals_doc(None, [ga, land], [], T0 + 1200)["finals"]
 
-    def run_history(self, history, rows, now):
+    def run_history(self, hist, rows, now):
         state = {"finals": rows, "movements": [], "go_arounds": [{"hex": "zzz", "t": T0, "rwy": "16"}]}
-        return tg.update_history(history, state, now, trace_loader=lambda hx: None)
+        return history.update_history(hist, state, now, trace_loader=lambda hx: None)
 
     def test_new(self):
         h = self.run_history([], self.rows(), T0 + 1200)
@@ -665,7 +666,7 @@ class FinalsHistory(unittest.TestCase):
     def test_finals_gone(self):
         h = self.run_history([], self.rows(), T0 + 1200)
         h[0]["outcome"] = {"status": "pending"}
-        h = self.run_history(h, [], T0 + 100 + tg.OUTCOME_WAIT_S + 1)
+        h = self.run_history(h, [], T0 + 100 + history.OUTCOME_WAIT_S + 1)
         self.assertEqual(h[0]["outcome"], {"status": "unknown"})
 
 
@@ -684,7 +685,7 @@ class StatsAndTracks(unittest.TestCase):
                {"kind": "arr", "hex": "mmm", "t": T0 + 3100, "src": "mlat"},
                {"kind": "arr", "hex": "abc", "t": T0 + 1000, "src": "adsb"}]
         got = tg.stats_moves(new, passes, evs)
-        self.assertEqual([(m[0], m[1], m[3], tg.move_src(m)) for m in got],
+        self.assertEqual([(m[0], m[1], m[3], common.move_src(m)) for m in got],
                          [(T0 + 950, "arr", "abc", "adsb"), (T0 + 3000, "dep", "ggg", "adsb"),
                           (T0 + 3100, "arr", "mmm", "mlat")])
 

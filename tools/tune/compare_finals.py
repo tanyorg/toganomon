@@ -31,6 +31,7 @@ sys.path.insert(0, os.path.join(HERE, "..", ".."))
 import tune_airport as tune  # noqa: E402
 import regress  # noqa: E402
 import finals  # noqa: E402
+import common  # noqa: E402
 import legacy012  # noqa: E402
 
 MATCH_S = 300       # a go-around of the same aircraft this close in time is the same one
@@ -55,7 +56,7 @@ def replay_day(tg, path, series):
     end = max((t1 for _, _, t1 in docs), default=None)     # where the day's data ends
     for doc, t0, t1 in docs:
         eps_by_hex[doc["icao"]] = finals.episodes(doc, offset(tg, series, t0, t1), now=end)
-    deps = [m for m in moves if m[1] == "dep" and tg.move_src(m) != "mlat"
+    deps = [m for m in moves if m[1] == "dep" and common.move_src(m) != "mlat"
             and not finals.owned(eps_by_hex.get(m[3], []), m[0])]
     eps = sorted((e for es in eps_by_hex.values() for e in es), key=lambda e: e["t"])
     return {"current": {"moves": moves, "go_arounds": gas}, "new": {"episodes": eps, "deps": deps}}
@@ -66,7 +67,7 @@ def counts(tg, day):
     ga_keys = legacy012.ga_movement_keys(tg, cur["go_arounds"], cur["moves"])
     c = collections.defaultdict(lambda: {"arr": [0, 0], "dep": [0, 0], "open": 0})
     for m in cur["moves"]:
-        if tg.move_src(m) == "mlat" or (m[3], m[1], m[0]) in ga_keys:
+        if common.move_src(m) == "mlat" or (m[3], m[1], m[0]) in ga_keys:
             continue
         c[m[2]][m[1]][0] += 1
     for e in new["episodes"]:

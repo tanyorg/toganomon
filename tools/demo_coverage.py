@@ -23,6 +23,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import toganomon as tg  # noqa: E402
 import tracks  # noqa: E402
+import common  # noqa: E402
 
 CORRIDOR_KM = 12.0
 STEP_KM = 0.5
@@ -37,7 +38,7 @@ def track_path(records):
     for rec in records:
         fr = rec.get("frame")
         pts = sorted((p for p in rec.get("p") or [] if isinstance(p, list) and len(p) >= 7 and p[6] != 1
-                      and all(tg._isnum(v) for v in p[:3])), key=lambda p: p[0])
+                      and all(common._isnum(v) for v in p[:3])), key=lambda p: p[0])
         xy = [tracks.frame_to_en(p[1], p[2], fr) for p in pts]
         for (e0, n0), (e1, n1) in zip(xy, xy[1:]):
             steps = max(1, math.ceil(math.hypot(e1 - e0, n1 - n0) / STEP_KM))
@@ -89,7 +90,7 @@ def main():
     data["coverageMax"] = a.max_ft
     text = json.dumps(data, separators=(",", ":")).replace("<", "\\u003c")
     out = html[:m.start(2)] + text + html[m.end(2):]
-    tg.write_atomic(a.out, out)
+    common.write_atomic(a.out, out)
     lost = sum(1 for r in cells if r[4] / (r[3] + r[4]) >= 0.15)
     print(f"{a.out}: {len(cells)} of {len(cov['cells'])} cells ({lost} drawn), {len(out)} bytes")
 

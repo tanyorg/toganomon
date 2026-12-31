@@ -20,6 +20,7 @@ sys.path.insert(0, os.path.join(HERE, ".."))     # the modules toganomon.py impo
 spec = importlib.util.spec_from_file_location("toganomon_catch", os.path.join(HERE, "..", "toganomon.py"))
 cs = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(cs)
+import common  # noqa: E402
 import catch  # noqa: E402
 import stats  # noqa: E402
 
@@ -134,7 +135,7 @@ class Db(unittest.TestCase):
             self.assertEqual(info("8681b7")["mil"], False)
             self.assertEqual(info("800001"), {"reg": "X", "type": None, "mil": False})   # no flags
             self.assertIsNone(info("~12345"))                                           # not an ICAO address
-            self.assertEqual(cs.aircraft_info("87cc0a", d), {"reg": "07-3604", "type": "B762"})
+            self.assertEqual(common.aircraft_info("87cc0a", d), {"reg": "07-3604", "type": "B762"})
         self.assertIsNone(cs.aircraft_db_lookup(None)("87cc0a"))
 
 
@@ -227,7 +228,7 @@ class DayFiles(unittest.TestCase):
     def test_a_file_without_them_never_gets_them(self):
         cs.update_stats(self.out, [], [], DAY0)        # nothing: no file
         doc = stats.stats_new("2026-12-01")                # as a backfill writes it
-        cs.write_atomic(cs.stats_path(self.out, "2026-12-01"), json.dumps(doc))
+        common.write_atomic(cs.stats_path(self.out, "2026-12-01"), json.dumps(doc))
         c = {"hex": "87cc0a", "t0": DAY0, "t1": DAY0, "reasons": ["MIL"]}
         self.assertFalse(cs.update_stats_catch(self.out, DAY0 + 60, [c], [("ANA", None)]))
         self.assertNotIn("catch", self.doc("2026-12-01"))
@@ -243,7 +244,7 @@ class DayFiles(unittest.TestCase):
             doc = stats.stats_new(day, catch=True)
             doc["airlines"] = {n: [] for n in names[:1]}
             doc["seen"]["airlines"] = {n: 1 for n in names}
-            cs.write_atomic(cs.stats_path(self.out, day), json.dumps(doc))
+            common.write_atomic(cs.stats_path(self.out, day), json.dumps(doc))
         self.assertEqual(catch.catch_known_airlines(self.out), {"ANA"})
         state = {}
         self.assertEqual(cs.catch_known(state, DAY0, self.out), {"ANA"})
