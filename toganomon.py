@@ -1353,9 +1353,10 @@ def update_finals_shadow(state, snapshot, alt_offset, out_path,
     fj_path = os.path.join(os.path.dirname(out_path), FINALS_JSON_FILE)
     fdoc = finals.finals_doc(_read_json(fj_path), new, opens, now)
     write_atomic(fj_path, json.dumps(fdoc, separators=(",", ":"), ensure_ascii=False) + "\n")
-    # the lists made from it, beside the current ones (the last run's) to compare
-    gdoc, mdoc = finals.lists_from(fdoc, _read_json(MOVES_OUT) if MOVES_OUT else None,
-                                   _read_json(GA_OUT) if GA_OUT else None, now)
+    # the lists made from it and the state's gate passes, beside the current
+    # ones to compare (the go-arounds' wind and QNH: the last run's list)
+    gdoc, mdoc = finals.lists_from(sys.modules[__name__], fdoc, state.get("movements", []),
+                                   state.get("airframes") or {}, _read_json(GA_OUT) if GA_OUT else None, now)
     base = os.path.dirname(out_path)
     write_atomic(os.path.join(base, "go-arounds-shadow.json"), json.dumps(gdoc, separators=(",", ":"), ensure_ascii=False) + "\n")
     write_atomic(os.path.join(base, "movements-shadow.json"), json.dumps(mdoc, separators=(",", ":"), ensure_ascii=False) + "\n")

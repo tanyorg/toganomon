@@ -764,56 +764,84 @@ def ga_outcome(r, by_key, now):
     return {"status": "pending"}
 
 
-def lists_from(fdoc, cur_moves, cur_gas, now, keep_s=FINALS_KEEP_S):
-    """(go-arounds doc, movements doc) made from finals.json document fdoc;
-    cur_moves / cur_gas: the current movements.json / go-arounds.json
-    documents (departures, MLAT rows, registrations and the go-arounds'
-    wind, QNH and links are taken from them)."""
-    rows = [r for r in (fdoc or {}).get("finals", []) if isinstance(r, dict) and _num(r.get("t"))]
-    by_key = {r["key"]: r for r in rows if r.get("key")}
-    cmoves = [m for m in (cur_moves or {}).get("movements", []) if isinstance(m, dict) and _num(m.get("t"))]
-    cgas = [g for g in (cur_gas or {}).get("go_arounds", []) if isinstance(g, dict) and _num(g.get("t"))]
-    frames = {}
-    for m in cmoves:
-        if m.get("reg") or m.get("type"):
-            frames.setdefault(m.get("hex"), (m.get("reg"), m.get("type")))
-    gas, moves = [], []
+def event_row(tg, m, frames):
+    """One recorded gate pass (a state "movements" entry: [t, kind, rwy,
+    hex, flight, gs, category, ...]) as a movements.json row, with the
+    registration and type from frames (hex -> [reg, type])."""
+    t, kind, rwy, hx = m[:4]
+    flight, gs, cat = (list(m[4:7]) + [None] * 3)[:3]
+    reg, typ = ((frames or {}).get(hx) or [None, None])[:2]
+    return {"t": t, "kind": kind, "rwy": rwy, "hex": hx, "flight": flight, "gs": gs, "category": cat,
+            "reg": reg, "type": typ, "ga": None, "src": tg.move_src(m)}
+
+
+def events(tg, rows, moves, frames, now, keep_s=FINALS_KEEP_S):
+    """The last keep_s of movements, newest first, made from the finals
+    (rows: finals.json's "finals") and the recorded gate passes (moves: the
+    state's "movements", frames: its "airframes"): a landed final is an
+    arrival, a go-around (or touch-and-go) one "ga" row; a departure is
+    taken from the gate passes when no final owns its time (a go-around's
+    climb is part of its final), and MLAT arrivals and departures as they
+    are (MLAT is never judged)."""
+    out = []
     for r in rows:
-        if now - r["t"] > keep_s:
+        if not _num(r.get("t")) or now - r["t"] > keep_s:
             continue
-        reg, typ = frames.get(r["hex"], (None, None))
+        reg, typ = ((frames or {}).get(r["hex"]) or [None, None])[:2]
         if r["outcome"] == "landed":
-            moves.append({"t": r["t"], "kind": "arr", "rwy": r["rwy"], "hex": r["hex"], "flight": r.get("flight"),
-                          "gs": r.get("gs"), "category": r.get("category"), "reg": reg, "type": typ, "ga": None,
-                          "src": "adsb", "gate_t": r.get("gate_t"), "decided": bool(r.get("final")),
-                          "reason": r.get("reason")})
+            out.append({"t": r["t"], "kind": "arr", "rwy": r["rwy"], "hex": r["hex"], "flight": r.get("flight"),
+                        "gs": r.get("gs"), "category": r.get("category"), "reg": reg, "type": typ, "ga": None,
+                        "src": "adsb", "gate_t": r.get("gate_t"), "decided": bool(r.get("final")),
+                        "reason": r.get("reason")})
         elif r["outcome"] in GA_KINDS:
-            gid = f"{r['hex']}-{int(r['t'])}"
-            # missed: given up before the gate (never counted there), as now
-            missed = {"low_ft": r.get("low_ft"), "km": r.get("low_km")} if r.get("gate_t") is None else None
-            cur = next((g for g in cgas if g.get("hex") == r["hex"] and abs(g["t"] - r["t"]) <= LIST_MATCH_S), {})
-            out = ga_outcome(r, by_key, now)
-            gas.append({"id": gid, "t": r["t"], "arr_t": r.get("gate_t"), "hex": r["hex"], "flight": r.get("flight"),
-                        "reg": reg, "type": typ, "rwy": r["rwy"],
-                        "climb_after_s": round(r["t"] - r["gate_t"]) if _num(r.get("gate_t")) else None,
-                        "wind": cur.get("wind"), "wind_rwy": cur.get("wind_rwy"), "qnh": cur.get("qnh"),
-                        "gs": r.get("gs"), "category": r.get("category"), "missed": missed, "outcome": out,
-                        "done": out["status"] != "pending",
-                        "kind": r["outcome"], "reason": r.get("reason"), "low_ft": r.get("low_ft"),
-                        "low_km": r.get("low_km"), "key": r.get("key"), "series": r.get("series"),
-                        "series_n": r.get("series_n"), "glide_deg": r.get("glide_deg"), "glide_src": r.get("glide_src")})
-            moves.append({"t": r["t"], "kind": "ga", "rwy": r["rwy"], "hex": r["hex"], "flight": r.get("flight"),
-                          "gs": r.get("gs"), "category": r.get("category"), "reg": reg, "type": typ, "ga": gid,
-                          "final": bool(missed), "src": "adsb"})
+            out.append({"t": r["t"], "kind": "ga", "rwy": r["rwy"], "hex": r["hex"], "flight": r.get("flight"),
+                        "gs": r.get("gs"), "category": r.get("category"), "reg": reg, "type": typ,
+                        "ga": f"{r['hex']}-{int(r['t'])}", "final": r.get("gate_t") is None, "src": "adsb"})
     owned_by = {}
     for r in rows:
         if _num(r.get("start")):
             owned_by.setdefault(r["hex"], []).append((r["start"], r.get("release", r["t"])))
-    for m in cmoves:
-        mlat = m.get("src") == "mlat" and m.get("kind") in ("arr", "dep")
-        dep = m.get("kind") == "dep" and not any(a <= m["t"] <= b for a, b in owned_by.get(m.get("hex"), []))
+    for m in moves or []:
+        if not (isinstance(m, list) and len(m) >= 4 and _num(m[0])) or now - m[0] > keep_s:
+            continue
+        mlat = tg.move_src(m) == "mlat" and m[1] in ("arr", "dep")
+        dep = m[1] == "dep" and tg.move_src(m) != "mlat" \
+            and not any(a <= m[0] <= b for a, b in owned_by.get(m[3], []))
         if mlat or dep:
-            moves.append(dict(m))
+            out.append(event_row(tg, m, frames))
+    out.sort(key=lambda e: e["t"], reverse=True)
+    return out
+
+
+def lists_from(tg, fdoc, moves, frames, cur_gas, now, keep_s=FINALS_KEEP_S):
+    """(go-arounds doc, movements doc) made from finals.json document fdoc
+    and the state's gate passes and airframes (see events); cur_gas: the
+    current go-arounds.json document (the go-arounds' wind, QNH and the
+    airport and links are still taken from it)."""
+    rows = [r for r in (fdoc or {}).get("finals", []) if isinstance(r, dict) and _num(r.get("t"))]
+    by_key = {r["key"]: r for r in rows if r.get("key")}
+    cgas = [g for g in (cur_gas or {}).get("go_arounds", []) if isinstance(g, dict) and _num(g.get("t"))]
+    moves_out = events(tg, rows, moves, frames, now, keep_s)
+    gas = []
+    for r in rows:
+        if now - r["t"] > keep_s or r["outcome"] not in GA_KINDS:
+            continue
+        reg, typ = ((frames or {}).get(r["hex"]) or [None, None])[:2]
+        gid = f"{r['hex']}-{int(r['t'])}"
+        # missed: given up before the gate (never counted there), as now
+        missed = {"low_ft": r.get("low_ft"), "km": r.get("low_km")} if r.get("gate_t") is None else None
+        cur = next((g for g in cgas if g.get("hex") == r["hex"] and abs(g["t"] - r["t"]) <= LIST_MATCH_S), {})
+        out = ga_outcome(r, by_key, now)
+        gas.append({"id": gid, "t": r["t"], "arr_t": r.get("gate_t"), "hex": r["hex"], "flight": r.get("flight"),
+                    "reg": reg, "type": typ, "rwy": r["rwy"],
+                    "climb_after_s": round(r["t"] - r["gate_t"]) if _num(r.get("gate_t")) else None,
+                    "wind": cur.get("wind"), "wind_rwy": cur.get("wind_rwy"), "qnh": cur.get("qnh"),
+                    "gs": r.get("gs"), "category": r.get("category"), "missed": missed, "outcome": out,
+                    "done": out["status"] != "pending",
+                    "kind": r["outcome"], "reason": r.get("reason"), "low_ft": r.get("low_ft"),
+                    "low_km": r.get("low_km"), "key": r.get("key"), "series": r.get("series"),
+                    "series_n": r.get("series_n"), "glide_deg": r.get("glide_deg"), "glide_src": r.get("glide_src")})
+    moves = moves_out
     moves.sort(key=lambda m: m["t"], reverse=True)
     gas.sort(key=lambda g: g["t"], reverse=True)
     ga_doc = {"schema": FINALS_SCHEMA, "now": now, "go_arounds": gas}

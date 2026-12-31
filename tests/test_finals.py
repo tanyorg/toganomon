@@ -553,14 +553,15 @@ class ListsFrom(unittest.TestCase):
               "start": T0 + 50, "release": T0 + 400, "gate_t": None, "low_ft": 1500, "low_km": 6.0, "final": True,
               "next": None}
         fdoc = {"finals": [g1, hi, land, {"hex": "zzz", "rwy": "16", "outcome": "open", "t": T0 + 3400}]}
-        cur_moves = {"movements": [
-            {"t": T0 + 950, "kind": "arr", "rwy": "16", "hex": "abc", "src": "adsb", "reg": "JA000X", "type": "A20N"},
-            {"t": T0 + 250, "kind": "dep", "rwy": "34", "hex": "def", "src": "adsb"},      # inside its final: dropped
-            {"t": T0 + 3000, "kind": "dep", "rwy": "16", "hex": "ggg", "src": "adsb"},
-            {"t": T0 + 3100, "kind": "arr", "rwy": "16", "hex": "mmm", "src": "mlat"}]}
+        moves = [                               # the state's gate passes: [t, kind, rwy, hex, flight, gs, cat, _, src]
+            [T0 + 950, "arr", "16", "abc", "XYZ1", 130, "A3"],   # an arrival: the finals give it
+            [T0 + 250, "dep", "34", "def", None, 150, "A3"],     # inside its final (the climb): dropped
+            [T0 + 3000, "dep", "16", "ggg", "ABC2", 160, "A3"],
+            [T0 + 3100, "arr", "16", "mmm", "MLT3", 120, "A2", None, "mlat"]]
+        frames = {"abc": ["JA000X", "A20N"]}
         cur_gas = {"airport": {"icao": "RJFF"}, "links": [], "go_arounds": [
             {"t": T0 + 95, "hex": "abc", "wind": {"dir": 140}, "qnh": 1025.0}]}
-        gdoc, mdoc = finals.lists_from(fdoc, cur_moves, cur_gas, now)
+        gdoc, mdoc = finals.lists_from(tg, fdoc, moves, frames, cur_gas, now)
         self.assertEqual((gdoc["schema"], gdoc["airport"]), (2, {"icao": "RJFF"}))
         by = {g["hex"]: g for g in gdoc["go_arounds"]}
         self.assertEqual((by["abc"]["outcome"]["status"], by["abc"]["missed"], by["abc"]["climb_after_s"],
@@ -571,8 +572,21 @@ class ListsFrom(unittest.TestCase):
                                  ("ga", "abc", "adsb"), ("ga", "def", "adsb")])
         arr = next(m for m in mdoc["movements"] if m["kind"] == "arr" and m["hex"] == "abc")
         self.assertEqual((arr["gate_t"], arr["decided"]), (T0 + 950, True))
-        later = finals.lists_from(fdoc, cur_moves, cur_gas, T0 + 200 + finals.AFTER_S + 10)[0]
+        later = finals.lists_from(tg, fdoc, moves, frames, cur_gas, T0 + 200 + finals.AFTER_S + 10)[0]
         self.assertEqual({g["hex"]: g["outcome"]["status"] for g in later["go_arounds"]}["def"], "not_landed")
+        dep = next(m for m in mdoc["movements"] if m["kind"] == "dep")
+        self.assertEqual((dep["flight"], dep["gs"], dep["reg"], dep["ga"]), ("ABC2", 160, None, None))
+        mlat = next(m for m in mdoc["movements"] if m["src"] == "mlat")
+        self.assertEqual((mlat["kind"], mlat["flight"]), ("arr", "MLT3"))
+
+    def test_events_window(self):
+        now = T0 + 90000
+        rows = [{"hex": "abc", "rwy": "16", "outcome": "landed", "t": T0, "start": T0 - 200, "final": True},
+                {"hex": "abc", "rwy": "16", "outcome": "landed", "t": T0 + 80000, "start": T0 + 79800,
+                 "final": True}]
+        moves = [[T0 + 100, "dep", "34", "abc"], [T0 + 85000, "dep", "34", "abc"], "junk", [None, "dep"]]
+        ev = finals.events(tg, rows, moves, {}, now)
+        self.assertEqual([(e["kind"], e["t"]) for e in ev], [("dep", T0 + 85000), ("arr", T0 + 80000)])
 
 
 class LiveWindow(unittest.TestCase):
