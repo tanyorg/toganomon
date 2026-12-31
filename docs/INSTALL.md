@@ -307,7 +307,7 @@ gate, which the lists call a missed approach) and, for a go-around, the final th
 its place among repeated ones (`series`, `series_n`). The movements, the
 summary and the go-around history are made from the finals: a landed final is an arrival, a go-around one row; a final still
 open past the gate is an arrival for now (`"decided": false`), as the gate
-would count it. A go-around's outcome is its next final (landed, again,
+would count it; its arrival or go-around row keeps the same `gate_t`. A go-around's outcome is its next final (landed, again,
 not landed within an hour). A go-around the 0.12 detection already put in
 the history is taken over (it keeps its id). Each go-around also says how
 the final ended and why (`kind`, `reason`), how low it came (`low_ft`,
