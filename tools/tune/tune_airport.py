@@ -73,6 +73,8 @@ KEEP_FT = 6000           # ... and this far above it (or on the ground)
 
 def load_toganomon(path=None):
     path = path or os.path.join(ROOT, "toganomon.py")
+    if os.path.dirname(os.path.realpath(path)) not in sys.path:
+        sys.path.insert(0, os.path.dirname(os.path.realpath(path)))     # the modules it imports
     spec = importlib.util.spec_from_file_location("toganomon", path)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)

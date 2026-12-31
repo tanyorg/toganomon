@@ -14,6 +14,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, ".."))
 import finals  # noqa: E402
 
+sys.path.insert(0, os.path.join(HERE, ".."))     # the modules toganomon.py imports
 spec = importlib.util.spec_from_file_location("toganomon", os.path.join(HERE, "..", "toganomon.py"))
 tg = importlib.util.module_from_spec(spec)
 sys.modules["toganomon"] = tg         # as when imported: update_finals passes itself on

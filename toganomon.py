@@ -132,10 +132,17 @@ import calendar
 import fcntl
 import re
 import statistics
-import tempfile
 import time
 import tomllib
 import zlib
+
+try:
+    # the modules beside toganomon.py (MODULES); Python looks in the
+    # directory the script really is in, a link to it followed
+    from common import _isnum, aircraft_db_info, aircraft_info, move_src, write_atomic
+except ImportError as _e:
+    sys.exit(f"toganomon: cannot import {_e.name or 'a module'} ({_e}): copy all of toganomon's .py files "
+             f"into {os.path.dirname(os.path.realpath(__file__))}")
 
 DEFAULT_CONFIG = os.environ.get("TOGANOMON_CONFIG", "/etc/toganomon.toml")
 WINDOW_S = 24 * 3600
@@ -285,7 +292,7 @@ RUNWAY_DEFAULTS = {"gate_along_km": 6.0, "gate_cross_km": 1.0, "length_m": None}
 # Where airports.json (airport data by ICAO code) is looked for when
 # [paths] airports is not set: next to this script, then the shared copy.
 # The modules toganomon.py imports, from its own directory (check_config).
-MODULES = ("finals",)
+MODULES = ("common", "finals")
 AIRPORTS_SEARCH = [os.path.join(os.path.dirname(os.path.realpath(__file__)), "airports.json"),
                    "/usr/local/share/toganomon/airports.json"]
 
@@ -593,23 +600,6 @@ def configure(cfg):
     FINALS_GLIDE_DRIFT, FINALS_GLIDE_DEG = cfg["finals"]["glide_drift"], dict(cfg["finals"]["glide_deg"])
 
 
-def write_atomic(path, text, mode=0o644):
-    # Temp file in the same dir + rename, so readers never see a partial file.
-    d = os.path.dirname(path)
-    os.makedirs(d, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(dir=d, prefix=".tmp-")
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            f.write(text)
-            f.flush()
-            os.fsync(f.fileno())
-        os.chmod(tmp, mode)
-        os.replace(tmp, path)
-    except BaseException:
-        os.unlink(tmp)
-        raise
-
-
 def lock_run(state_path):
     """An exclusive lock on state_path + ".lock", so a run started by cron
     while the last one is still going (the first run rebuilds 24 hours) does
@@ -731,11 +721,6 @@ def _angdiff(a, b):
 def is_mlat(p):
     """A readsb trace point whose position came from MLAT (its type, p[9])."""
     return isinstance(p, list) and len(p) > 9 and p[9] == "mlat"
-
-
-def move_src(m):
-    """A recorded movement's position source: "adsb" or "mlat" (older ones: "adsb")."""
-    return m[8] if len(m) > 8 and m[8] == "mlat" else "adsb"
 
 
 def fill_tracks(trace):
@@ -1552,51 +1537,6 @@ def add_finals_history(history, rows, now, metar_text=None, qnh=None):
         keys.add(r["key"])
 
 
-def _db_file(db_dir, name, cache):
-    if name not in cache:
-        try:
-            with open(os.path.join(db_dir, name + ".js"), "rb") as f:
-                raw = f.read()
-            if raw[:2] == b"\x1f\x8b":
-                raw = gzip.decompress(raw)
-            doc = json.loads(raw)
-            cache[name] = doc if isinstance(doc, dict) else None
-        except (OSError, ValueError, EOFError, zlib.error, RecursionError):   # damaged: as if not there
-            cache[name] = None
-    return cache[name]
-
-
-def aircraft_info(hx, db_dir, cache=None):
-    """hex -> {"reg", "type"} from a tar1090-db directory (files named by a hex
-    prefix, gzipped JSON {rest of hex: [reg, type, flags, ...]}, a file's
-    "children" naming the longer prefixes split off into files of their own);
-    None when the directory cannot be read, {"reg": None, "type": None} when
-    the aircraft is not in it."""
-    info = aircraft_db_info(hx, db_dir, cache)
-    return None if info is None else {"reg": info["reg"], "type": info["type"]}
-
-
-def aircraft_db_info(hx, db_dir, cache=None):
-    """aircraft_info with "mil" too: True when the database flags the
-    aircraft as military (the first character of its flags is "1")."""
-    cache = {} if cache is None else cache
-    hx = hx.upper()
-    level = 1
-    doc = _db_file(db_dir, hx[:1], cache)
-    while doc is not None and hx[:level + 1] in (doc.get("children") or []) and level < len(hx):
-        level += 1
-        doc = _db_file(db_dir, hx[:level], cache)
-    if doc is None:
-        return None
-    e = doc.get(hx[level:])
-    str_or_none = lambda v: v if isinstance(v, str) and v else None
-    if not isinstance(e, list):
-        return {"reg": None, "type": None, "mil": False}
-    flags = e[2] if len(e) > 2 and isinstance(e[2], str) else ""
-    return {"reg": str_or_none(e[0] if e else None), "type": str_or_none(e[1] if len(e) > 1 else None),
-            "mil": flags[:1] == "1"}
-
-
 def add_aircraft(history, db_dir):
     """Registration and type for entries that have none yet (looked up once;
     an entry stays without them while the database cannot be read)."""
@@ -1805,10 +1745,6 @@ def missed_before(go_arounds, hx, t):
           if isinstance(g, dict) and g.get("missed") and g.get("hex") == hx and _isnum(g.get("t"))
           and t - TRK_MISSED_REACH_S <= g["t"] < t]
     return min(ts) if ts else None
-
-
-def _isnum(v):
-    return isinstance(v, (int, float)) and not isinstance(v, bool)
 
 
 def trace_end(doc):

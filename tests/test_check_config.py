@@ -9,10 +9,12 @@ import os
 import stat
 import tempfile
 import time
+import sys
 import tomllib
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, ".."))     # the modules toganomon.py imports
 spec = importlib.util.spec_from_file_location("toganomon_cc", os.path.join(HERE, "..", "toganomon.py"))
 tg = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(tg)
@@ -67,7 +69,7 @@ class CheckConfig(unittest.TestCase):
         self.config()
         got = tg.check_config(self.now)
         self.assertEqual({lv for lv, _, _ in got}, {"OK"})
-        self.assertEqual([i for _, i, _ in got][:4], ["configuration", "finals", "aircraft", "traces"])
+        self.assertEqual([i for _, i, _ in got][:4], ["configuration", "common", "finals", "aircraft"])
         self.assertFalse(os.path.exists(os.path.join(self.d, "lib")))      # nothing written
 
     def test_finals_next_to_toganomon(self):
@@ -89,6 +91,19 @@ class CheckConfig(unittest.TestCase):
         self.assertEqual(got["finals"], "ERROR")
         self.config()
         self.assertEqual(self.levels()["finals"], "OK")
+
+    def test_lone_script_says_what_to_copy(self):
+        # Run as a script with no module beside it: stops at once, saying so.
+        import subprocess
+        lone = os.path.join(self.d, "lone2")
+        os.makedirs(lone)
+        with open(os.path.join(HERE, "..", "toganomon.py")) as f, open(os.path.join(lone, "toganomon.py"), "w") as g:
+            g.write(f.read())
+        r = subprocess.run([sys.executable, "-I", os.path.join(lone, "toganomon.py"), "--check-config"],
+                           capture_output=True, text=True, cwd=self.d)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("cannot import common", r.stderr)
+        self.assertIn("copy all of toganomon's .py files into " + os.path.realpath(lone), r.stderr)
 
     def test_modules_through_a_link(self):
         # Installed as on a Pi: the files in a lib directory, a link to
