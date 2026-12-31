@@ -105,7 +105,6 @@ fi
 
 # 4. The programs.
 rm_file /usr/local/bin/toganomon.py
-rm_file /usr/local/bin/finals.py     # where 1.0.0-dev put it
 rm_file /usr/local/bin/fetch_wx.py
 rm_file /usr/local/bin/make_routes.py
 if [ -d /usr/local/lib/toganomon ]; then

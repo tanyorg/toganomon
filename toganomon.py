@@ -166,10 +166,9 @@ DEFAULTS = {
     # min_gs_kt, exclude_categories: aircraft never given a go-around (too
     # slow, rotorcraft). ma_*: a final given up before the gate (finals.py:
     # within ma_final_km, at most ma_max_ft, climbing ma_climb_ft within
-    # ma_within_s). window_s, missed_approach: 0.12's pairing (tools only).
-    "go_around": {"window_s": 600, "min_gs_kt": 60, "exclude_categories": ["A7"],
-                  "missed_approach": True, "ma_max_ft": 2000, "ma_climb_ft": 500,
-                  "ma_within_s": 240, "ma_final_km": 15.0},
+    # ma_within_s).
+    "go_around": {"min_gs_kt": 60, "exclude_categories": ["A7"],
+                  "ma_max_ft": 2000, "ma_climb_ft": 500, "ma_within_s": 240, "ma_final_km": 15.0},
     # max_alt_ft well above the departure gate: a departure first heard in
     # the climb can be some 3000 ft higher at the next run.
     # mlat: list movements seen by MLAT (readsb type "mlat"), marked "mlat".
@@ -184,14 +183,13 @@ DEFAULTS = {
     # keep_days: days of daily statistics (update_stats) kept; 0 keeps them all.
     "stats": {"keep_days": 35},
     # The finals (finals.py: each final decided by how it ends) decide the
-    # arrivals and the go-arounds. shadow: no longer used (1.0; it switched
-    # them on beside 0.12's detection). window_s: the recent trace recomputed every run;
+    # arrivals and the go-arounds. window_s: the recent trace recomputed every run;
     # look_s: how long a final lost low waits for a climb before it is a
     # landing (finals.LOOK_S).
     # glide_drift: learn each runway end's glide angle from the long finals
     # that landed (finals.drift_angles, kept in glide-drift.json next to the
     # history); glide_deg: angles set by hand, runway end -> degrees, which win.
-    "finals": {"shadow": False, "window_s": 1800, "look_s": 180, "glide_drift": True, "glide_deg": {}},
+    "finals": {"window_s": 1800, "look_s": 180, "glide_drift": True, "glide_deg": {}},
     # ignore: callsign beginnings that are usual here though not an
     # airline's ICAO callsign (three letters, then the number): "JL" leaves
     # out JL3550 and every JL followed by a digit (catch.json, update_catch).
@@ -347,11 +345,11 @@ def _catch_ignore(items):
     return out
 
 
-# Keys a 1.0 run no longer uses: still read, so an older file keeps
-# working, and listed by --check-config (CONFIG_OBSOLETE: the ones set).
-# [go_around] window_s and missed_approach drive 0.12's pairing, which only
-# the tools in tools/tune use now.
-OBSOLETE_KEYS = {"go_around": ("window_s", "missed_approach"), "finals": ("shadow",)}
+# Keys of 0.12's configuration a 1.0 run no longer uses ([go_around]
+# window_s and missed_approach drove its pairing): accepted and dropped, so
+# an older file keeps working, and listed by --check-config
+# (CONFIG_OBSOLETE: the ones set).
+OBSOLETE_KEYS = {"go_around": ("window_s", "missed_approach")}
 CONFIG_OBSOLETE = []
 
 
@@ -369,11 +367,12 @@ def parse_config(doc, airports=None):
             continue
         if section not in DEFAULTS or not isinstance(values, dict):
             raise ConfigError(f"unknown section [{section}]")
-        unknown = set(values) - set(DEFAULTS[section])
+        old = OBSOLETE_KEYS.get(section, ())
+        unknown = set(values) - set(DEFAULTS[section]) - set(old)
         if unknown:
             raise ConfigError(f"unknown key(s) in [{section}]: {', '.join(sorted(unknown))}")
-        cfg[section].update(values)
-        obsolete += [f"[{section}] {k}" for k in OBSOLETE_KEYS.get(section, ()) if k in values]
+        cfg[section].update({k: v for k, v in values.items() if k not in old})
+        obsolete += [f"[{section}] {k}" for k in old if k in values]
     a = cfg["airport"]
     if not isinstance(a["icao"], str) or not a["icao"]:
         raise ConfigError("[airport] icao is required")
@@ -384,8 +383,6 @@ def parse_config(doc, airports=None):
         raise ConfigError("[tracks] keep_days must be a whole number of days (0 = save no tracks)")
     if not isinstance(cfg["tracks"]["coverage"], bool):
         raise ConfigError("[tracks] coverage must be true or false")
-    if not isinstance(cfg["finals"]["shadow"], bool):
-        raise ConfigError("[finals] shadow must be true or false")
     w = cfg["finals"]["window_s"]
     if not isinstance(w, int) or isinstance(w, bool) or not 900 <= w <= 7200:
         raise ConfigError("[finals] window_s must be a whole number of seconds, 900 to 7200")
@@ -823,24 +820,23 @@ def update_finals(state, snapshot, alt_offset, state_dir, loader=None, recent_lo
     if not isinstance(last_ga, dict):
         last_ga = state["finals_last_ga"] = {}
     drift_path = os.path.join(os.path.dirname(GA_HISTORY) if GA_HISTORY else state_dir, FINALS_DRIFT_FILE)
-    old_path = os.path.join(state_dir, FINALS_DRIFT_FILE)
-    drift = None
-    if FINALS_GLIDE_DRIFT:
-        # before 1.0 it was kept beside the state: read it from there once
-        drift = _read_json(drift_path if os.path.exists(drift_path) or not os.path.exists(old_path) else old_path)
+    drift = _read_json(drift_path) if FINALS_GLIDE_DRIFT else None
     drift = drift if isinstance(drift, dict) else {}
+    drift_was = json.dumps(drift, separators=(",", ":")) + "\n" if os.path.exists(drift_path) else None
     glide, logs = finals.drift_angles(drift, now, FINALS_GLIDE_DEG) if FINALS_GLIDE_DRIFT \
         else ({e: {"deg": d, "src": "fixed"} for e, d in FINALS_GLIDE_DEG.items()}, [])
     for line in logs:
         print(line, file=sys.stderr)
     opens = []
-    new = finals.shadow_run(docs, alt_offset, now, emitted, window_s,
+    new = finals.live_run(docs, alt_offset, now, emitted, window_s,
                             FINALS_LOOK_S, last_ga, glide, opens)
     if FINALS_GLIDE_DRIFT:
         for r in new:
             if "approach_deg" in r:
                 finals.drift_add(drift, r["rwy"], r["t"], r["approach_deg"])
-        write_atomic(drift_path, json.dumps(drift, separators=(",", ":")) + "\n")
+        text = json.dumps(drift, separators=(",", ":")) + "\n"
+        if text != drift_was:           # it lives beside the history (an SD card on a Pi)
+            write_atomic(drift_path, text)
     fdoc = finals.finals_doc({"finals": state.get("finals") or []}, new, opens, now)
     state["finals"] = fdoc["finals"]
     return new, fdoc, rebuild

@@ -269,8 +269,7 @@ toganomon decides each final by how it ends (`finals.py`): landed,
 go-around, touch-and-go, go-around or touch-and-go when the receiver did
 not see the touchdown zone, left the final, or not decided yet. Every run
 recomputes the finals of the aircraft near and low in the last `window_s`
-from their traces. `shadow`, which ran this beside 0.12's detection before
-1.0, is no longer used (`--check-config` lists it).
+from their traces.
 
 A final the receiver loses low (most landings: the last points are a
 little before the runway) is a landing once `look_s` has passed without

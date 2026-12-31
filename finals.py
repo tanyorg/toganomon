@@ -7,7 +7,7 @@ In this module, in order:
 - the episodes (episodes, lost_outcome): a band around each runway end's
   glide path; landed, go-around, touch-and-go, go-around or touch-and-go
   (touchdown unseen), left, open, each with a reason.
-- the live run (shadow_run, key, link_after): recomputed every run from
+- the live run (live_run, key, link_after): recomputed every run from
   the last window of trace, no episode state; a go-around's outcome is the
   aircraft's next final.
 - the glide angle per runway end (approach_angle, drift_add,
@@ -452,10 +452,9 @@ def gate_time(doc, e, off):
     return None
 
 
-def shadow_run(docs, off, now, emitted, window_s=1800, look_s=LOOK_S, last_ga=None, glide=None,
-               opens=None):
-    """One live run (the name is from the shadow before 1.0): the episodes of each doc (hex -> trace
-    doc) in the last window_s, recomputed from scratch, and the decided
+def live_run(docs, off, now, emitted, window_s=1800, look_s=LOOK_S, last_ga=None, glide=None,
+             opens=None):
+    """One live run: the episodes of each doc (hex -> trace doc) in the last window_s, recomputed from scratch, and the decided
     ones not emitted before (emitted: key string -> decision time, updated
     here; entries older than 2 * window_s dropped). Returns the new
     records, oldest first: the episode's fields plus "key", "look_s" and,
