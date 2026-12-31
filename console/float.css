@@ -41,7 +41,7 @@
     cursor: pointer;
     padding: 0 2px;
 }
-.float-close:hover { color: #f85149; }
+.float-close:hover { color: #e6edf3; }
 .float-body { padding: 8px; }
 /* the corner grip of a resizable window (float.js): big enough for a finger */
 .float.float-resizable { resize: none !important; }

@@ -20,7 +20,7 @@
 }
 /* runways in use: arrivals blue, departures green (as in MOVEMENTS), both amber */
 .wind-rwy-name.in-use { font-weight: bold; }
-.wind-rwy-name.both, .wind-dir-mark.both { fill: #f0b72f; }
+.wind-rwy-name.both, .wind-dir-mark.both { fill: #e6edf3; }
 .wind-rwy-name.arr, .wind-dir-mark.arr, .wind-plane.arr path { fill: #58a6ff; }
 .wind-rwy-name.dep, .wind-dir-mark.dep, .wind-plane.dep path { fill: #3fb950; }
 /* a recorded event (Wind.mount's pulse); go-arounds in the console's G/A amber */

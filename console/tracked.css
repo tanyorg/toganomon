@@ -36,14 +36,14 @@
 .tk-table th:hover { background: #161b22; color: #fff; }
 .tk-sort { font-size: 0.72rem; color: #c9d1d9; }
 .tk-table td { padding: 5px 8px; border-bottom: 1px solid #21262d; color: #c9d1d9; }
-.tk-table tbody tr:hover { background: rgba(88, 166, 255, 0.1); cursor: pointer; }
+.tk-table tbody tr:hover { background: rgba(139, 148, 158, 0.1); cursor: pointer; }
 .tk-table td.tk-msg { text-align: center; color: #8b949e; padding: 15px; }
 .tk-table td.tk-msg.error { color: #f85149; padding: 10px; font-weight: bold; }
-.tk-callsign { font-weight: bold; color: #58a6ff; }
+.tk-callsign { font-weight: bold; color: #e6edf3; }
 .tk-type { white-space: nowrap; }
 .tk-type.none { color: #8b949e; }
 .tk-up { color: #3fb950; margin-left: 2px; }
-.tk-down { color: #ffa657; margin-left: 2px; }
+.tk-down { color: #58a6ff; margin-left: 2px; }
 /* where the position comes from (MLAT in MOVEMENTS' purple); a row without one dimmed */
 .tk-src { margin-left: 4px; font-size: 0.8em; font-weight: normal; }
 .tk-src.mlat { color: #bc8cff; }
@@ -63,10 +63,10 @@
 .tk-mark.tk-ga { color: #d29922; font-weight: 600; opacity: 1; }   /* a go-around not settled yet, as MOVEMENTS' G/A */
 /* 3D before the callsign: the aircraft live in TRACK 3D (a blank one keeps
    the callsigns in line); the row shown live in TRACK 3D's colour */
-.tk-3d { margin-right: 5px; padding: 0 3px; font-size: 0.7em; font-weight: normal; color: #2fd4c4;
-    border: 1px solid #2fd4c4; border-radius: 3px; cursor: pointer; opacity: 0.75; }
+.tk-3d { margin-right: 5px; padding: 0 3px; font-size: 0.7em; font-weight: normal; color: #c9d1d9;
+    border: 1px solid #8b949e; border-radius: 3px; cursor: pointer; opacity: 0.75; }
 .tk-3d:hover { opacity: 1; }
 .tk-3d.blank { visibility: hidden; cursor: default; }
-.tk-table tr.tk-live td { background: rgba(47, 212, 196, 0.14); }
-.tk-table tr.tk-live td:first-child { box-shadow: inset 3px 0 0 #2fd4c4; }
-.tk-table tr.tk-live .tk-3d { background: #2fd4c4; color: #0d1117; opacity: 1; }
+.tk-table tr.tk-live td { background: rgba(230, 237, 243, 0.06); }
+.tk-table tr.tk-live td:first-child { box-shadow: inset 3px 0 0 #e6edf3; }
+.tk-table tr.tk-live .tk-3d { background: #e6edf3; color: #0d1117; opacity: 1; }

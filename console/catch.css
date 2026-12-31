@@ -16,7 +16,7 @@
     border-bottom: 1px solid #30363d; font-weight: 600; text-align: left; }
 .catch-table td { padding: 5px 8px; border-bottom: 1px solid #21262d; color: #c9d1d9; white-space: nowrap; }
 .catch-table td.catch-msg { text-align: center; color: #8b949e; padding: 15px; white-space: normal; }
-.catch-table .catch-cs { font-weight: bold; color: #f778ba; }
+.catch-table .catch-cs { font-weight: bold; color: #d29922; }
 .catch-table .catch-why { white-space: normal; }
 /* ×: put the row away until it is caught again */
 .catch-table td.catch-xcell { padding: 0 4px; width: 1em; }
@@ -32,7 +32,7 @@
     .catch-x::after, .catch-watch-tag button::after { width: 32px; height: 28px; }
 }
 /* caught now: a click shows it; no longer heard: dimmed */
-.catch-table tr.catch-now:hover { background: rgba(247, 120, 186, 0.12); cursor: pointer; }
+.catch-table tr.catch-now:hover { background: rgba(210, 153, 34, 0.12); cursor: pointer; }
 .catch-table tr.catch-gone td, .catch-table tr.catch-gone .catch-cs { color: #7d8590; }
 /* WATCH (catch.js mountWatch): the input above the list and a tag per entry:
    waiting (dashed), heard now (CATCH's colour; a click shows it), no longer heard (dimmed) */
@@ -42,7 +42,7 @@
 .catch-watch input { flex: 1 1 auto; min-width: 0; background: #0d1117; color: #c9d1d9; border: 1px solid #30363d;
     border-radius: 4px; padding: 3px 6px; font: inherit; text-transform: uppercase; }
 .catch-watch input::placeholder { text-transform: none; color: #7d8590; }
-.catch-watch input:focus { outline: none; border-color: #f778ba; }
+.catch-watch input:focus { outline: none; border-color: #d29922; }
 .catch-watch-msg { color: #d29922; white-space: nowrap; }
 .catch-watch-msg:empty { display: none; }
 .catch-watch-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
@@ -50,16 +50,16 @@
 .catch-watch-tag { display: inline-flex; align-items: center; gap: 2px; padding: 1px 2px 1px 6px; border-radius: 9px;
     border: 1px dashed #6e7681; color: #8b949e; }
 .catch-watch-tag button { background: none; border: none; color: inherit; cursor: pointer; padding: 0 4px; font: inherit; }
-.catch-watch-tag.is-now { border: 1px solid #f778ba; color: #f778ba; background: rgba(247, 120, 186, 0.12); }
+.catch-watch-tag.is-now { border: 1px solid #d29922; color: #d29922; background: rgba(210, 153, 34, 0.12); }
 .catch-watch-tag.is-now > span { cursor: pointer; font-weight: bold; }
 .catch-watch-tag.is-gone { border: 1px solid #30363d; color: #7d8590; }
 /* TRACKED AIRCRAFT: a row caught now (Tracked rowClass), its callsign in CATCH's colour */
-.tk-table tr.tk-catch .tk-callsign { color: #f778ba; }
+.tk-table tr.tk-catch .tk-callsign { color: #d29922; }
 /* the window's button: how many were caught, at its corner */
 .catch-btn { position: relative; }
 .catch-badge { position: absolute; top: -4px; right: -4px; min-width: 14px; padding: 0 3px; border-radius: 7px;
-    background: #f778ba; color: #0d1117; font-size: 10px; line-height: 14px; font-weight: 700; text-align: center;
+    background: #d29922; color: #0d1117; font-size: 10px; line-height: 14px; font-weight: 700; text-align: center;
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; pointer-events: none; }
 .catch-badge:empty { display: none; }
 /* FLIGHT (TRACK 3D's side panel): why the aircraft shown live is caught */
-.t3-ident .t3-catch { color: #f778ba; }
+.t3-ident .t3-catch { color: #d29922; }
