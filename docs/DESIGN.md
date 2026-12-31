@@ -235,6 +235,22 @@ The rules they left in the gate (the departure's climb, the callsign at
 the pass, the candidate kept) still apply to gate passes; the pairing
 rules went with the pairing.
 
+### What the side-by-side comparison found (1.0)
+
+Before finals replaced the pairing, both ran on the same days (33 RJFF
+days on this receiver, adsb.lol's RJBB, RJTT, KLAX and KJFK) and every
+difference was classified. Most were 0.12's mistakes or holes in the
+data; the rest made a rule of the finals.
+
+| Case | What happened | Rule |
+|---|---|---|
+| AAR132, RJFF 2026-11-24 | 0.12 settled its first go-around as *landed*: the next arrival in the gate was taken as the landing, though that approach went around again. | The outcome is the aircraft's next final, by how that final ended: *again*. |
+| AAR1145, RJBB (adsb.lol) | Unseen for a while over the runway, then climbing: no departure pass, so 0.12 found no go-around. | A climb after a time unseen over the runway or low is a go-around or a touch-and-go: this receiver cannot tell which. |
+| Finals lost 5–13 km out, RJBB, RJTT, KLAX, KJFK (adsb.lol) | At 974–2,507 ft, where a day's data ends: the first finals counted them as landings, since no climb followed. | A final lost low is a landing only inside the arrival gate; one lost before it has *left* (`lost_before_gate`): a reception lost is not a landing. |
+| N69F, KJFK | Landed, took off again 9 minutes later: read as a go-around of the same final. | A final unseen for longer than `look_s` closes, unless it comes back climbing. |
+| RJBB 24L/24R | Parallel finals: 140–160 a day taken for the wrong runway and *left*. | A final opens in the band nearest its centreline and moves to the parallel one it settles on (1–14 a day left). |
+| Arrival times, RJFF | Timed by the gate box and height alone, 484 of 6,776 arrivals came 3–19 s before 0.12's. | `gate_t` uses the gate's own test (track, descent): the same time as before, to the second, at all five airports but two KJFK arrivals. |
+
 ### A go-around that was not one
 
 | Case | What happened | Rule |
@@ -269,13 +285,15 @@ rules went with the pairing.
 No record was lost. The first two holes were closed before anything fell
 through, on one wish: a history gathered over months should not vanish
 because of one bad moment. The third happened, and was seen before the
-map was used.
+map was used; the fourth happened on the test install and was found by
+counting the day's arrivals two ways.
 
 | Case | What happened | Rule |
 |---|---|---|
 | A history file that cannot be read (2026-11-14) | It was read as empty, so the next write would have replaced the history kept forever with only the newest entries. | An unreadable history is never written over: nothing is written until it is fixed; the last 24 hours wait in the state. |
 | A Pi rebooted after a late go-around (thought through when installing on a Pi, 2026-12-07) | The state in RAM is lost; an hour later the go-around would settle as *not landed*, though its landing had been seen. | A landing already found is kept; a pending outcome settles as *unknown*, never as a false *not landed*. |
 | The RJAA map, 2026-12-08 (this one happened) | The coastlines had a gap (an OSM edit half done), so all of Honshu was drawn as sea. | The map tool writes nothing when the coastlines do not close, and says why. |
+| Moving from the shadow to finals, 2026-12-31 (this one happened, on the test install) | The day rebuilt from the traces skipped the finals of the last hour: the shadow had marked them written. 13 arrivals were missing from MOVEMENTS until the day was rebuilt again. | A rebuilt day starts from nothing marked: all of it is new to the state. |
 
 ### A day that must stay quiet
 
