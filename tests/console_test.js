@@ -687,6 +687,31 @@ t('Tracked rowOf: GND, arrows beyond 250 ft/min, level within, unknowns as ---',
         { callsign: '---', type: '----', squawk: '---', alt: 'GND', arrow: null, speed: '---', src: 'nopos' });
 });
 
+t('Tracked noteNew / newOnTop: just found with ADS-B only, never MLAT, none on the first read', () => {
+    const seen = new Map(), fresh = new Map();
+    const adsb = h => ({ hex: h, lat: 33, lon: 130, type: 'adsb_icao' });
+    const mlat = h => ({ hex: h, lat: 33, lon: 130, type: 'mlat' });
+    const nopos = h => ({ hex: h, type: 'adsb_icao' });
+    // the first read: everything is seen, nothing is new
+    assert.deepStrictEqual(TK.noteNew(seen, fresh, [adsb('aa1'), mlat('bb1')], 1000, 0), []);
+    // the next read: a new ADS-B aircraft is new; a new MLAT one or one with no position is not
+    assert.deepStrictEqual(TK.noteNew(seen, fresh, [adsb('aa1'), adsb('AA2'), mlat('bb2'), nopos('cc1')], 3000, 1000), ['aa2']);
+    assert.strictEqual(fresh.get('aa2'), 3000 + TK.NEW_MS);
+    // on top while fresh, then back in its place
+    const sorted = [adsb('aa1'), adsb('AA2'), mlat('bb2')];
+    assert.deepStrictEqual(TK.newOnTop(sorted, fresh, 4000).map(a => a.hex), ['AA2', 'aa1', 'bb2']);
+    assert.deepStrictEqual(TK.newOnTop(sorted, fresh, 3000 + TK.NEW_MS).map(a => a.hex), ['aa1', 'AA2', 'bb2']);
+    // an MLAT aircraft that turns ADS-B was already found: not new
+    assert.deepStrictEqual(TK.noteNew(seen, fresh, [adsb('bb2')], 5000, 3000), []);
+    // a tab that slept: nothing new; at most NEW_MAX a read
+    assert.deepStrictEqual(TK.noteNew(seen, fresh, [adsb('dd1')], 5000 + TK.QUIET_MS + 1, 5000), []);
+    const many = ['e1', 'e2', 'e3', 'e4', 'e5'].map(adsb);
+    assert.strictEqual(TK.noteNew(seen, fresh, many, 40000, 38000).length, TK.NEW_MAX);
+    // heard again after ten minutes away: new again
+    const s2 = new Map([['ff1', 0]]);
+    assert.deepStrictEqual(TK.noteNew(s2, new Map(), [adsb('ff1')], TK.AGAIN_MS + 1, TK.AGAIN_MS - 1000), ['ff1']);
+});
+
 t('Tracked sortList: by each key, unknowns last going up, a copy, stable', () => {
     const a = { hex: 'a', flight: 'JAL300', squawk: '1200', alt_baro: 30000, gs: 450 };
     const b = { hex: 'b', flight: 'ANA247', alt_baro: 'ground', gs: 12 };
