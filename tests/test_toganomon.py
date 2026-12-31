@@ -830,7 +830,8 @@ class MissedApproach(unittest.TestCase):
 
     def test_config(self):
         cfg = cs.parse_config({"airport": {"icao": "RJFF"}, "go_around": {"missed_approach": False, "ma_max_ft": 2500}})
-        self.assertEqual((cfg["go_around"]["missed_approach"], cfg["go_around"]["ma_max_ft"]), (False, 2500))
+        self.assertEqual(cfg["go_around"]["ma_max_ft"], 2500)
+        self.assertNotIn("missed_approach", cfg["go_around"])   # 0.12's switch: accepted, dropped
 
 
 class Wind(unittest.TestCase):

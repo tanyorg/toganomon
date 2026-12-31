@@ -58,10 +58,12 @@ class CheckConfig(unittest.TestCase):
         with open(os.path.join(HERE, "..", "examples", "rjff.toml"), "rb") as f:
             doc = tomllib.load(f)
         doc["go_around"]["window_s"] = 600
-        doc["finals"] = {"shadow": True}
-        tg.parse_config(doc)
+        doc["go_around"]["missed_approach"] = False
+        cfg = tg.parse_config(doc)
+        self.assertNotIn("window_s", cfg["go_around"])          # accepted and dropped
         got = [m for lv, i, m in tg.check_config(self.now) if lv == "WARN" and i == "configuration"]
-        self.assertEqual(got, ["no longer used since 1.0, can be removed: [go_around] window_s, [finals] shadow"])
+        self.assertEqual(got, ["no longer used since 1.0, can be removed: [go_around] window_s, "
+                               "[go_around] missed_approach"])
         self.config()                           # a newer file: none
         self.assertEqual(tg.CONFIG_OBSOLETE, [])
 

@@ -103,9 +103,6 @@ install -m 0644 ./*.py /usr/local/lib/toganomon/
 chmod 0755 /usr/local/lib/toganomon/toganomon.py /usr/local/lib/toganomon/fetch_wx.py
 ln -sf /usr/local/lib/toganomon/toganomon.py /usr/local/bin/toganomon.py
 ln -sf /usr/local/lib/toganomon/fetch_wx.py /usr/local/bin/fetch_wx.py
-if [ -f /usr/local/bin/finals.py ] && [ ! -L /usr/local/bin/finals.py ]; then
-    rm -f /usr/local/bin/finals.py   # where 1.0.0-dev put it
-fi
 install -D -m 0644 airports.json /usr/local/share/toganomon/airports.json
 say "installed $(cd /usr/local/lib/toganomon && echo *.py) in /usr/local/lib/toganomon (toganomon.py and fetch_wx.py linked from /usr/local/bin), airports.json"
 

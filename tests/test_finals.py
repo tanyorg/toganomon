@@ -86,7 +86,7 @@ def eps_of(points):
 
 
 class Shadow(unittest.TestCase):
-    """shadow_run and toganomon's update_finals: one record per
+    """live_run and toganomon's update_finals: one record per
     decided episode however many runs see it."""
 
     def go_around(self):
@@ -104,7 +104,7 @@ class Shadow(unittest.TestCase):
         d, emitted, out = doc(pts), {}, []
         now = T0 + 60
         while now <= T0 + pts[-1][0] + 2 * 1800 + 120:     # until it has left the window twice
-            out += finals.shadow_run({"abcdef": d}, 0.0, now, emitted)
+            out += finals.live_run({"abcdef": d}, 0.0, now, emitted)
             now += 60
         self.assertEqual([(r["outcome"], r["key"], r["look_s"]) for r in out],
                          [("go_around", "abcdef|16|%d" % round(out[0]["t"]), finals.LOOK_S)])
@@ -121,10 +121,10 @@ class Shadow(unittest.TestCase):
         d2 = dict(doc(a), timestamp=base + 0.007)   # .4995 -> .5065: the next second
         now = base + last + 300
         emitted = {}
-        first = finals.shadow_run({"abcdef": d1}, 0.0, now, emitted, look_s=180)
+        first = finals.live_run({"abcdef": d1}, 0.0, now, emitted, look_s=180)
         self.assertEqual([r["outcome"] for r in first], ["landed"])
         self.assertNotEqual(finals.key(dict(first[0], t=first[0]["t"] + 0.007))[2], finals.key(first[0])[2])
-        self.assertEqual(finals.shadow_run({"abcdef": d2}, 0.0, now + 60, emitted, look_s=180), [])
+        self.assertEqual(finals.live_run({"abcdef": d2}, 0.0, now + 60, emitted, look_s=180), [])
         self.assertEqual(len(emitted), 1)
 
     def test_emitted_as(self):
@@ -143,7 +143,7 @@ class Shadow(unittest.TestCase):
             emitted, got = {}, None
             now = end + 60
             while got is None and now < end + 900:
-                new = finals.shadow_run({"abcdef": d}, 0.0, now, emitted, look_s=look)
+                new = finals.live_run({"abcdef": d}, 0.0, now, emitted, look_s=look)
                 got = (now, new[0]) if new else None
                 now += 60
             self.assertEqual((got[1]["outcome"], got[1]["look_s"]), ("landed", look))
@@ -179,7 +179,7 @@ class Shadow(unittest.TestCase):
             with open(os.path.join(tmp, "ef", "trace_full_abcdef.json"), "w") as f:
                 json.dump(doc(pts), f)
             # far away now: only the rebuild can find it; written before (a
-            # shadow before 1.0), it is still the state's
+            # live run before 1.0), it is still the state's
             ga_t = next(e["t"] for e in finals.episodes(doc(pts), 0.0, now=end + 3600) if e["outcome"] == "go_around")
             state = {"finals_emitted": {"abcdef|16|%d" % round(ga_t): ga_t}}
             far = {"now": end + 4 * 3600, "aircraft": []}
@@ -232,7 +232,7 @@ class AfterGoAround(unittest.TestCase):
         finals.link_after([], last, now=T0 + finals.AFTER_S + 120)
         self.assertEqual(last, {})
 
-    def test_shadow_links_the_second_approach(self):
+    def test_live_run_links_the_second_approach(self):
         # go around, fly a 12-minute circuit, land (lost low): over live runs
         a = approach(0, 15.0, 0.6)
         up = climb(a[-1][0] + 5, 0.6, 200)
@@ -242,7 +242,7 @@ class AfterGoAround(unittest.TestCase):
         emitted, last, out = {}, {}, []
         now = T0 + 60
         while now <= end + 400:
-            out += finals.shadow_run({"abcdef": d}, 0.0, now, emitted, look_s=180, last_ga=last)
+            out += finals.live_run({"abcdef": d}, 0.0, now, emitted, look_s=180, last_ga=last)
             now += 60
         self.assertEqual([(r["outcome"], r.get("after")) for r in out],
                          [("go_around", None), ("landed", out[0]["key"])])
@@ -358,12 +358,12 @@ class GlideDrift(unittest.TestCase):
         g, _ = finals.drift_angles(drift, T0 + 200, fixed={"16": 3.45})
         self.assertEqual((g["16"]["deg"], g["16"]["src"]), (3.45, "fixed"))
 
-    def test_shadow_records_the_angle_used_and_measured(self):
+    def test_live_run_records_the_angle_used_and_measured(self):
         pts = self.steep(3.45)
         d, end = doc(pts), T0 + pts[-1][0]
         emitted, out, now = {}, [], end + 60
         while not out and now < end + 900:
-            out = finals.shadow_run({"abcdef": d}, 0.0, now, emitted,
+            out = finals.live_run({"abcdef": d}, 0.0, now, emitted,
                                     glide={"16": {"deg": 3.45, "src": "drift"}})
             now += 60
         r = out[0]
@@ -371,7 +371,7 @@ class GlideDrift(unittest.TestCase):
         self.assertAlmostEqual(r["approach_deg"], 3.45, delta=0.05)
         emitted, out, now = {}, [], end + 60
         while not out and now < end + 900:
-            out = finals.shadow_run({"abcdef": d}, 0.0, now, emitted)
+            out = finals.live_run({"abcdef": d}, 0.0, now, emitted)
             now += 60
         self.assertEqual((out[0]["glide_deg"], out[0]["glide_src"]), (3.0, "default"))
 
@@ -383,14 +383,22 @@ class GlideDrift(unittest.TestCase):
         last = pts[-1]
         end = T0 + last[0]
         with tempfile.TemporaryDirectory() as tmp, paths(tmp, history="keep"):
-            with open(os.path.join(tmp, "glide-drift.json"), "w") as f:      # where 0.12's shadow kept it
+            path = os.path.join(tmp, "keep", "glide-drift.json")         # beside the history
+            with open(path, "w") as f:
                 json.dump({"samples": {"34": [[T0, 3.0]]}}, f)
-            state = {}
+            state, written = {}, []
             for now in range(int(end) + 60, int(end) + 900, 60):
                 snap = {"now": now, "aircraft": [{"hex": "abcdef", "lat": last[1], "lon": last[2], "alt_baro": 200}]}
+                before = os.stat(path).st_mtime_ns
+                os.utime(path, ns=(before - 10**9, before - 10**9))
                 tg.update_finals(state, snap, 0.0, tmp, loader=lambda hx: d, recent_loader=lambda hx: None)
-            with open(os.path.join(tmp, "keep", "glide-drift.json")) as f:  # beside the history now
+                written.append(os.stat(path).st_mtime_ns != before - 10**9)
+            with open(path) as f:
                 drift = json.load(f)
+        # written when the landing added its sample (and the first time, in
+        # the compact form), not on the runs that changed nothing
+        self.assertLessEqual(sum(written), 2)
+        self.assertFalse(written[-1])
         self.assertEqual(drift["samples"]["34"], [[T0, 3.0]])
         self.assertEqual(len(drift["samples"]["16"]), 1)
         self.assertAlmostEqual(drift["samples"]["16"][0][1], 3.3, delta=0.05)
@@ -457,7 +465,7 @@ class FinalsDoc(unittest.TestCase):
         es = finals.episodes(doc(a), 0.0, now=T0 + a[-1][0] + 900)
         self.assertEqual((es[0]["outcome"], es[0]["reason"]), ("landed", "lost_low"))
 
-    def test_gate_time_and_shadow_opens(self):
+    def test_gate_time_and_live_run_opens(self):
         a = approach(0, 15.0, 0.6)
         d, end = doc(a), T0 + a[-1][0]
         es = finals.episodes(d, 0.0, now=end + 900)
@@ -465,7 +473,7 @@ class FinalsDoc(unittest.TestCase):
         self.assertIsNotNone(gt)
         self.assertLess(gt, end)
         opens = []
-        out = finals.shadow_run({"abcdef": d}, 0.0, end + 30, {}, opens=opens)
+        out = finals.live_run({"abcdef": d}, 0.0, end + 30, {}, opens=opens)
         self.assertEqual((out, [o["outcome"] for o in opens]), ([], ["open"]))
 
     def test_update_finals_keeps_the_finals(self):
