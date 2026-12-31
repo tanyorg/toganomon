@@ -192,6 +192,12 @@ while :; do
     [ $((n % 10)) -eq 0 ] && wx metar
     [ $((n % 30)) -eq 0 ] && wx taf
     python3 /app/toganomon.py -c "$CONFIG" || log "toganomon.py exited $?" >&2
+    if [ "$n" -eq 0 ]; then
+        # once, after the first run (readsb and the METAR have had a minute):
+        # what a run needs, in the container's log (docker logs)
+        python3 /app/toganomon.py -c "$CONFIG" --check-config 2>&1 \
+            | while IFS= read -r line; do log "check-config: $line"; done
+    fi
     n=$((n + 1))
     sleep 60
 done

@@ -1157,6 +1157,69 @@ def check_report(results):
     return lines
 
 
+def _writable(path, is_dir=False):
+    """True if this user can write path (a file, or with is_dir a
+    directory), or create it: the nearest directory that exists must take
+    new entries. Nothing is written."""
+    p = os.path.abspath(path)
+    if os.path.exists(p):
+        if is_dir or os.path.isdir(p):
+            return os.access(p, os.W_OK | os.X_OK)
+        return os.access(p, os.W_OK) and os.access(os.path.dirname(p), os.W_OK | os.X_OK)
+    d = os.path.dirname(p)
+    while d and not os.path.exists(d):
+        d = os.path.dirname(d)
+    return bool(d) and os.path.isdir(d) and os.access(d, os.W_OK | os.X_OK)
+
+
+def check_config(now=None):
+    """--check-config, after configure: [(level, item, message)] with level
+    "OK", "WARN" or "ERROR", for what a run needs (readsb's files, the
+    places it writes, the history, the METAR, the aircraft database).
+    Reads only; the places are checked for the user running it."""
+    now = time.time() if now is None else now
+    out = [("OK", "configuration", f"{ICAO}, {len(RUNWAYS)} runway(s)")]
+    try:
+        with open(AIRCRAFT_JSON, encoding="utf-8") as f:
+            age = now - json.load(f)["now"]
+        out.append(("OK", "aircraft", f"{AIRCRAFT_JSON}: {age:.0f} s old") if age <= STALE_S else
+                   ("ERROR", "aircraft", f"{AIRCRAFT_JSON}: {age:.0f} s old (more than {STALE_S} s): "
+                                         "is readsb running and writing it?"))
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        out.append(("ERROR", "aircraft", f"cannot read {AIRCRAFT_JSON}: {e}"))
+    if not os.path.isdir(TRACES_DIR) or not os.access(TRACES_DIR, os.R_OK | os.X_OK):
+        out.append(("ERROR", "traces", f"cannot read the directory {TRACES_DIR}"))
+    elif not glob.glob(os.path.join(TRACES_DIR, "*", "trace_full_*.json")):
+        out.append(("WARN", "traces", f"no trace_full_*.json under {TRACES_DIR} yet: "
+                                      "readsb writes them with --write-json-globe-index"))
+    else:
+        out.append(("OK", "traces", TRACES_DIR))
+    places = [("state", STATE_PATH, False), ("history", GA_HISTORY, False), ("summary", OUT_PATH, False),
+              ("go_arounds", GA_OUT, False), ("movements", MOVES_OUT, False), ("catch", CATCH_PATH, False),
+              ("log", GA_LOG, False), ("movements_log", MOVES_LOG, False),
+              ("tracks", TRACKS_DIR, True), ("stats", STATS_DIR, True)]
+    for item, path, is_dir in places:
+        if path:
+            out.append(("OK", item, path) if _writable(path, is_dir) else
+                       ("ERROR", item, f"cannot write {path} as this user"))
+    if load_history(GA_HISTORY) is None:
+        out.append(("ERROR", "history", f"{GA_HISTORY} cannot be read: no run writes the history "
+                                        "until it is fixed"))
+    if METAR_PATH:
+        text = read_text(METAR_PATH)
+        qnh = parse_metar_qnh(text, now)
+        out.append(("OK", "metar", f"QNH {qnh:g} hPa") if qnh is not None else
+                   ("WARN", "metar", f"no recent QNH in {METAR_PATH}: the gates are not corrected "
+                                     "(is fetch_wx.py running?)"))
+    if AIRCRAFT_DB:
+        if glob.glob(os.path.join(AIRCRAFT_DB, "*.js")):
+            out.append(("OK", "aircraft_db", AIRCRAFT_DB))
+        else:
+            out.append(("WARN", "aircraft_db", f"no database files (*.js) in {AIRCRAFT_DB}: "
+                                               "registrations and types stay empty"))
+    return out
+
+
 # readsb's hex: 24-bit address, ~ for a non-ICAO one. Anything else never
 # becomes part of a file name.
 HEX_RE = re.compile(r"~?[0-9a-f]{6}")
@@ -2955,6 +3018,10 @@ def main(argv=None):
     ap.add_argument("-c", "--config", default=DEFAULT_CONFIG, help=f"TOML configuration (default {DEFAULT_CONFIG})")
     ap.add_argument("--check-runways", action="store_true",
                     help="compare the configured runways with the traffic in trace_full_* and exit")
+    ap.add_argument("--check-config", action="store_true",
+                    help="check the configuration and what a run needs (readsb's files, the places it "
+                         "writes, the history, the METAR), write nothing and exit: 2 for a configuration "
+                         "error, 1 for another error, else 0")
     ap.add_argument("--stats-backfill", action="store_true",
                     help="write the daily statistics again from the movements log and the go-around history, and exit")
     ap.add_argument("--force", action="store_true",
@@ -2963,8 +3030,15 @@ def main(argv=None):
     try:
         configure(load_config(args.config))
     except ConfigError as e:
-        print(f"[{time.strftime('%Y-%m-%d %X')}] configuration: {e}", file=sys.stderr)
+        if args.check_config:
+            print(f"ERROR configuration: {e}")
+        else:
+            print(f"[{time.strftime('%Y-%m-%d %X')}] configuration: {e}", file=sys.stderr)
         return 2
+    if args.check_config:
+        results = check_config()
+        print("\n".join(f"{level:5s} {item}: {msg}" for level, item, msg in results))
+        return 1 if any(level == "ERROR" for level, _, _ in results) else 0
     if args.check_runways:
         results = check_runways()
         print("\n".join(check_report(results)))

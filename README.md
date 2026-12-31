@@ -214,6 +214,10 @@ cd docker && docker compose pull --ignore-buildable && docker compose up -d --bu
 docker compose restart web
 ```
 
+After the first run the container checks what a run needs (readsb's
+files, the METAR, the places it writes): `docker compose logs toganomon |
+grep check-config`.
+
 Staying on a release, what the volumes keep and why `restart web`:
 [docs/OPERATIONS.md](docs/OPERATIONS.md#updating). The console's header
 shows the version: a release as `v0.8.0`, `main` between releases as
