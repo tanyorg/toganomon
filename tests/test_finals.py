@@ -699,6 +699,38 @@ class FinalsHistory(unittest.TestCase):
         self.assertEqual(h[0]["outcome"], {"status": "unknown"})
 
 
+class StatsAndTracks(unittest.TestCase):
+    """STATS and the track marks from the finals (1.0, stage 4)."""
+
+    def test_stats_moves(self):
+        new = [{"outcome": "landed", "t": T0 + 1000, "gate_t": T0 + 950, "rwy": "16", "hex": "abc", "flight": "XYZ1"},
+               {"outcome": "go_around", "t": T0 + 100, "gate_t": T0 + 60, "rwy": "16", "hex": "abc"},
+               {"outcome": "left", "t": T0 + 200, "rwy": "16", "hex": "lll"}]
+        passes = [[T0 + 950, "arr", "16", "abc"],                   # the landing's: counted from the finals
+                  [T0 + 120, "dep", "16", "abc"],                   # a go-around's climb: not a departure
+                  [T0 + 3000, "dep", "16", "ggg"],
+                  [T0 + 3100, "arr", "16", "mmm", None, None, None, None, "mlat"]]
+        evs = [{"kind": "dep", "hex": "ggg", "t": T0 + 3000, "src": "adsb"},
+               {"kind": "arr", "hex": "mmm", "t": T0 + 3100, "src": "mlat"},
+               {"kind": "arr", "hex": "abc", "t": T0 + 1000, "src": "adsb"}]
+        got = tg.stats_moves(new, passes, evs)
+        self.assertEqual([(m[0], m[1], m[3], tg.move_src(m)) for m in got],
+                         [(T0 + 950, "arr", "abc", "adsb"), (T0 + 3000, "dep", "ggg", "adsb"),
+                          (T0 + 3100, "arr", "mmm", "mlat")])
+
+    def test_track_marks(self):
+        state = {"movements": [[T0 + 120, "dep", "16", "abc"], [T0 + 5000, "dep", "16", "abc"]],
+                 "finals": [{"outcome": "go_around", "hex": "abc", "t": T0 + 100, "gate_t": T0 + 60,
+                             "start": T0, "release": T0 + 300},
+                            {"outcome": "go_around", "hex": "def", "t": T0 + 400, "gate_t": None},
+                            {"outcome": "landed", "hex": "abc", "t": T0 + 1000, "gate_t": T0 + 950}],
+                 "go_arounds": [{"hex": "zzz", "t": T0}]}
+        self.assertEqual(tg.finals_track_marks(state),
+                         [{"hex": "abc", "t": T0 + 120, "arr_t": T0 + 60, "missed": None},
+                          {"hex": "def", "t": T0 + 400, "arr_t": None, "missed": True}])
+        self.assertEqual(tg.finals_track_marks({"go_arounds": [{"hex": "zzz", "t": T0}]}), [{"hex": "zzz", "t": T0}])
+
+
 class LiveWindow(unittest.TestCase):
     """A stateless live run recomputes every minute from the last 30 minutes:
     a decided episode must keep its key from one run to the next."""
