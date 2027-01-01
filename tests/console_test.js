@@ -727,6 +727,14 @@ t('Tracked: callsign, altitude and where the position comes from', () => {
     assert.strictEqual(TK.srcText([]), '');
 });
 
+t('Tracked.vsMark: up / down beyond 250 ft/min, level within, null unknown (FLIGHT V/S too)', () => {
+    assert.strictEqual(TK.vsMark(-510), 'down');
+    assert.strictEqual(TK.vsMark(1500), 'up');
+    assert.strictEqual(TK.vsMark(250), 'level');
+    assert.strictEqual(TK.vsMark(null), null);
+    assert.strictEqual(TK.vsMark(NaN), null);
+});
+
 t('Tracked.MARKS: triangles up and down, a dash level (pocket and Echo draw these too)', () => {
     assert.deepStrictEqual(TK.MARKS, { up: '\u25b2', down: '\u25bc', level: '-' });
 });
