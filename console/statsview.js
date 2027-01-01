@@ -346,8 +346,10 @@
             return z ? z.value : timeZone;
         } catch (e) { return timeZone; }
     }
-    // a stable colour per runway designator (the runways of the day, in order)
-    const RWY_COLOURS = ['#58a6ff', '#f0b72f', '#3fb950', '#bc8cff', '#f778ba', '#79c0ff'];
+    // a stable shade per runway designator (the runways of the day, in
+    // order): white and greys, so no runway takes a colour that means
+    // something else (blue arrival, green departure, purple MLAT; DESIGN.md §8)
+    const RWY_COLOURS = ['#e6edf3', '#8b949e', '#545d68', '#c9d1d9', '#6e7681', '#3d444d'];
 
     StatsView.mount = function (container, options) {
         const o = Object.assign({ base: '/toganomon/stats/', timeZone: null, offline: null, gaHref: null }, options || {});
@@ -485,11 +487,14 @@
             return t;
         }
 
-        function meter(v, most) {
+        // the arrivals (blue) and departures (green) end to end, against the most
+        function meter(arr, dep, most) {
             const m = node('span', 'sv-meter');
-            const f = node('span', 'sv-meter-fill');
-            f.style.width = (most ? Math.round(100 * v / most) : 0) + '%';
-            m.append(f);
+            for (const [v, k] of [[arr, 'arr'], [dep, 'dep']]) {
+                const f = node('span', 'sv-meter-fill sv-meter-' + k);
+                f.style.width = (most ? 100 * v / most : 0).toFixed(1) + '%';
+                m.append(f);
+            }
             return m;
         }
 
@@ -500,7 +505,7 @@
             const rest = named.slice(topN);
             const most = top.length ? top[0].total : 0;
             const rows = top.map(x => [label(x.code), String(x.arr + x.arrMlat), String(x.dep + x.depMlat),
-                String(x.total), meter(x.total, most)]);
+                String(x.total), meter(x.arr + x.arrMlat, x.dep + x.depMlat, most)]);
             if (rest.length) {
                 const s = k => String(rest.reduce((v, x) => v + x[k], 0));
                 rows.push([`${rest.length} MORE`, String(rest.reduce((v, x) => v + x.arr + x.arrMlat, 0)),
