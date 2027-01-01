@@ -442,6 +442,7 @@ history = "/var/lib/toganomon/go_arounds.json"    # every go-around, kept foreve
 summary = "/var/www/html/toganomon/summary.json"
 go_arounds = "/var/www/html/toganomon/go-arounds.json"
 # metar = "/path/to/metar.txt"                          # section 5
+# metar_archive = "/var/lib/toganomon/wx"              # section 5: fetch_wx.py --archive DIR
 # log = "/var/log/toganomon/events.log"            # one line per go-around
 # movements_log = "/var/log/toganomon/movements.log" # one line per arrival / departure
 # movements = "/var/www/html/toganomon/movements.json" # default: next to summary; "" = off
@@ -524,6 +525,14 @@ temporary file, then rename it) so that a half-written file is never read.
 The console marks what got worse since the report before when it finds
 that one as `metar.txt.prev` next to it; `fetch_wx.py` writes it when the
 report changes.
+
+`[paths] metar_archive` is the directory `fetch_wx.py --archive DIR` keeps
+every report in. When toganomon rebuilds the last 24 hours (its first run,
+or the state was lost), it reads each point's height with the QNH in force
+at that time from there; without it, the whole day is read with the QNH
+now, and the finals of that day do not teach the glide angle
+([finals] glide_drift). `--check-config` says how many reports of the last
+24 hours it finds there.
 
 ## 6. Running it periodically
 

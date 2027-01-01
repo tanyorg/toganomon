@@ -189,6 +189,77 @@ class Shadow(unittest.TestCase):
             self.assertEqual([r["outcome"] for r in state["finals"]], ["go_around"])
 
 
+class RebuildQnh(unittest.TestCase):
+    """A rebuilt day reads each point with the QNH in force then
+    ([paths] metar_archive), and only fully covered finals teach the drift."""
+
+    def archive(self, tmp, reports):
+        import time as _t
+        d = os.path.join(tmp, "wx")
+        os.makedirs(d, exist_ok=True)
+        with open(os.path.join(d, "metar-%s.txt" % _t.strftime("%Y-%m", _t.gmtime(T0))), "w") as f:
+            for fetched, text in reports:
+                f.write("%s\t%s\n" % (_t.strftime("%Y-%m-%dT%H:%M:%SZ", _t.gmtime(fetched)), text))
+        return d
+
+    def metar(self, t, q):
+        import time as _t
+        return "RJFF %sZ 34010KT 9999 FEW030 05/01 Q%d" % (_t.strftime("%d%H%M", _t.gmtime(t)), q)
+
+    def test_qnh_by_the_time(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            d = self.archive(tmp, [(T0 - 3600 + 300, self.metar(T0 - 3600, 1003)),
+                                   (T0 + 300, self.metar(T0, 1010))])
+            rows = tg.airport.load_qnh_archive(d, T0 - 1800, T0 + 1800)
+        self.assertEqual(rows, [(T0 - 3600, 1003.0), (T0, 1010.0)])
+        self.assertIsNone(tg.airport.qnh_at(rows, T0 - 3601))              # before the first report
+        self.assertEqual(tg.airport.qnh_at(rows, T0 - 1), 1003.0)
+        self.assertEqual(tg.airport.qnh_at(rows, T0 + 600), 1010.0)
+        self.assertIsNone(tg.airport.qnh_at(rows, T0 + tg.airport.QNH_MAX_AGE_S + 1))   # too old
+        self.assertEqual(tg.airport.load_qnh_archive(None, T0, T0), [])
+        self.assertEqual(tg.airport.load_qnh_archive("/nonexistent", T0, T0), [])
+
+    def test_requnh_doc(self):
+        off = tg.qnh_offset_ft(1013.0) - tg.airport.ELEVATION_FT
+        rows = [(T0 - 600, 1003.0)]
+        d = doc([[0, 33.5, 130.4, 1000], [10, 33.5, 130.4, "ground"]])
+        out, covered = tg.requnh_doc(d, rows, off, T0 - 60)
+        self.assertTrue(covered)
+        self.assertAlmostEqual(out["trace"][0][3], 1000 + (1003.0 - 1013.0) * tg.airport.FT_PER_HPA)
+        self.assertEqual(out["trace"][1][3], "ground")
+        self.assertEqual(d["trace"][0][3], 1000)                            # the doc itself is not changed
+        self.assertFalse(tg.requnh_doc(d, [], off, T0 - 60)[1])              # no report: not covered
+        self.assertEqual(tg.requnh_doc(d, [], off, T0 - 60)[0]["trace"][0][3], 1000)
+
+    def test_rebuild_learns_only_with_the_archive(self):
+        import json
+        import tempfile
+        a = approach(0, 15.0, 0.6)                  # a long final, lost at the runway: landed
+        end = T0 + a[-1][0]
+        results = {}
+        for name in ("archive", "none"):
+            with tempfile.TemporaryDirectory() as tmp, paths(tmp):
+                os.makedirs(os.path.join(tmp, "ef"))
+                with open(os.path.join(tmp, "ef", "trace_full_abcdef.json"), "w") as f:
+                    json.dump(doc(a), f)
+                old = tg.METAR_ARCHIVE
+                tg.METAR_ARCHIVE = self.archive(tmp, [(T0 - 900, self.metar(T0 - 1200, 1013))]) \
+                    if name == "archive" else None
+                try:
+                    now = end + 3600
+                    tg.update_finals({}, {"now": now, "aircraft": []}, 0.0, tmp)
+                finally:
+                    tg.METAR_ARCHIVE = old
+                path = os.path.join(tmp, tg.FINALS_DRIFT_FILE)
+                drift = {}
+                if os.path.exists(path):
+                    with open(path) as f:
+                        drift = json.load(f)
+                results[name] = len(drift.get("samples", {}).get("16", []))
+        self.assertEqual(results, {"archive": 1, "none": 0})
+
+
 class AfterGoAround(unittest.TestCase):
     """link_after: the next final of the same aircraft is a go-around's outcome."""
 
