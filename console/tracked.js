@@ -243,7 +243,7 @@
                 const ac2 = altCell(r);
                 const alt = cell(ac2.text, 'tk-alt');
                 const mark = document.createElement('b');
-                mark.className = 'tk-mark' + (ac2.cls ? ' ' + ac2.cls : '');
+                mark.className = 'tk-vs' + (ac2.cls ? ' ' + ac2.cls : '');   // not .tk-mark: the callsign's marks
                 mark.textContent = ac2.mark;
                 alt.append(mark);
                 tr.append(first, cell(r.type, r.type === '----' ? 'tk-type none' : 'tk-type'), cell(r.squawk), alt, cell(r.speed));
@@ -354,14 +354,14 @@
 
     // the altitude cell: the number with thousands commas (right-aligned
     // alone), then the mark in a column of its own: up / down / level, as
-    // in the pocket pages
-    const MARKS = { up: '\u2191', down: '\u2193', level: '-' };
+    // in the pocket pages (they use MARKS too); triangles: an arrow's way is hard to see small
+    const MARKS = { up: '\u25b2', down: '\u25bc', level: '-' };
     function altCell(r) {
         const text = /^-?\d+$/.test(r.alt) ? Number(r.alt).toLocaleString('en-US') : r.alt;
         return { text, mark: MARKS[r.arrow] || '', cls: MARKS[r.arrow] ? r.arrow : '' };
     }
 
-    const Tracked = { mount, altOf, altCell, srcOf, srcCounts, countsText, srcText, callsignOf, typeOf, sortList, rowOf, noteNew, newOnTop,
+    const Tracked = { mount, altOf, altCell, MARKS, srcOf, srcCounts, countsText, srcText, callsignOf, typeOf, sortList, rowOf, noteNew, newOnTop,
         NEW_MS, AGAIN_MS, QUIET_MS, NEW_MAX };
     if (typeof module !== 'undefined' && module.exports) {
         module.exports = Tracked;

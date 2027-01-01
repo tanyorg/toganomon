@@ -727,9 +727,13 @@ t('Tracked: callsign, altitude and where the position comes from', () => {
     assert.strictEqual(TK.srcText([]), '');
 });
 
+t('Tracked.MARKS: triangles up and down, a dash level (pocket and Echo draw these too)', () => {
+    assert.deepStrictEqual(TK.MARKS, { up: '\u25b2', down: '\u25bc', level: '-' });
+});
+
 t('Tracked altCell: commas on the number only, the mark apart', () => {
-    assert.deepStrictEqual(TK.altCell({ alt: '10825', arrow: 'down' }), { text: '10,825', mark: '\u2193', cls: 'down' });
-    assert.deepStrictEqual(TK.altCell({ alt: '775', arrow: 'up' }), { text: '775', mark: '\u2191', cls: 'up' });
+    assert.deepStrictEqual(TK.altCell({ alt: '10825', arrow: 'down' }), { text: '10,825', mark: '\u25bc', cls: 'down' });
+    assert.deepStrictEqual(TK.altCell({ alt: '775', arrow: 'up' }), { text: '775', mark: '\u25b2', cls: 'up' });
     assert.deepStrictEqual(TK.altCell({ alt: '6800', arrow: 'level' }), { text: '6,800', mark: '-', cls: 'level' });
     assert.deepStrictEqual(TK.altCell({ alt: '1325', arrow: null }), { text: '1,325', mark: '', cls: '' });
     assert.deepStrictEqual(TK.altCell({ alt: 'GND', arrow: null }), { text: 'GND', mark: '', cls: '' });
