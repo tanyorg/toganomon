@@ -73,6 +73,9 @@ header.hd > .hd-wx {
 .hd-vis { color: #c9d1d9; }
 .hd-temp { color: #c9d1d9; }
 .hd-qnh { color: #c9d1d9; }
+.hd-wx { color: #c9d1d9; }
+/* worse than the report before (visibility, ceiling, weather), until the next one */
+.hd-v.hd-worse { color: #d29922; }
 .hd-issue { color: #c9d1d9; font-weight: normal; }
 .hd-change { color: #8b949e; }
 .hd-v.stale-warn { color: #d29922; }

@@ -7,7 +7,9 @@ NOAA's station files (tgftp.nws.noaa.gov) are "YYYY/MM/DD HH:MM" on the
 first line and the report (a TAF over several lines) after it. The report is
 joined into one line with single spaces and written atomically to OUTPUT
 (mode 0644), which is what toganomon.py reads as [paths] metar and what the
-console shows. A failed fetch, or a body that is not a report for ICAO,
+console shows. When the report is another one than the file held, the old
+one is first written to OUTPUT.prev, so the console can mark what changed
+from the report before (one report, never rotated). A failed fetch, or a body that is not a report for ICAO,
 leaves the old file in place, logs to stderr and exits 1. Every success
 logs one line to stdout.
 
@@ -67,6 +69,20 @@ def write_atomic(path, text, mode=0o644):
         raise
 
 
+def keep_previous(path, body):
+    """The report in path, when it is another one than body, into path.prev.
+    Returns True if it was written."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            old = f.read().strip()
+    except FileNotFoundError:
+        return False
+    if not old or old == body:
+        return False
+    write_atomic(path + ".prev", old)
+    return True
+
+
 def archive(directory, kind, body, now):
     """Append body to this month's archive unless it equals the last report
     there. Returns True if a line was added."""
@@ -115,6 +131,7 @@ def main(argv=None, fetcher=fetch, now=None):
         print(f"[{stamp}] {icao} {label} unexpected content, kept the old file: {raw[:200]!r}", file=sys.stderr)
         return 1
     try:
+        keep_previous(args.output, body)
         write_atomic(args.output, body)
     except OSError as e:
         print(f"[{stamp}] {icao} {label} cannot write {args.output}: {e}", file=sys.stderr)

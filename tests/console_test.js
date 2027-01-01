@@ -568,7 +568,7 @@ t('Header: the METAR and TAF rows, the raw reports', () => {
     assert.strictEqual(b[0].v, '0600Z 21m');
     assert.strictEqual(b[0].cls, 'hd-age ');
     assert.deepStrictEqual(b[1].v, { text: '150°/13kt', gust: 'G25' });
-    assert.deepStrictEqual(b.slice(2).map(x => x.v), ['10km+', 'FEW025', '20/15℃', '1016hPa']);
+    assert.deepStrictEqual(b.slice(2).map(x => x.v), ['10km+', 'BKN060', '20/15℃', '1016hPa']);   // SKY: the ceiling
     assert.strictEqual(H.metarBlocks(m, new Date('2026-12-05T07:40:00Z'), 90, 180)[0].cls, 'hd-age stale-warn');
     assert.strictEqual(H.metarBlocks(m, new Date('2026-12-05T08:10:00Z'), 60, 120)[0].cls, 'hd-age stale-alert');
     assert.deepStrictEqual(H.metarBlocks(null), []);
@@ -609,6 +609,45 @@ t('Routes.parse: airline code and number without leading zeros', () => {
     assert.deepStrictEqual(R.parse('ANA12A'), { code: 'ANA', num: '12A' });
     for (const x of ['JA01AN', 'JL3554', '@@@@@@@@', '', null, 'JAL']) assert.strictEqual(R.parse(x), null, x);
 });
+t('Wx: ceiling, weather and visibility in metres from a METAR', () => {
+    const W = require('../console/wx.js');
+    const m = W.parseMetar('RJFF 010030Z 18010KT 4000 -SHRA BR FEW010 BKN025 OVC040 10/05 Q1008 NOSIG');
+    assert.deepStrictEqual([m.visM, m.ceiling, m.sky, m.wx], [4000, 2500, 'BKN025', ['-SHRA', 'BR']]);
+    const c = W.parseMetar('RJFF 010000Z 18010KT CAVOK 10/05 Q1010');
+    assert.deepStrictEqual([c.visM, c.ceiling, c.sky, c.wx], [10000, null, 'CLR', []]);
+    const f = W.parseMetar('RJFF 010000Z 18010KT 9999 NSW FEW020 SCT030 10/05 Q1010');
+    assert.deepStrictEqual([f.ceiling, f.sky, f.wx], [null, 'FEW020', []]);
+});
+
+t('Wx.worse: only what got worse from the report before', () => {
+    const W = require('../console/wx.js');
+    const a = W.parseMetar('RJFF 010000Z 18010KT 9999 -RA FEW020 BKN030 10/05 Q1010');
+    const b = W.parseMetar('RJFF 010030Z 18010KT 4000 RA BKN020 10/05 Q1005');
+    assert.deepStrictEqual([...W.worse(a, b)].sort(), ['sky', 'vis', 'wx']);   // lower, lower, stronger
+    assert.deepStrictEqual([...W.worse(b, a)], []);                              // better is not marked
+    const c = W.parseMetar('RJFF 010100Z 18010KT 4000 RA BKN020 10/05 Q1001');
+    assert.deepStrictEqual([...W.worse(b, c)], []);                              // the same (QNH is not marked)
+    assert.deepStrictEqual([...W.worse(null, b)], []);
+    assert.deepStrictEqual([...W.worse(b, b)], []);                              // not an earlier report
+    const d = W.parseMetar('RJFF 010130Z 18010KT 4000 RA BR BKN020 10/05 Q1001');
+    assert.deepStrictEqual([...W.worse(c, d)], ['wx']);                          // a new weather
+});
+
+t('Header.metarBlocks: a WX block when there is weather, amber for worse', () => {
+    const H = require('../console/header.js'), W = require('../console/wx.js');
+    const now = new Date(Date.UTC(2027, 0, 1, 0, 40));
+    const a = W.parseMetar('RJFF 010000Z 18010KT 9999 FEW020 10/05 Q1010', now);
+    const b = W.parseMetar('RJFF 010030Z 18010KT 4000 -RA BKN015 10/05 Q1008', now);
+    const bl = H.metarBlocks(b, now, 90, 180, a);
+    const by = k => bl.find(x => x.k === k);
+    assert.strictEqual(by('VIS').cls, 'hd-vis hd-worse');
+    assert.deepStrictEqual([by('WX').v, by('WX').cls], ['-RA', 'hd-wx hd-worse']);
+    assert.deepStrictEqual([by('SKY').v, by('SKY').cls], ['BKN015', 'hd-worse']);
+    assert.strictEqual(by('QNH').cls, 'hd-qnh');
+    assert.strictEqual(H.metarBlocks(a, now, 90, 180, null).find(x => x.k === 'WX'), undefined);
+    assert.strictEqual(H.metarBlocks(b, now).find(x => x.k === 'VIS').cls, 'hd-vis');
+});
+
 t('Routes.text: ICAO, or IATA where there is one', () => {
     assert.strictEqual(R.text(['RJFF', 'RJTT'], RAP, 'icao'), 'RJFF→RJTT');
     assert.strictEqual(R.text(['RJOO', 'RJOM', 'RJOO'], RAP, 'iata'), 'ITM→RJOM→ITM');

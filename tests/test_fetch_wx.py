@@ -43,6 +43,22 @@ class FetchWx(unittest.TestCase):
             rc = fw.main(argv, fetcher=fetcher, now=NOW)
         return rc, urls, out.getvalue(), err.getvalue()
 
+    def test_the_report_before_is_kept(self):
+        prev = self.out + ".prev"
+        self.run_main(["ZZZZ", "metar", self.out], METAR)
+        self.assertFalse(os.path.exists(prev))            # nothing before the first
+        self.run_main(["ZZZZ", "metar", self.out], METAR)
+        self.assertFalse(os.path.exists(prev))            # the same report again
+        newer = METAR.replace("210430Z", "210500Z").replace("9999", "4000")
+        self.run_main(["ZZZZ", "metar", self.out], newer)
+        with open(prev) as f:
+            self.assertEqual(f.read(), "ZZZZ 210430Z 22006KT 9999 FEW010 09/04 Q1023")
+        with open(self.out) as f:
+            self.assertEqual(f.read(), "ZZZZ 210500Z 22006KT 4000 FEW010 09/04 Q1023")
+        self.run_main(["ZZZZ", "metar", self.out], newer)   # unchanged: .prev stays
+        with open(prev) as f:
+            self.assertIn("210430Z", f.read())
+
     def test_report_body(self):
         self.assertEqual(fw.report_body(METAR, "ZZZZ"), "ZZZZ 210430Z 22006KT 9999 FEW010 09/04 Q1023")
         self.assertEqual(fw.report_body(TAF, "ZZZZ"),

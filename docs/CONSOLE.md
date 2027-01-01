@@ -121,10 +121,16 @@ The airport, with 3D MAP or Cockpit as the ground the compass (north as
 seen on the screen, in TRACK 3D's window's top left otherwise), toganomon's
 version, UTC and local clocks (each with its date,
 YYYY-MM-DD, so a screenshot or recording shows its day), and the METAR and
-TAF decoded (wind with its gust, visibility, cloud, temperature/dew point,
-QNH; the TAF's validity, wind and the change group in force or next). The
-METAR's age turns amber after 90 minutes, red after 180; an expired TAF is
-marked. A click on them shows the raw reports, the TAF one change group a
+TAF decoded (wind with its gust, visibility, the weather when there is
+some (WX), cloud (SKY: the ceiling, the lowest broken or overcast layer,
+else the first layer), temperature/dew point, QNH; the TAF's validity,
+wind and the change group in force or next). What got worse since the
+METAR before is in amber until the next one: the visibility lower, the
+ceiling lower (or one now), a weather not there before or stronger;
+better, QNH and temperature are not marked, and the wind is RWY/WIND's to
+show. The report before is `metar.txt.prev`, which fetch_wx.py writes
+(without it nothing is marked). The METAR's age turns amber after 90
+minutes, red after 180; an expired TAF is marked. A click on them shows the raw reports, the TAF one change group a
 line.
 
 ### Routes

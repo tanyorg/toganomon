@@ -80,10 +80,12 @@
     }
 
     // the weather card's two rows of blocks (header.js's), [] for a report not there
-    function wxRows(metarRaw, tafRaw, now = new Date()) {
+    // (prevRaw: the METAR before, fetch_wx.py's .prev; what got worse is marked)
+    function wxRows(metarRaw, tafRaw, now = new Date(), prevRaw = null) {
         const m = metarRaw ? W().parseMetar(metarRaw, now) : null;
         const f = tafRaw ? W().parseTaf(tafRaw, now) : null;
-        return { metar: H().metarBlocks(m, now), taf: H().tafBlocks(f, now) };
+        const p = prevRaw ? W().parseMetar(prevRaw, now) : null;
+        return { metar: H().metarBlocks(m, now, undefined, undefined, p), taf: H().tafBlocks(f, now) };
     }
 
     // how old a file is: its "now" (seconds) against nowSec. { stale, age }, age in
@@ -184,7 +186,7 @@
         }
 
         // METAR / TAF: the decoded blocks; a tap shows the raw reports
-        let metarRaw = null, tafRaw = null;
+        let metarRaw = null, tafRaw = null, prevRaw = null;
         const blockEls = blocks => blocks.map(b => {
             const s = el('span', 'pk-b ' + (b.cls || ''));
             if (b.k) s.appendChild(el('i', null, b.k));
@@ -193,15 +195,17 @@
             return s;
         });
         function drawWx() {
-            const r = wxRows(metarRaw, tafRaw);
+            const r = wxRows(metarRaw, tafRaw, new Date(), prevRaw);
             $('pkMetar').replaceChildren(el('span', 'pk-k', 'METAR'), ...(r.metar.length ? blockEls(r.metar) : [el('span', 'pk-none', 'NOT AVAILABLE')]));
             $('pkTaf').replaceChildren(el('span', 'pk-k', 'TAF'), ...(r.taf.length ? blockEls(r.taf) : [el('span', 'pk-none', 'NOT AVAILABLE')]));
             const raw = H().rawText(metarRaw, tafRaw);
             $('pkRaw').textContent = `${raw.metar}\n\n${raw.taf}`;
         }
         async function loadWx() {
-            const [m, t] = await Promise.all([getText(url.metar).catch(() => null), getText(url.taf).catch(() => null)]);
+            const [m, t, p] = await Promise.all([getText(url.metar).catch(() => null), getText(url.taf).catch(() => null),
+                getText(url.metar + '.prev').catch(() => null)]);
             if (m !== null) { metarRaw = m; wind.update({ metar: m }); }
+            prevRaw = p;
             if (t !== null) tafRaw = t;
             drawWx();
         }
