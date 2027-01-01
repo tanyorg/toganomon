@@ -7,6 +7,7 @@ toganomon.py calls configure() with the parsed
 configuration before anything here is used; the other parts read the
 settings as airport.RUNWAYS and so on (configure() rebinds them)."""
 
+import bisect
 import calendar
 import gzip
 import io
@@ -216,6 +217,49 @@ def metar_obs_time(text, now):
         if best is None or abs(t - now) < abs(best - now):
             best = t
     return best
+
+
+def load_qnh_archive(directory, start, end):
+    """fetch_wx.py --archive's METARs (DIR/metar-YYYY-MM.txt, "<UTC fetch
+    time>\t<report>") from start - QNH_MAX_AGE_S to end -> [(observation
+    epoch, QNH hPa)], oldest first; [] without the directory or files."""
+    if not directory:
+        return []
+    months, t = [], start - QNH_MAX_AGE_S
+    while True:
+        m = time.strftime("%Y-%m", time.gmtime(t))
+        if m not in months:
+            months.append(m)
+        if t >= end:
+            break
+        t = min(end, t + 20 * 86400)
+    out = []
+    for m in months:
+        try:
+            with open(os.path.join(directory, f"metar-{m}.txt"), encoding="utf-8") as f:
+                lines = f.read().splitlines()
+        except OSError:
+            continue
+        for line in lines:
+            stamp, _, text = line.partition("\t")
+            try:
+                fetched = calendar.timegm(time.strptime(stamp, "%Y-%m-%dT%H:%M:%SZ"))
+            except ValueError:
+                continue
+            obs = metar_obs_time(text, fetched)
+            qnh = parse_metar_qnh(text, fetched)
+            if obs is not None and qnh is not None and start - QNH_MAX_AGE_S <= obs <= end:
+                out.append((obs, qnh))
+    return sorted(set(out))
+
+
+def qnh_at(rows, t):
+    """The QNH in force at t from load_qnh_archive's rows: the last report
+    observed at or before t, if not older than QNH_MAX_AGE_S; else None."""
+    i = bisect.bisect_right(rows, (t, float("inf")))
+    if i == 0 or t - rows[i - 1][0] > QNH_MAX_AGE_S:
+        return None
+    return rows[i - 1][1]
 
 
 def parse_metar_qnh(text, now):

@@ -208,6 +208,7 @@ DEFAULTS = {
         "summary": "/var/www/html/toganomon/summary.json",
         "go_arounds": "/var/www/html/toganomon/go-arounds.json",
         "metar": None,
+        "metar_archive": None,      # fetch_wx.py --archive's directory: the QNH of a rebuilt day
         "log": None,
         "movements_log": None,
         "movements": None,          # default: movements.json next to the summary
@@ -227,6 +228,7 @@ AIRPORTS_SEARCH = [os.path.join(os.path.dirname(os.path.realpath(__file__)), "ai
                    "/usr/local/share/toganomon/airports.json"]
 
 AIRCRAFT_JSON = STATE_PATH = GA_HISTORY = OUT_PATH = GA_OUT = METAR_PATH = GA_LOG = None
+METAR_ARCHIVE = None
 MOVES_LOG = AIRCRAFT_DB = None
 TRACKS_DIR, TRACKS_KEEP_DAYS = None, 0
 STATS_DIR, STATS_KEEP_DAYS = None, 35
@@ -478,7 +480,7 @@ def load_config(path):
 def configure(cfg):
     """Install a parsed configuration as the module settings (and those of
     airport.py, gates.py, finals.py, history.py and stats.py)."""
-    global AIRCRAFT_JSON, STATE_PATH, GA_HISTORY, OUT_PATH, GA_OUT, METAR_PATH, GA_LOG
+    global AIRCRAFT_JSON, STATE_PATH, GA_HISTORY, OUT_PATH, GA_OUT, METAR_PATH, GA_LOG, METAR_ARCHIVE
     global MOVES_LOG, MOVES_OUT, AIRCRAFT_DB, TRACKS_DIR, TRACKS_KEEP_DAYS, COVERAGE_ON
     global STATS_DIR, STATS_KEEP_DAYS, CATCH_IGNORE, CATCH_PATH, CATCH_CHIME
     global FINALS_WINDOW_S, FINALS_LOOK_S, FINALS_GLIDE_DRIFT, FINALS_GLIDE_DEG
@@ -490,6 +492,7 @@ def configure(cfg):
     AIRCRAFT_JSON, STATE_PATH = p["aircraft"], p["state"]
     GA_HISTORY, OUT_PATH, GA_OUT = p["history"], p["summary"], p["go_arounds"]
     METAR_PATH, GA_LOG, MOVES_LOG = p["metar"], p["log"], p["movements_log"]
+    METAR_ARCHIVE = p["metar_archive"]
     AIRCRAFT_DB, MOVES_OUT = p["aircraft_db"], p["movements"]
     TRACKS_DIR, TRACKS_KEEP_DAYS = p["tracks"], cfg["tracks"]["keep_days"]
     COVERAGE_ON = cfg["tracks"]["coverage"]
@@ -756,6 +759,11 @@ def check_config(now=None):
         out.append(("OK", "metar", f"QNH {qnh:g} hPa") if qnh is not None else
                    ("WARN", "metar", f"no recent QNH in {METAR_PATH}: the gates are not corrected "
                                      "(is fetch_wx.py running?)"))
+    if METAR_ARCHIVE:
+        rows = airport.load_qnh_archive(METAR_ARCHIVE, now - 86400, now)
+        out.append(("OK", "metar_archive", f"{len(rows)} QNH in the last 24 hours in {METAR_ARCHIVE}") if rows else
+                   ("WARN", "metar_archive", f"no QNH of the last 24 hours in {METAR_ARCHIVE}: a rebuilt day "
+                                             "is judged with the QNH now (is fetch_wx.py run with --archive?)"))
     if AIRCRAFT_DB:
         if glob.glob(os.path.join(AIRCRAFT_DB, "*.js")):
             out.append(("OK", "aircraft_db", AIRCRAFT_DB))
@@ -763,6 +771,31 @@ def check_config(now=None):
             out.append(("WARN", "aircraft_db", f"no database files (*.js) in {AIRCRAFT_DB}: "
                                                "registrations and types stay empty"))
     return out
+
+
+def requnh_doc(doc, rows, alt_offset, since):
+    """A trace doc with its pressure altitudes from since on moved from the
+    QNH in alt_offset (QNH and airport elevation, as update_finals) to the
+    QNH in force at each point (airport.qnh_at on load_qnh_archive's rows),
+    for a rebuilt day: 24 hours read with one QNH would put the heights of
+    another pressure on them. -> (the doc, True if every point from since
+    on found its QNH)."""
+    ts = doc.get("timestamp")
+    trace = doc.get("trace")
+    if not _isnum(ts) or not isinstance(trace, list):
+        return doc, False
+    now_ft = alt_offset + airport.ELEVATION_FT        # qnh_offset_ft of the QNH in alt_offset
+    covered, out = True, []
+    for p in trace:
+        if isinstance(p, list) and len(p) > 3 and _isnum(p[0]) and ts + p[0] >= since and _isnum(p[3]):
+            q = airport.qnh_at(rows, ts + p[0])
+            if q is None:
+                covered = False
+            else:
+                p = list(p)
+                p[3] = p[3] + qnh_offset_ft(q) - now_ft
+        out.append(p)
+    return dict(doc, trace=out), covered
 
 
 def update_finals(state, snapshot, alt_offset, state_dir, loader=None, recent_loader=None):
@@ -775,7 +808,10 @@ def update_finals(state, snapshot, alt_offset, state_dir, loader=None, recent_lo
     finals (state["finals"], finals.finals_doc: open ones included). A
     state without them (the first run, or the state was lost) rebuilds
     them once from the last day of every trace_full file, as
-    update_movements does the gate passes. The learned glide angles
+    update_movements does the gate passes, with the QNH in force at each
+    point from [paths] metar_archive (requnh_doc); a final of the rebuilt
+    day whose points did not all find one is judged with the QNH now and
+    not learned from (glide drift). The learned glide angles
     (glide-drift.json) are kept beside the go-around history, which
     outlives a reboot where the state may be in RAM (state_dir: where 0.12
     kept them, read from there once). The movements, the summary and the
@@ -812,6 +848,14 @@ def update_finals(state, snapshot, alt_offset, state_dir, loader=None, recent_lo
         doc = (lost_trace(full, recent) if full and recent else None) or recent or full
         if isinstance(doc, dict):
             docs[hx] = dict(doc, icao=hx)
+    learn = set(docs)           # the hexes whose finals may teach the glide drift
+    if rebuild:
+        rows = airport.load_qnh_archive(METAR_ARCHIVE, now - window_s, now)
+        learn = set()
+        for hx in list(docs):
+            docs[hx], covered = requnh_doc(docs[hx], rows, alt_offset, now - window_s)
+            if covered:
+                learn.add(hx)
     emitted = state.get("finals_emitted")
     if not isinstance(emitted, dict) or rebuild:
         # a rebuilt day is all new to the state (written or not before)
@@ -832,7 +876,7 @@ def update_finals(state, snapshot, alt_offset, state_dir, loader=None, recent_lo
                             FINALS_LOOK_S, last_ga, glide, opens)
     if FINALS_GLIDE_DRIFT:
         for r in new:
-            if "approach_deg" in r:
+            if "approach_deg" in r and r.get("hex") in learn:
                 finals.drift_add(drift, r["rwy"], r["t"], r["approach_deg"])
         text = json.dumps(drift, separators=(",", ":")) + "\n"
         if text != drift_was:           # it lives beside the history (an SD card on a Pi)

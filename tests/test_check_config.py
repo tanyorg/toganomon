@@ -177,6 +177,20 @@ class CheckConfig(unittest.TestCase):
             f.write(METAR.format(d=g.tm_mday, h=g.tm_hour, m=g.tm_min))
         self.assertEqual(self.levels()["metar"], "WARN")
 
+    def test_metar_archive(self):
+        d = os.path.join(self.d, "wx")
+        self.config(metar_archive=d)
+        self.assertEqual(self.levels()["metar_archive"], "WARN")        # no directory yet
+        os.makedirs(d)
+        t = self.now - 1800
+        g = time.gmtime(t)
+        with open(os.path.join(d, "metar-%s.txt" % time.strftime("%Y-%m", g)), "w") as f:
+            f.write("%s\t%s\n" % (time.strftime("%Y-%m-%dT%H:%M:%SZ", g),
+                                  METAR.format(d=g.tm_mday, h=g.tm_hour, m=g.tm_min)))
+        self.assertEqual(self.levels()["metar_archive"], "OK")
+        self.config()
+        self.assertNotIn("metar_archive", self.levels())
+
     def test_aircraft_db(self):
         db = os.path.join(self.d, "db")
         os.makedirs(db)
