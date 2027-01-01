@@ -108,12 +108,15 @@
     // what a row shows. arrow: 'up' / 'down' beyond RATE_ARROW, 'level' within it
     // (a page may mark it; the window here does not), null on the ground or
     // without an altitude or a climb rate; type "----" when unknown
+    // a climb rate (ft/min) -> 'up' / 'down' beyond RATE_ARROW, 'level' within it,
+    // null when unknown (also FLIGHT's V/S)
+    function vsMark(rate) {
+        if (typeof rate !== 'number' || !isFinite(rate)) return null;
+        return Math.abs(rate) > RATE_ARROW ? (rate > 0 ? 'up' : 'down') : 'level';
+    }
     function rowOf(ac, infoOf) {
         const alt = altOf(ac);
-        let arrow = null;
-        if (alt !== null && ac.alt_baro !== 'ground' && typeof ac.baro_rate === 'number') {
-            arrow = Math.abs(ac.baro_rate) > RATE_ARROW ? (ac.baro_rate > 0 ? 'up' : 'down') : 'level';
-        }
+        const arrow = alt !== null && ac.alt_baro !== 'ground' ? vsMark(ac.baro_rate) : null;
         return {
             callsign: callsignOf(ac) || '---',
             type: typeOf(ac, infoOf) || '----',
@@ -361,7 +364,7 @@
         return { text, mark: MARKS[r.arrow] || '', cls: MARKS[r.arrow] ? r.arrow : '' };
     }
 
-    const Tracked = { mount, altOf, altCell, MARKS, srcOf, srcCounts, countsText, srcText, callsignOf, typeOf, sortList, rowOf, noteNew, newOnTop,
+    const Tracked = { mount, altOf, altCell, MARKS, vsMark, srcOf, srcCounts, countsText, srcText, callsignOf, typeOf, sortList, rowOf, noteNew, newOnTop,
         NEW_MS, AGAIN_MS, QUIET_MS, NEW_MAX };
     if (typeof module !== 'undefined' && module.exports) {
         module.exports = Tracked;

@@ -35,9 +35,9 @@
     --t3-bg: #0a0e13; --t3-panel: #121821; --t3-panel2: #18202b; --t3-line: #263040;
     --t3-fg: #e6edf3; --t3-dim: #8b949e; --t3-faint: #5c6673;
     --t3-grid: #1f2a37; --t3-grid2: #151d27; --t3-runway: #9aa4b1; --t3-cursor: #ffffff;
-    --t3-app: #58a6ff; --t3-ldg: #3fb950; --t3-dep: #3fb950; --t3-ga: #e3b341;
+    --t3-app: #58a6ff; --t3-ldg: #3fb950; --t3-dep: #3fb950; --t3-ga: #d29922;
     --t3-sel: #238636;     /* a switch that is on: white on this green (docs/DESIGN.md, the look) */
-    --t3-mlat: #bc8cff; --t3-gap: #6e7681; --t3-event: #e3b341; --t3-mcp: #8b949e; --t3-north: #f85149;
+    --t3-mlat: #bc8cff; --t3-gap: #6e7681; --t3-event: #8b949e;   /* the EVENT row's label; its marks by what they are (itemColor) */ --t3-mcp: #8b949e; --t3-north: #f85149;
     --t3-cov: #ff7b72;
     --t3-fly: #7d93b2; --t3-live: #2fd4c4;   /* a live record: the traces (thinned), then live */
     --t3-mlatlive: #e4d0ff;                  /* MLAT in the live part */
@@ -158,13 +158,22 @@
 .t3-sidewin .t3-ident { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; font-family: var(--t3-mono); }
 .t3-sidewin .t3-ident:empty { display: none; }
 .t3-ident b { font-size: 15px; font-weight: 700; }
-.t3-ident span { font-size: 12px; color: var(--t3-app); }
+.t3-ident span { font-size: 12px; color: var(--t3-dim); }   /* the route as in MOVEMENTS */
+.t3-ident .rt-home { font-style: normal; font-weight: 600; color: var(--t3-fg); }
 .t3-ident .rt-odd { font-style: normal; font-weight: bold; color: #d29922; }   /* contradicted route: '?' first */
 .t3-ident small { flex-basis: 100%; font-size: 10px; color: var(--t3-dim); }
 .t3-readout { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3px 8px; font-family: var(--t3-mono);
     font-variant-numeric: tabular-nums; background: var(--t3-panel); border: 1px solid var(--t3-line); border-radius: 6px; padding: 6px 8px; }
 .t3-readout div { display: flex; flex-direction: column; min-width: 0; }
-.t3-readout span { font-size: 10px; color: var(--t3-faint); letter-spacing: 0.08em; }
+.t3-readout > div > span { font-size: 10px; color: var(--t3-dim); letter-spacing: 0.06em;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }   /* labels: grey, proportional */
+.t3-vs { font-style: normal; }
+.t3-vs.up { color: var(--t3-dep); }
+.t3-vs.down { color: var(--t3-app); }
+.t3-vs.level { color: var(--t3-dim); }
+.t3-ph-app, .t3-ph-ldg { color: var(--t3-app); }   /* an arrival */
+.t3-ph-dep { color: var(--t3-dep); }
+.t3-ph-ga { color: var(--t3-ga); }
 .t3-readout b { font-weight: 600; white-space: nowrap; }
 .t3-c-mlat { color: var(--t3-mlat); }
 .t3-c-gap { color: var(--t3-gap); }

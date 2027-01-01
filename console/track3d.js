@@ -2111,13 +2111,20 @@
             const r = rows.find(x => x.key === key);
             return r ? r.color : COL.event;
         }
+        // an item's colour: the movement's own events by what they are (an
+        // arrival blue, a departure green, a go-around amber, the rest white),
+        // other rows by their row
+        const EVENT_COL = { ARR: 'app', DEP: 'dep', 'G/A': 'ga' };
+        function itemColor(it) {
+            return it.row === 'event' ? COL[EVENT_COL[it.tag] || 'fg'] : rowColor(it.row);
+        }
         function buildMarks() {
             dispose(markG);
             pickMarks = [];
             if (!S) return;
             for (const it of items) {
                 if (show[it.row] === false || spanSide(it, T0(), T1())) continue;
-                const p = P(sampleAt(S, it.t)), col = rowColor(it.row);
+                const p = P(sampleAt(S, it.t)), col = itemColor(it);
                 const geo = it.row === 'event' ? new THREE.OctahedronGeometry(0.14) : new THREE.SphereGeometry(0.09, 14, 10);
                 const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: col }));
                 m.position.copy(p);
@@ -2133,7 +2140,7 @@
         function buildSel() {
             dispose(selG);
             if (!sel || !S) return;
-            const p = P(sampleAt(S, sel.t)), col = rowColor(sel.row);
+            const p = P(sampleAt(S, sel.t)), col = itemColor(sel);
             const ball = new THREE.Mesh(new THREE.SphereGeometry(0.2, 18, 12), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.35, depthWrite: false }));
             ball.position.copy(p);
             selG.add(ball);
@@ -2409,12 +2416,12 @@
                 const r = ROWY[it.row];
                 if (!r || show[it.row] === false || spanSide(it, T0(), T1())) continue;
                 const x = X(it.t), y = r.y + r.h / 2;
-                cx.fillStyle = rowColor(it.row);
+                cx.fillStyle = itemColor(it);
                 if (it.dur) cx.fillRect(x, y - 5, Math.max(3, X(it.t + it.dur) - x), 10);
                 else if (it.row === 'event') { cx.beginPath(); cx.moveTo(x, y - 6); cx.lineTo(x + 5, y); cx.lineTo(x, y + 6); cx.lineTo(x - 5, y); cx.closePath(); cx.fill(); }
                 else { cx.beginPath(); cx.arc(x, y, 4.5, 0, Math.PI * 2); cx.fill(); }
                 if (it.row === 'event') {
-                    cx.strokeStyle = COL.event; cx.globalAlpha = 0.5; cx.setLineDash([3, 3]);
+                    cx.strokeStyle = itemColor(it); cx.globalAlpha = 0.5; cx.setLineDash([3, 3]);
                     cx.beginPath(); cx.moveTo(x, ra.y); cx.lineTo(x, ra.y + ra.h); cx.stroke();
                     cx.setLineDash([]); cx.globalAlpha = 1;
                     // the tag right of its line, or left of it near the right edge
@@ -2423,7 +2430,7 @@
                     let line = 0;
                     while (line < 3 && tags.some(g => g[2] === line && tx < g[1] + 4 && tx + tw + 4 > g[0])) line++;
                     tags.push([tx, tx + tw, line]);
-                    cx.fillStyle = COL.event; cx.fillText(it.tag, tx, ra.y + 6 + line * 11);
+                    cx.fillStyle = itemColor(it); cx.fillText(it.tag, tx, ra.y + 6 + line * 11);
                 }
                 if (sel === it) {
                     cx.strokeStyle = COL.cursor; cx.lineWidth = 1.5;
@@ -2489,13 +2496,18 @@
             const vs = s.vs !== null ? s.vs : s.vsEst;
             const cells = [
                 ['TIME', clock(cur, o.timeZone)], ['HGT', `${fmtN(s.h)} ft`], ['GS', `${fmtN(s.gs)} kt`],
-                ['V/S', vs === null || vs === undefined ? '—' : `${vs > 0 ? '+' : ''}${fmtN(Math.round(vs / 10) * 10)} fpm`],
+                ['V/S', vs === null || vs === undefined ? '—' : `${vs > 0 ? '+' : ''}${fmtN(Math.round(vs / 10) * 10)} fpm${vsMarkHtml(vs)}`],
                 ['TRK', `${String(Math.round(s.trk) % 360).padStart(3, '0')}°`], ['THR', `${s.thr.toFixed(1)} km`],
-                ['PHASE', PHASE_NAME[s.phase]],
+                ['PHASE', `<span class="t3-ph-${esc(s.phase)}">${PHASE_NAME[s.phase]}</span>`],
                 ['SRC', s.gap ? '<span class="t3-c-gap">NO POS</span>' : s.mlat ? '<span class="t3-c-mlat">MLAT</span>' : 'ADS-B'],
                 ['SEL ALT', s.mcp === null ? '—' : `${fmtN(s.mcp + recs[0].elev)} ft`],
             ];
             readout.innerHTML = cells.map(c => `<div><span>${c[0]}</span><b>${c[1]}</b></div>`).join('');
+        }
+        // TRACKED AIRCRAFT's mark after the V/S (Tracked.MARKS, when the page has tracked.js)
+        function vsMarkHtml(vs) {
+            const T = root.Tracked, m = T && T.vsMark ? T.vsMark(vs) : null;
+            return m ? ` <i class="t3-vs ${m}">${T.MARKS[m]}</i>` : '';
         }
         function moment(t) {
             const s = sampleAt(S, t), vs = s.vs !== null ? s.vs : s.vsEst;
@@ -2516,7 +2528,7 @@
             for (const it of items) if (it !== sel && Math.abs(it.t - sel.t) <= 60 && show[it.row] !== false) near[it.row] = (near[it.row] || 0) + 1;
             const nearTxt = rows.map(r => `${esc(r.label)} ${near[r.key] || 0}`).join(' · ');
             detail.innerHTML =
-                `<div class="t3-head"><span class="t3-tag" style="color:${esc(rowColor(sel.row))}">${esc(sel.tag)}</span>` +
+                `<div class="t3-head"><span class="t3-tag" style="color:${esc(itemColor(sel))}">${esc(sel.tag)}</span>` +
                 `<time>${clock(sel.t, o.timeZone)}${sel.dur ? ' – ' + clock(sel.t + sel.dur, o.timeZone) : ''}</time></div>` +
                 `<h3>${esc(sel.title)}</h3>${sel.text ? `<p>${esc(sel.text)}</p>` : ''}` +
                 (spanSide(sel, T0(), T1())
@@ -2548,13 +2560,15 @@
             else {
                 const legs = rt && r.flight ? rt.get(r.flight) : null;
                 const odd = Array.isArray(legs) && rt.mark(rt.check(legs, livePos(r.hex))) === 'odd';
-                const route = Array.isArray(legs) ? rt.text(legs) : '';
+                const home = o.airport && typeof o.airport.icao === 'string' ? o.airport.icao : null;
+                // the route as in MOVEMENTS: the home airport white, the other grey, '?' first when it does not fit
+                const route = Array.isArray(legs) ? rt.parts(legs, home).map(p => p.home ? `<i class="rt-home">${esc(p.text)}</i>` : esc(p.text)).join('→') : '';
                 let inf = null;
                 if (o.info && r.hex) { try { inf = o.info(r.hex); } catch (e) { /* the page's */ } }
                 const sub = [r.reg || (inf && inf.reg), r.type || (inf && inf.type), String(r.hex || '').toUpperCase()]
                     .filter(Boolean).join(' · ');
                 const why = r.kind === 'fly' && inf && inf.why ? inf.why : '';
-                ident.innerHTML = `<b>${esc(r.flight || String(r.hex || '').toUpperCase())}</b>${route ? `<span>${odd ? '<i class="rt-odd">?</i> ' : ''}${esc(route)}</span>` : ''}`
+                ident.innerHTML = `<b>${esc(r.flight || String(r.hex || '').toUpperCase())}</b>${route ? `<span>${odd ? '<i class="rt-odd">?</i> ' : ''}${route}</span>` : ''}`
                     + (sub ? `<small>${esc(sub)}</small>` : '') + (why ? `<small class="t3-catch">🕸️ ${esc(why)}</small>` : '');
             }
             // the page hears what is shown when that changes
@@ -2582,7 +2596,7 @@
                     li.classList.add('t3-out');
                     li.title = side < 0 ? 'before the track' : 'after the track';
                 }
-                li.innerHTML = `<time>${clock(it.t, o.timeZone)}</time><span class="t3-tag" style="color:${esc(rowColor(it.row))}">${esc(it.tag)}</span><span class="t3-t">${side ? `<em>${side < 0 ? 'BEFORE' : 'AFTER'}</em> ` : ''}${esc(it.title)}</span>`;
+                li.innerHTML = `<time>${clock(it.t, o.timeZone)}</time><span class="t3-tag" style="color:${esc(itemColor(it))}">${esc(it.tag)}</span><span class="t3-t">${side ? `<em>${side < 0 ? 'BEFORE' : 'AFTER'}</em> ` : ''}${esc(it.title)}</span>`;
                 li.onclick = () => select(it, true);
                 li.onkeydown = ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); select(it, true); } };
                 list.appendChild(li);
