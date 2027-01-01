@@ -273,6 +273,14 @@ class AfterGoAround(unittest.TestCase):
         self.assertNotIn("after", other)
         self.assertNotIn("after", ga)
 
+    def test_landing_on_the_other_runway_end(self):
+        # the runway changes while an aircraft goes round (RJFF 2026-11-19:
+        # TWB207, TWB235, ABL515 and ANA1278 went around on 16 and landed on
+        # 34): the landing is still the go-around's outcome, whatever the end
+        ga, land = self.ep("a", "go_around", 0, rwy="16"), self.ep("a", "landed", 1300, rwy="34")
+        finals.link_after([ga, land])
+        self.assertEqual(land["after"], finals.key_str(ga))
+
     def test_repeated_approaches_chain(self):
         # a flight inspection's low approaches (CKSTR12): each one after the last
         eps = [self.ep("c", "go_around", 600 * i) for i in range(4)] + [self.ep("c", "landed", 2700)]
