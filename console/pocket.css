@@ -72,7 +72,7 @@ body {
 .pk-tk-row.mlat .cs { color: #bc8cff; }
 .pk-tk-row.nopos, .pk-tk-row.nopos .cs, .pk-tk-row.nopos .alt, .pk-tk-row.nopos .alt b { color: #7d8590; }
 .pk-tk-row .alt { text-align: right; color: #c9d1d9; }
-.pk-tk-row .alt b { font-weight: inherit; display: inline-block; width: 1em; text-align: center; }
+.pk-tk-row .alt b { font-weight: inherit; display: inline-block; width: 1.1em; text-align: center; font-size: 0.9em; }   /* ▲ ▼ as in TRACKED AIRCRAFT */
 .pk-tk-row .alt .level { color: #8b949e; }   /* holding its altitude */
 .pk-tk-row .alt .up { color: #3fb950; }
 .pk-tk-row .alt .down { color: #58a6ff; }

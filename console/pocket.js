@@ -362,7 +362,7 @@
                     cs.appendChild(i);
                 }
                 const alt = el('span', 'alt', r.alt);
-                const b = el('b', r.arrow || null, r.arrow ? { up: '↑', down: '↓', level: '-' }[r.arrow] : '');
+                const b = el('b', r.arrow || null, T().MARKS[r.arrow] || '');   // TRACKED AIRCRAFT's marks
                 alt.appendChild(b);
                 row.append(cs, alt);
                 return row;
