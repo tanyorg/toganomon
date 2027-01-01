@@ -727,6 +727,15 @@ t('Tracked: callsign, altitude and where the position comes from', () => {
     assert.strictEqual(TK.srcText([]), '');
 });
 
+t('Tracked altCell: commas on the number only, the mark apart', () => {
+    assert.deepStrictEqual(TK.altCell({ alt: '10825', arrow: 'down' }), { text: '10,825', mark: '\u2193', cls: 'down' });
+    assert.deepStrictEqual(TK.altCell({ alt: '775', arrow: 'up' }), { text: '775', mark: '\u2191', cls: 'up' });
+    assert.deepStrictEqual(TK.altCell({ alt: '6800', arrow: 'level' }), { text: '6,800', mark: '-', cls: 'level' });
+    assert.deepStrictEqual(TK.altCell({ alt: '1325', arrow: null }), { text: '1,325', mark: '', cls: '' });
+    assert.deepStrictEqual(TK.altCell({ alt: 'GND', arrow: null }), { text: 'GND', mark: '', cls: '' });
+    assert.deepStrictEqual(TK.altCell({ alt: '---', arrow: null }), { text: '---', mark: '', cls: '' });
+});
+
 t('Tracked rowOf: GND, arrows beyond 250 ft/min, level within, unknowns as ---', () => {
     assert.deepStrictEqual(TK.rowOf({ flight: 'ANA247 ', squawk: '2041', alt_baro: 13600, baro_rate: -1200, gs: 301.4, lat: 1, lon: 2 }),
         { callsign: 'ANA247', type: '----', squawk: '2041', alt: '13600', arrow: 'down', speed: '301k', src: 'adsb' });
