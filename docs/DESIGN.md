@@ -439,8 +439,10 @@ and gap must have a reason that can be said; what has none is taken away.
 
 The ground is black (dark grey): text and colours stand out on it, and it
 does not glare at night. Text is white, labels grey. A colour means one
-thing wherever it appears (TRACK 3D's own colours are still being brought
-in line; a track coloured by height is a scale, not one of these):
+thing wherever it appears. TRACK 3D's tracks and aircraft are coloured by
+height with tar1090's colours (its default ColorByAlt hues), the same scale
+as the tar1090 map under them: a scale, not one of the colours below, and
+kept as it is.
 
 | Colour | Means |
 |---|---|
