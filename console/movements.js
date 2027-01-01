@@ -236,7 +236,7 @@
     // airport (icao): { text, mark } — the whole route, 'RJTT→RJFF', stops
     // included; mark 'ok', 'odd' when it does not fit the row (an arrival,
     // or a go-around, not ending or stopping here; a departure not leaving
-    // from here: text + ' ?'), 'unverified' without icao. name(legs) writes
+    // from here: '? ' + text), 'unverified' without icao. name(legs) writes
     // the codes.
     function routeCell(m, legs, icao, name) {
         if (!Array.isArray(legs) || legs.length < 2) return { text: '', mark: 'ok' };
@@ -244,7 +244,7 @@
         const kind = m.kind === 'ga' ? 'arr' : m.kind;
         const i = kind === 'arr' ? legs.lastIndexOf(icao) : legs.indexOf(icao);
         const fits = kind === 'arr' ? i > 0 : kind === 'dep' && i >= 0 && i < legs.length - 1;
-        return fits ? { text: name(legs), mark: 'ok' } : { text: name(legs) + ' ?', mark: 'odd' };
+        return fits ? { text: name(legs), mark: 'ok' } : { text: '? ' + name(legs), mark: 'odd' };
     }
 
     function mount(el, options) {
@@ -335,7 +335,7 @@
                     const legs = m.flight ? rt.get(m.flight) : null;
                     const icao = typeof o.icao === 'function' ? o.icao() : o.icao;
                     const rc = routeCell(m, legs, icao, rt.text);
-                    if (rc.text) root.Routes.fill(s, rt.parts(legs, icao), rc.mark === 'odd' ? ' ?' : '');
+                    if (rc.text) root.Routes.fill(s, rt.parts(legs, icao), rc.mark === 'odd');
                     if (rc.text) s.title = rt.text(legs);
                     s.classList.toggle('odd', rc.mark === 'odd');
                     s.classList.toggle('unverified', rc.mark === 'unverified');

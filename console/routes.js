@@ -18,14 +18,16 @@
 //   Routes.fill(el, parts, suffix)  writes them into el, the home airport
 //                           in <span class="rt-home"> (a little brighter, the CSS's)
 //   rt.check(legs, { lat, lon, track })  -> true / false (far off it) / null (cannot tell)
-//   rt.mark(check)       -> 'ok' | 'odd' | 'unverified', and Routes.SUFFIX[mark]
+//   rt.mark(check)       -> 'ok' | 'odd' | 'unverified', and Routes.PREFIX[mark]
+//                           (text before the route: '? ' when odd)
 //
 // The routes are timetable data: a flight can fly something else (an
 // extra flight, a changed schedule), hence check(). Three states, two marks
 // (design memo v1.3, 9-1): consistent with the position ('ok', shown as
-// is; not proof, only no contradiction), contradicted ('odd', ' ?' in
-// amber) and not checked ('unverified', dimmed: no position, an airport
-// without one). A number loses its
+// is; not proof, only no contradiction), contradicted ('odd': an amber '?'
+// before the route, which a cut-off route keeps; the route itself in its
+// usual colour) and not checked ('unverified', dimmed: no position, an
+// airport without one). A number loses its
 // leading zeros ("SKY003" is SKY 3), as make_routes.py writes them.
 // Routes.setCodes(c) changes the codes everywhere on the page and keeps
 // the choice in the browser (localStorage); every Routes.create() hears it.
@@ -65,10 +67,17 @@
         if (!Array.isArray(legs)) return [];
         return legs.map(a => ({ text: text([a], airports, codes), home: !!home && a === home }));
     }
-    // parts into el (its text replaced): 'RJTT→' then the home one in a span
-    function fill(el, ps, suffix) {
+    // parts into el (its text replaced): 'RJTT→' then the home one in a span;
+    // odd (true): an amber '?' first (span.rt-odd), kept when the route is cut
+    function fill(el, ps, odd) {
         const doc = el.ownerDocument;
         el.textContent = '';
+        if (odd) {
+            const q = doc.createElement('span');
+            q.className = 'rt-odd';
+            q.textContent = '?';
+            el.append(q, ' ');
+        }
         ps.forEach((p, i) => {
             if (i) el.append('→');
             if (p.home) {
@@ -78,7 +87,6 @@
                 el.append(s);
             } else el.append(p.text);
         });
-        if (suffix) el.append(suffix);
     }
 
     const rad = d => d * Math.PI / 180;
@@ -124,7 +132,7 @@
 
     // check()'s answer as a state: 'ok', 'odd' (contradicted) or 'unverified'
     const mark = c => (c === true ? 'ok' : c === false ? 'odd' : 'unverified');
-    const SUFFIX = { ok: '', odd: ' ?', unverified: '' };
+    const PREFIX = { ok: '', odd: '? ', unverified: '' };
 
     // For MOVEMENTS: is the route one of an arrival at (kind 'arr') or a
     // departure from (kind 'dep') icao? null when it cannot tell.
@@ -197,7 +205,7 @@
         };
     }
 
-    const Routes = { create, parse, text, parts, fill, check, mark, SUFFIX, fits, dist, bearing, setCodes, codesOf, CODES_KEY };
+    const Routes = { create, parse, text, parts, fill, check, mark, PREFIX, fits, dist, bearing, setCodes, codesOf, CODES_KEY };
     if (typeof module !== 'undefined' && module.exports) {
         module.exports = Routes;
         return;

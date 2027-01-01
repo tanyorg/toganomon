@@ -136,7 +136,8 @@ and in TRACK 3D's labels: RJTT→RJFF, the stops too.
 
 - They are timetable data (Virtual Radar Server's standing data), so a
   flight can fly something else.
-- A route that is contradicted gets **?** in amber (in TRACKED AIRCRAFT
+- A route that is contradicted gets an amber **?** before it, the route
+  itself in its usual colour, so a route cut short still shows it (in TRACKED AIRCRAFT
   and TRACK 3D by the position or heading, in MOVEMENTS by the row: an
   arrival whose route does not come here), one that cannot be checked (no
   position) is dimmed; otherwise it is shown as is, which means only that

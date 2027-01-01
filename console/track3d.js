@@ -2547,13 +2547,14 @@
             if (!r) { ident.innerHTML = ''; }
             else {
                 const legs = rt && r.flight ? rt.get(r.flight) : null;
-                const route = Array.isArray(legs) ? rt.text(legs) + root.Routes.SUFFIX[rt.mark(rt.check(legs, livePos(r.hex)))] : '';
+                const odd = Array.isArray(legs) && rt.mark(rt.check(legs, livePos(r.hex))) === 'odd';
+                const route = Array.isArray(legs) ? rt.text(legs) : '';
                 let inf = null;
                 if (o.info && r.hex) { try { inf = o.info(r.hex); } catch (e) { /* the page's */ } }
                 const sub = [r.reg || (inf && inf.reg), r.type || (inf && inf.type), String(r.hex || '').toUpperCase()]
                     .filter(Boolean).join(' · ');
                 const why = r.kind === 'fly' && inf && inf.why ? inf.why : '';
-                ident.innerHTML = `<b>${esc(r.flight || String(r.hex || '').toUpperCase())}</b>${route ? `<span>${esc(route)}</span>` : ''}`
+                ident.innerHTML = `<b>${esc(r.flight || String(r.hex || '').toUpperCase())}</b>${route ? `<span>${odd ? '<i class="rt-odd">?</i> ' : ''}${esc(route)}</span>` : ''}`
                     + (sub ? `<small>${esc(sub)}</small>` : '') + (why ? `<small class="t3-catch">🕸️ ${esc(why)}</small>` : '');
             }
             // the page hears what is shown when that changes
@@ -3676,10 +3677,10 @@
         function routeText(flight, pos) {
             const legs = rt && flight ? rt.get(flight) : null;
             if (!Array.isArray(legs)) return '';
-            // ' ?' when contradicted; the labels have no dimming, so a route not
-            // checked (the shown one before its first position) is left out
+            // '? ' first when contradicted; the labels have no dimming, so a
+            // route not checked (the shown one before its first position) is left out
             const m = rt.mark(rt.check(legs, pos));
-            return m === 'unverified' ? '' : ' ' + rt.text(legs) + root.Routes.SUFFIX[m];
+            return m === 'unverified' ? '' : ' ' + root.Routes.PREFIX[m] + rt.text(legs);
         }
         function livePos(hex) {
             const a = liveDoc && Array.isArray(liveDoc.aircraft) ? liveDoc.aircraft.find(x => x && x.hex === hex) : null;

@@ -27,8 +27,8 @@
 // Where the position comes from: ADS-B (white), MLAT (purple, marked
 // MLAT: coarser than ADS-B) or none (dimmed, NO POS: Mode S only; no 3D).
 // With routes, the route (RJTT→RJFF) under the callsign, checked against
-// the position as in MOVEMENTS and TRACK 3D: "?" in amber when the
-// position or heading contradicts it, dimmed when there is no position.
+// the position as in MOVEMENTS and TRACK 3D: an amber "?" before it when
+// the position or heading contradicts it, dimmed when there is no position.
 // An aircraft just found (an ADS-B position, not heard in the last ten
 // minutes) is shown at the top for a few seconds, blinking, then slides
 // to its place. MLAT and NO POS never do: they are in their place from
@@ -275,7 +275,7 @@
                     const mark = rt.mark(rt.check(legs, pos));
                     s.className = 'tk-route ' + mark;
                     const icao = typeof o.icao === 'function' ? o.icao() : o.icao;
-                    root.Routes.fill(s, rt.parts(legs, icao || null), root.Routes.SUFFIX[mark]);
+                    root.Routes.fill(s, rt.parts(legs, icao || null), mark === 'odd');
                     if (mark === 'odd') s.title = 'the position or heading does not fit this route (timetable data: it may be another flight)';
                     if (mark === 'unverified') s.title = 'not checked: no position (timetable data)';
                     first.append(s);

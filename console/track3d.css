@@ -159,6 +159,7 @@
 .t3-sidewin .t3-ident:empty { display: none; }
 .t3-ident b { font-size: 15px; font-weight: 700; }
 .t3-ident span { font-size: 12px; color: var(--t3-app); }
+.t3-ident .rt-odd { font-style: normal; font-weight: bold; color: #d29922; }   /* contradicted route: '?' first */
 .t3-ident small { flex-basis: 100%; font-size: 10px; color: var(--t3-dim); }
 .t3-readout { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3px 8px; font-family: var(--t3-mono);
     font-variant-numeric: tabular-nums; background: var(--t3-panel); border: 1px solid var(--t3-line); border-radius: 6px; padding: 6px 8px; }
