@@ -992,8 +992,8 @@ class History(unittest.TestCase):
 
     def test_not_landed_after_an_hour(self):
         st = self.ga_state()
-        h = history.update_history([], st, T0 + 65 + history.OUTCOME_WAIT_S + 1, None, lambda hx: None)
-        self.assertEqual(h[0]["outcome"], {"status": "not_landed", "within_s": history.OUTCOME_WAIT_S})
+        h = history.update_history([], st, T0 + 65 + finals.AFTER_S + 1, None, lambda hx: None)
+        self.assertEqual(h[0]["outcome"], {"status": "not_landed", "within_s": finals.AFTER_S})
 
     def test_state_lost_keeps_a_landing_already_found(self):
         st = self.ga_state([[T0 + 600, "arr", "34", "789288", "HGB308"]])

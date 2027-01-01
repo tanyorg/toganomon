@@ -25,11 +25,10 @@ from tracks import trace_end
 # A go-around within this long after the previous one of the same airframe
 # and callsign is its 2nd (3rd, ...) in the public history.
 SAME_AIRFRAME_S = 2 * 3600
-# History: wait this long for the aircraft to land before calling it "not
-# landed"; keep the track from TRACK_BEFORE_S before the approach to
+# History: keep the track from TRACK_BEFORE_S before the approach to
 # TRACK_AFTER_S after landing (or TRACK_MAX_AFTER_S after the go-around),
-# one point per TRACK_STEP_S.
-OUTCOME_WAIT_S = 60 * 60
+# one point per TRACK_STEP_S. How long a go-around waits for its next final
+# is finals.AFTER_S.
 TRACK_BEFORE_S = 5 * 60
 TRACK_AFTER_S = 60
 TRACK_MAX_AFTER_S = 30 * 60
@@ -180,7 +179,7 @@ def update_history(history, state, now, metar_text=None, trace_loader=None, qnh=
     An outcome is the go-around's next final (finals.ga_outcome). One whose
     finals are gone while it is still pending (the state was lost: a
     Raspberry Pi keeping it in RAM, rebooted), and one 0.12 recorded that
-    the finals never took over, settles as "unknown" after OUTCOME_WAIT_S:
+    the finals never took over, settles as "unknown" after finals.AFTER_S:
     no next final seen proves nothing there."""
     load = trace_loader or (lambda hx: load_trace(trace_path(hx, "full")))
     docs = {}       # one read per aircraft and run, as save_tracks
@@ -211,7 +210,7 @@ def update_history(history, state, now, metar_text=None, trace_loader=None, qnh=
         if r is not None:
             h["outcome"] = finals.ga_outcome(r, by_key, now)
             h["series"], h["series_n"] = r.get("series"), r.get("series_n")
-        elif h["outcome"].get("status") == "pending" and now - h["t"] > OUTCOME_WAIT_S:
+        elif h["outcome"].get("status") == "pending" and now - h["t"] > finals.AFTER_S:
             h["outcome"] = {"status": "unknown"}
         settle_track(h, now, trace_loader)
     history.sort(key=lambda h: h["t"])

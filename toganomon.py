@@ -58,7 +58,7 @@ gate pass, a go-around's arrival and climb included.
 Every go-around is also kept forever in the history file and published as
 the go-arounds JSON for the web view, with the METAR wind at detection time
 (and its runway components), what happened next (landed / again / not
-landed within OUTCOME_WAIT_S) and a thinned track in runway coordinates
+landed within finals.AFTER_S) and a thinned track in runway coordinates
 (km along / across the centreline of the go-around's runway, from the
 runway's centre). The track keeps growing from trace_full until the entry
 is settled, which waits for trace_full to reach the end of the track (readsb
