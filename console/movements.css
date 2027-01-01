@@ -82,9 +82,8 @@
        fonts differ in width (Edge has no ui-monospace), and em-sized columns
        cut "17:22" and "B738" there. time, ARR/DEP/G/A badge (smaller, padded),
        runway, callsign, type, registration, position source (smaller),
-       go-around button */
+       go-around button; without routes the callsign takes the rest */
     grid-template-columns: 5.2ch calc(3.2ch + 10px) 3.2ch minmax(7ch, 1fr) 4.4ch 8.2ch 5.4ch calc(3ch + 12px);
-    /* with routes: a ROUTE column after the callsign */
     gap: 4px;
     align-items: center;
     padding: 2px 2px;
@@ -93,10 +92,13 @@
     white-space: nowrap;
     cursor: pointer;
 }
-.mv-routes .mv-row { grid-template-columns: 5.2ch calc(3.2ch + 10px) 3.2ch minmax(7ch, 1fr) 9.6ch 4.4ch 8.2ch 5.4ch calc(3ch + 12px); }
+/* with routes: the callsign fixed (8 characters), the route's mark (an amber
+   '?' when the route does not fit the row), then the route, which takes the
+   rest: a route through more airports shows whole in a wider window */
+.mv-routes .mv-row { grid-template-columns: 5.2ch calc(3.2ch + 10px) 3.2ch 8.4ch 1.2ch minmax(9.6ch, 1fr) 4.4ch 8.2ch 5.4ch calc(3ch + 12px); }
+.mv-row > .mv-mark { color: #d29922; font-weight: bold; text-align: center; }
 .mv-row > .mv-route { color: #c9d1d9; }
-/* contradicted: an amber '?' before the route (routes.js), the route as usual */
-.mv-route .rt-odd { color: #d29922; font-weight: bold; }
+/* contradicted: the amber '?' is in its own column (.mv-mark), the route as usual */
 .mv-row > .mv-route.unverified { color: #7d8590; }   /* not checked: dimmed */
 /* the airport this page is for: a little stronger (an amber '?' route keeps its colour) */
 .mv-route .rt-home { font-weight: 600; }

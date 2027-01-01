@@ -148,6 +148,10 @@ and in TRACK 3D's labels: RJTT→RJFF, the stops too.
   arrival whose route does not come here), one that cannot be checked (no
   position) is dimmed; otherwise it is shown as is, which means only that
   nothing contradicts it.
+- In MOVEMENTS the **?** has a column of its own between the callsign and
+  the route, so the routes start in one line, and the route column takes
+  what is left of the window's width: widen the window to see a route
+  through several airports whole.
 - **ICAO / IATA** (in TRACK 3D) switches the codes on the whole page.
 - Looked up on your own server: no callsign is sent anywhere.
 

@@ -327,15 +327,24 @@
                 + (sameMovement(m, selected) ? ' selected' : '');
             r.title = [m.hex && m.hex.toUpperCase(), m.gs != null && `${m.gs} kt`, m.category, pending && 'not decided yet']
                 .filter(Boolean).join(' · ');
-            for (const k of ['time', 'dir', 'rwy', 'flight', 'route', 'type', 'reg', 'src']) {
-                if (k === 'route' && !(rt && rt.ready())) continue;
+            for (const k of ['time', 'dir', 'rwy', 'flight', 'mark', 'route', 'type', 'reg', 'src']) {
+                if ((k === 'route' || k === 'mark') && !(rt && rt.ready())) continue;
                 const s = document.createElement('span');
                 s.className = 'mv-' + k;
-                if (k === 'route') {
+                if (k === 'mark' || k === 'route') {
                     const legs = m.flight ? rt.get(m.flight) : null;
                     const icao = typeof o.icao === 'function' ? o.icao() : o.icao;
                     const rc = routeCell(m, legs, icao, rt.text);
-                    if (rc.text) root.Routes.fill(s, rt.parts(legs, icao), rc.mark === 'odd');
+                    if (k === 'mark') {
+                        // the route's mark in a column of its own: the routes stay aligned
+                        if (rc.text && rc.mark === 'odd') {
+                            s.textContent = '?';
+                            s.title = 'the route does not fit this row (a timetable route; maybe another flight)';
+                        }
+                        r.appendChild(s);
+                        continue;
+                    }
+                    if (rc.text) root.Routes.fill(s, rt.parts(legs, icao), false);
                     if (rc.text) s.title = rt.text(legs);
                     s.classList.toggle('odd', rc.mark === 'odd');
                     s.classList.toggle('unverified', rc.mark === 'unverified');
