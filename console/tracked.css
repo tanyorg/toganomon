@@ -46,7 +46,7 @@
    head) in a column of its own after it, as in the pocket pages */
 .tk-table td.tk-alt { text-align: right; white-space: nowrap; }
 .tk-table th.tk-alt { text-align: right; white-space: nowrap; }
-.tk-mark, .tk-table th.tk-alt .tk-sort { display: inline-block; width: 1.2em; text-align: center; font-weight: normal; }
+.tk-mark, .tk-table th.tk-alt .tk-sort { display: inline-block; width: 0.84rem; text-align: center; font-weight: normal; }   /* the same width in the head and the rows */
 .tk-mark.up { color: #3fb950; }
 .tk-mark.down { color: #58a6ff; }
 .tk-mark.level { color: #8b949e; }
