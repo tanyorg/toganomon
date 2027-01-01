@@ -182,6 +182,7 @@
         for (const k of SORTS) {
             const th = document.createElement('th');
             th.textContent = HEADS[k];
+            if (k === 'altitude') th.className = 'tk-alt';
             inds[k] = document.createElement('span');
             inds[k].className = 'tk-sort';
             th.append(inds[k]);
@@ -239,13 +240,12 @@
                 if (hex) tr.dataset.hex = hex;
                 if (hex && (fresh.get(hex) || 0) > now) { tr.classList.add('tk-new'); onTop.add(hex); }
                 const first = cell(r.callsign, 'tk-callsign');
-                const alt = cell(r.alt);
-                if (r.arrow === 'up' || r.arrow === 'down') {
-                    const a = document.createElement('span');
-                    a.className = r.arrow === 'up' ? 'tk-up' : 'tk-down';
-                    a.textContent = r.arrow === 'up' ? '▲' : '▼';
-                    alt.append(a);
-                }
+                const ac2 = altCell(r);
+                const alt = cell(ac2.text, 'tk-alt');
+                const mark = document.createElement('b');
+                mark.className = 'tk-mark' + (ac2.cls ? ' ' + ac2.cls : '');
+                mark.textContent = ac2.mark;
+                alt.append(mark);
                 tr.append(first, cell(r.type, r.type === '----' ? 'tk-type none' : 'tk-type'), cell(r.squawk), alt, cell(r.speed));
 
                 // where the position comes from
@@ -352,7 +352,16 @@
         };
     }
 
-    const Tracked = { mount, altOf, srcOf, srcCounts, countsText, srcText, callsignOf, typeOf, sortList, rowOf, noteNew, newOnTop,
+    // the altitude cell: the number with thousands commas (right-aligned
+    // alone), then the mark in a column of its own: up / down / level, as
+    // in the pocket pages
+    const MARKS = { up: '\u2191', down: '\u2193', level: '-' };
+    function altCell(r) {
+        const text = /^-?\d+$/.test(r.alt) ? Number(r.alt).toLocaleString('en-US') : r.alt;
+        return { text, mark: MARKS[r.arrow] || '', cls: MARKS[r.arrow] ? r.arrow : '' };
+    }
+
+    const Tracked = { mount, altOf, altCell, srcOf, srcCounts, countsText, srcText, callsignOf, typeOf, sortList, rowOf, noteNew, newOnTop,
         NEW_MS, AGAIN_MS, QUIET_MS, NEW_MAX };
     if (typeof module !== 'undefined' && module.exports) {
         module.exports = Tracked;

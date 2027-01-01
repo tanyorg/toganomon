@@ -42,8 +42,14 @@
 .tk-callsign { font-weight: bold; color: #e6edf3; }
 .tk-type { white-space: nowrap; }
 .tk-type.none { color: #8b949e; }
-.tk-up { color: #3fb950; margin-left: 2px; }
-.tk-down { color: #58a6ff; margin-left: 2px; }
+/* Alt: the number alone right-aligned, the mark (and the sort mark in the
+   head) in a column of its own after it, as in the pocket pages */
+.tk-table td.tk-alt { text-align: right; white-space: nowrap; }
+.tk-table th.tk-alt { text-align: right; white-space: nowrap; }
+.tk-mark, .tk-table th.tk-alt .tk-sort { display: inline-block; width: 0.84rem; text-align: center; font-weight: normal; }   /* the same width in the head and the rows */
+.tk-mark.up { color: #3fb950; }
+.tk-mark.down { color: #58a6ff; }
+.tk-mark.level { color: #8b949e; }
 /* where the position comes from (MLAT in MOVEMENTS' purple); a row without one dimmed */
 .tk-src { margin-left: 4px; font-size: 0.8em; font-weight: normal; }
 .tk-src.mlat { color: #bc8cff; }
