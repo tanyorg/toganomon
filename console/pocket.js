@@ -63,8 +63,9 @@
         return Number.isInteger(v) && v >= 1 && v <= 50 ? v : ROWS;
     }
 
+    // (in the order of the times shown: a final's rows by their gate time, as MOVEMENTS)
     function recent(doc, n = ROWS) {
-        return M().view(doc, 'ALL').rows.slice().sort((a, b) => b.t - a.t).slice(0, n);
+        return M().view(doc, 'ALL').rows.slice(0, n);
     }
 
     // { title, outcome, more } for the newest go-around of go-arounds.json
@@ -233,15 +234,22 @@
             // changes, and the times of earlier days dimmed.
             const today = M().dayText(Date.now() / 1000, o.timeZone);
             let prev = null;
+            // as MOVEMENTS: an arrival not decided yet blinks; an aircraft that
+            // went around has its callsign in amber from its G/A row on
+            const afterGa = M().afterGa(M().view(doc, 'ALL').rows);
             $('pkMv').replaceChildren(...(rows.length ? rows.map(m => {
                 const c = M().cells(m, o.timeZone);
-                const day = M().dayText(m.t, o.timeZone);
-                const r = el('div', `pk-mv mv-${m.kind}` + (m.src === 'mlat' ? ' pk-mlat' : '')
+                const day = M().dayText(M().shownT(m), o.timeZone);
+                const pending = m.kind === 'arr' && m.decided === false;
+                const r = el('div', `pk-mv mv-${m.kind}` + (m.src === 'mlat' ? ' pk-mlat' : '') + (pending ? ' pk-pending' : '')
                     + (day !== today ? ' pk-old' : '') + (prev !== null && day !== prev ? ' pk-newday' : ''));
                 r.title = day;
                 prev = day;
                 for (const k of routes ? ['time', 'dir', 'rwy', 'flight', 'type', 'reg'] : ['time', 'dir', 'rwy', 'flight', 'type', 'reg', 'src']) {
-                    r.appendChild(el('span', 'pk-' + k, c[k]));
+                    const s = el('span', 'pk-' + k, c[k]);
+                    if (k === 'flight' && afterGa.has(M().idOf(m))) s.classList.add('pk-after-ga');
+                    if (k === 'dir' && pending) s.style.animationDelay = `-${Date.now() % 1000}ms`;   // the beat kept across redraws
+                    r.appendChild(s);
                     if (k === 'flight' && routes) r.appendChild(routeEl(m));
                 }
                 return r;

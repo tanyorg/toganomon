@@ -577,7 +577,9 @@ move. From the top:
   are left out;
 - the last five movements: time, ARR/DEP/G/A (blue, green, amber), runway,
   callsign, route, type and registration (an MLAT one's callsign in purple;
-  without routes, a source column instead of the route);
+  without routes, a source column instead of the route); as MOVEMENTS, an
+  arrival not decided yet has its ARR blinking and an aircraft that went
+  around has its callsign in amber from its G/A row on;
 - CATCH: the console's table, the rest of the screen high (it scrolls
   inside); the **×** puts a row away as on the console (the same key in the
   browser), until the aircraft is caught again. One newly caught for a
