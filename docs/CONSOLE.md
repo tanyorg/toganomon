@@ -210,13 +210,14 @@ then the page says so.
   changes.
 - **MOVEMENTS**: arrivals and departures in 5-minute bins, stacked; a
   dashed line at the time now.
-- **RUNWAYS**: a band coloured by the runway used through the day, the
+- **RUNWAYS**: a band shaded (white, then greys) by the runway used through the day, the
   arrivals and departures on each, and the changes. A 5-minute bin goes to
   the runway with the most movements in it (a tie keeps the one before),
   and a change is where that runway is not the last one: an arrival on
   the other runway during a quiet spell shows as two changes.
 - **AIRLINES**: movements by the first three letters of the callsign
-  (MLAT ones included), the most first. Callsigns that are not an
+  (MLAT ones included), the most first, with a bar of the arrivals (blue)
+  and departures (green) end to end. Callsigns that are not an
   airline's (a registration such as `JA123A`) and movements without a
   callsign are listed apart at the end.
 - **TYPES**: the same by ICAO type designator (`B738`, `A21N`, `B78X`),
