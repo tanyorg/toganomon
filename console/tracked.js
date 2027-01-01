@@ -243,7 +243,7 @@
                 const ac2 = altCell(r);
                 const alt = cell(ac2.text, 'tk-alt');
                 const mark = document.createElement('b');
-                mark.className = 'tk-mark' + (ac2.cls ? ' ' + ac2.cls : '');
+                mark.className = 'tk-vs' + (ac2.cls ? ' ' + ac2.cls : '');   // not .tk-mark: the callsign's marks
                 mark.textContent = ac2.mark;
                 alt.append(mark);
                 tr.append(first, cell(r.type, r.type === '----' ? 'tk-type none' : 'tk-type'), cell(r.squawk), alt, cell(r.speed));
