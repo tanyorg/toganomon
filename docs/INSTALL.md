@@ -521,6 +521,9 @@ RJFF 190730Z 21008KT 170V250 9999 -SHRA FEW020 BKN035 10/07 Q1015
 The source and the way to fetch it are up to you; keeping up with the
 half-hourly reports is enough. Replace the file atomically (write a
 temporary file, then rename it) so that a half-written file is never read.
+The console marks what got worse since the report before when it finds
+that one as `metar.txt.prev` next to it; `fetch_wx.py` writes it when the
+report changes.
 
 ## 6. Running it periodically
 

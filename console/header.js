@@ -12,6 +12,7 @@
 //       version: 'v1.0.0-alpha.1',      // its version (and versionTitle: a tooltip)
 //       metar: '/toganomon/metar.txt',  // the raw reports, read every wxMs (300000)
 //       taf: '/toganomon/taf.txt',
+//       metarPrev: metar + '.prev',     // the report before (fetch_wx.py); null: none
 //       metarWarn: 90, metarAlert: 180, // the METAR's age (minutes) in amber, in red
 //       timeZone: 'Asia/Tokyo',         // the second clock (default: the browser's)
 //       onMetar(raw) {},                // each METAR read (the RWY/WIND window)
@@ -31,14 +32,19 @@
 
     // the rows' blocks, DOM-free (tests/console_test.js): [{ k, v, cls }]
     // (v a string, or { text, gust } for a wind)
-    function metarBlocks(m, now, warn, alert) {
+    // prev: the report before (Wx.worse): what got worse since it is in
+    // amber (hd-worse) until the next report; the wind is RWY/WIND's to show
+    function metarBlocks(m, now, warn, alert, prev) {
         if (!m) return [];
         const age = W().minutesSince(m.obsTime, now);
+        const bad = W().worse(prev, m);
+        const mark = k => (bad.has(k) ? ' hd-worse' : '');
         return [
             { k: '', v: `${W().formatZulu(m.obsTime)} ${W().formatAge(age)}`, cls: 'hd-age ' + levelClass(W().metarLevel(age, warn, alert)) },
             { k: 'WIND', v: windValue(m.wind), cls: 'hd-wind' },
-            { k: 'VIS', v: m.vis || '---', cls: 'hd-vis' },
-            { k: 'SKY', v: m.sky || '---', cls: '' },
+            { k: 'VIS', v: m.vis || '---', cls: 'hd-vis' + mark('vis') },
+            ...(m.wx && m.wx.length ? [{ k: 'WX', v: m.wx.join(' '), cls: 'hd-wx' + mark('wx') }] : []),
+            { k: 'SKY', v: m.sky || '---', cls: mark('sky').trim() },
             { k: 'T/D', v: W().formatTempDew(m), cls: 'hd-temp' },
             { k: 'QNH', v: m.qnh || '---', cls: 'hd-qnh' },
         ];
@@ -119,7 +125,9 @@
         header.append(clocks, wx, raw);
 
         let fixedIcao = null;
-        const last = { metar: null, taf: null, metarRaw: null, tafRaw: null, metarFailed: false, tafFailed: false };
+        const last = { metar: null, taf: null, metarRaw: null, tafRaw: null, metarFailed: false, tafFailed: false, prev: null };
+        // the report before, written by fetch_wx.py next to the METAR
+        const prevUrl = o.metarPrev !== undefined ? o.metarPrev : (o.metar ? o.metar + '.prev' : null);
 
         function blocks(target, list, failed) {
             if (!list.length) { target.textContent = failed ? 'NOT AVAILABLE' : '--'; return; }
@@ -139,7 +147,7 @@
 
         function draw() {
             const now = new Date();
-            blocks(metarRow, metarBlocks(last.metar, now, o.metarWarn, o.metarAlert), last.metarFailed);
+            blocks(metarRow, metarBlocks(last.metar, now, o.metarWarn, o.metarAlert, last.prev), last.metarFailed);
             blocks(tafRow, tafBlocks(last.taf, now), last.tafFailed);
             if (!fixedIcao) icao.textContent = (last.metar && last.metar.icao) || (last.taf && last.taf.icao) || '----';
             if (!raw.hidden) fillRaw();
@@ -166,6 +174,9 @@
                     last.metarFailed = !m && !last.metar;
                     if (m && o.onMetar) o.onMetar(m.raw);
                 } catch (e) { last.metarFailed = !last.metar; }
+                if (prevUrl) {
+                    try { const t = await read(prevUrl); last.prev = t ? W().parseMetar(t) : null; } catch (e) { last.prev = null; }
+                }
             }
             if (o.taf) {
                 try {

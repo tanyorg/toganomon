@@ -99,11 +99,16 @@
     }
     const temp = s => (s.startsWith('M') ? -parseInt(s.slice(1), 10) : parseInt(s, 10));
     const TREND = ['NOSIG', 'BECMG', 'TEMPO'];
+    // present weather (WMO No. 306 FM 15): intensity or VC, a descriptor,
+    // phenomena; TS or a descriptor alone too (not NSW, not RE.. recent weather)
+    const WEATHER = /^(VC|-|\+)?(?=[A-Z]{2})(MI|BC|PR|DR|BL|SH|TS|FZ)?(DZ|RA|SN|SG|IC|PL|GR|GS|UP|BR|FG|FU|VA|DU|SA|HZ|PY|PO|SQ|FC|SS|DS)*$/;
 
     function parseMetar(raw, now = new Date()) {
         const tk = tokens(raw);
         if (tk.length < 2) return null;
-        const r = { raw: tk.join(' '), icao: null, obsTime: null, wind: null, vis: null, sky: null, temp: null, dew: null, qnh: null, trend: null };
+        const r = { raw: tk.join(' '), icao: null, obsTime: null, wind: null, vis: null, sky: null, temp: null, dew: null, qnh: null, trend: null,
+            visM: null, ceiling: null, wx: [] };
+        const layers = [];
         // the station by its place (SHRA, TSRA, AUTO are four letters too)
         let i = 0;
         if (tk[i] === 'METAR' || tk[i] === 'SPECI') i++;
@@ -125,11 +130,15 @@
                 r.wind.varTo = +m[2];
             } else if (t === 'CAVOK') {
                 r.vis = 'CAVOK';
+                r.visM = 10000;
                 r.sky = 'CLR';
             } else if (!r.vis && /^\d{4}$/.test(t)) {
                 r.vis = t === '9999' ? '10km+' : `${parseInt(t, 10) / 1000}km`;
-            } else if (!r.sky && /^((FEW|SCT|BKN|OVC)\d{3}|VV(\d{3}|\/\/\/))/.test(t)) {
-                r.sky = t;
+                r.visM = t === '9999' ? 10000 : parseInt(t, 10);
+            } else if (/^((FEW|SCT|BKN|OVC)\d{3}|VV(\d{3}|\/\/\/))/.test(t)) {
+                layers.push(t);
+            } else if (WEATHER.test(t)) {
+                r.wx.push(t);
             } else if (!r.sky && ['NSC', 'SKC', 'NCD', 'CLR'].includes(t)) {
                 r.sky = t;
             } else if ((m = t.match(/^(M?\d{2})\/(M?\d{2})?$/))) {
@@ -141,7 +150,40 @@
                 r.qnh = `${(parseInt(m[1], 10) / 100).toFixed(2)}inHg`;
             }
         }
+        // the ceiling: the lowest BKN, OVC or VV layer (feet; VV/// as 0),
+        // shown as SKY; without one, the first layer as before
+        for (const t of layers) {
+            const m = t.match(/^(BKN|OVC|VV)(\d{3}|\/\/\/)/);
+            if (!m) continue;
+            const ft = m[2] === '///' ? 0 : parseInt(m[2], 10) * 100;
+            if (r.ceiling === null || ft < r.ceiling) { r.ceiling = ft; r.sky = t; }
+        }
+        if (!r.sky && layers.length) r.sky = layers[0];
         return r;
+    }
+
+    // What got worse from the report before (prev) to this one (cur): a Set
+    // of 'vis' (the visibility went down), 'sky' (the ceiling went down, or
+    // there is one now) and 'wx' (a weather not there before, or stronger).
+    // Better, and QNH or the temperature, are not marked. Empty unless prev
+    // is an earlier report.
+    const STRENGTH = { VC: 0, '-': 1, '': 2, '+': 3 };
+    function weatherOf(list) {
+        const out = new Map();
+        for (const w of list || []) {
+            const m = w.match(/^(VC|-|\+)?(.*)$/);
+            out.set(m[2], Math.max(out.get(m[2]) ?? -1, STRENGTH[m[1] || '']));
+        }
+        return out;
+    }
+    function worse(prev, cur) {
+        const out = new Set();
+        if (!prev || !cur || !prev.obsTime || !cur.obsTime || !(prev.obsTime < cur.obsTime)) return out;
+        if (prev.visM !== null && cur.visM !== null && cur.visM < prev.visM) out.add('vis');
+        if (cur.ceiling !== null && (prev.ceiling === null || cur.ceiling < prev.ceiling)) out.add('sky');
+        const before = weatherOf(prev.wx);
+        for (const [k, s] of weatherOf(cur.wx)) if (!before.has(k) || s > before.get(k)) out.add('wx');
+        return out;
     }
 
     // the issue time, the validity, the base forecast's wind and the change
@@ -218,7 +260,7 @@
 
     const Wx = {
         resolveDayTime, metarTime, tafValidTo, minutesSince, formatAge, metarLevel, tafLevel, tafLines,
-        parseMetar, parseTaf, nextChange, formatChange, formatWind, formatZulu, formatTempDew,
+        parseMetar, parseTaf, nextChange, formatChange, formatWind, formatZulu, formatTempDew, worse,
     };
     if (typeof module !== 'undefined' && module.exports) {
         module.exports = Wx;

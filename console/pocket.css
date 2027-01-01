@@ -42,6 +42,7 @@ body {
 .pk-b b { font-weight: 500; color: #e6edf3; }
 .pk-b.stale-warn b { color: #d29922; }
 .pk-b.stale-alert b { color: #f85149; }
+.pk-b.hd-worse b { color: #d29922; }   /* worse than the METAR before (header.js) */
 .pk-raw { margin: 4px 0 0; white-space: pre-wrap; word-break: break-word; font: inherit; font-size: 11px; color: #c9d1d9;
     border-top: 1px solid #30363d; padding-top: 4px; }
 
