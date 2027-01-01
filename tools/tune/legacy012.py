@@ -131,14 +131,14 @@ def find_go_arounds(tg, moves, missed=()):
             continue
         a = last_arr.pop(hx, None)
         landed = len(m) > 7 and m[7]
-        if a and a[2] == rwy and 0 < t - a[0] <= WINDOW_S and tg.gates._ga_capable(a) and not landed:
+        if a and a[2] == rwy and 0 < t - a[0] <= WINDOW_S and _ga_capable(tg, a) and not landed:
             cat = (m[6] if len(m) > 6 else None) or (a[6] if len(a) > 6 else None)
             out.append({"t": t, "arr_t": a[0], "hex": hx,
                         "flight": flight or (a[4] if len(a) > 4 else None), "rwy": rwy,
                         "gs": a[5] if len(a) > 5 else None, "category": cat})
     pairs = list(out)
     for t, rwy, hx, flight, gs, cat, info in missed:
-        if not tg.gates._ga_capable([None] * 5 + [gs, cat]):
+        if not _ga_capable(tg, [None] * 5 + [gs, cat]):
             continue
         if any(g["hex"] == hx and abs(g["t"] - t) <= WINDOW_S for g in pairs):
             continue
@@ -169,3 +169,12 @@ def ga_movement_keys(tg, gas, moves=()):
         if g.get("arr_t") is not None:
             keys.add((g.get("hex"), "arr", g.get("arr_t")))
     return keys
+
+
+def _ga_capable(tg, m):
+    """False for an arrival known to be too slow or from a rotorcraft (0.12:
+    such an arrival and departure were no go-around; 1.0 opens no final for
+    the rotorcraft and has no speed test)."""
+    gs = m[5] if len(m) > 5 else None
+    cat = m[6] if len(m) > 6 else None
+    return not ((gs is not None and gs < tg.gates.GA_MIN_GS_KT) or cat in tg.gates.GA_EXCLUDE_CATEGORIES)

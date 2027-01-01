@@ -486,18 +486,17 @@ class GlideDrift(unittest.TestCase):
 class FinalsDoc(unittest.TestCase):
     """finals_doc and gate_time: finals.json, the last day's finals."""
 
-    def r(self, hx, outcome, t, after=None, final_t=None):
-        d = {"key": "%s|16|%d" % (hx, T0 + t), "hex": hx, "rwy": "16", "outcome": outcome, "t": T0 + t,
-             "final_t": T0 + (final_t if final_t is not None else t)}
+    def r(self, hx, outcome, t, after=None):
+        d = {"key": "%s|16|%d" % (hx, T0 + t), "hex": hx, "rwy": "16", "outcome": outcome, "t": T0 + t}
         if after:
             d["after"] = after
         return d
 
-    def test_next_series_and_final(self):
+    def test_next_and_series(self):
         g1 = self.r("c", "go_around", 0)
         left = self.r("c", "left", 300, after=g1["key"])
         g2 = self.r("c", "go_around", 600, after=g1["key"])
-        land = self.r("c", "landed", 1200, after=g2["key"], final_t=1400)
+        land = self.r("c", "landed", 1200, after=g2["key"])
         other = self.r("d", "go_around", 100)
         doc = finals.finals_doc(None, [land, g2, left, g1, other], [], T0 + 1300)
         by = {x["key"]: x for x in doc["finals"]}
@@ -508,16 +507,13 @@ class FinalsDoc(unittest.TestCase):
         self.assertIsNone(by[other["key"]]["next"])
         self.assertEqual([(by[k]["series"], by[k]["series_n"]) for k in (g1["key"], g2["key"])],
                          [(g1["key"], 1), (g1["key"], 2)])
-        self.assertFalse(by[land["key"]]["final"])                   # waits for final_t
-        self.assertTrue(by[g1["key"]]["final"])
-        doc2 = finals.finals_doc(doc, [], [], T0 + 1500)
-        self.assertTrue({x["key"]: x for x in doc2["finals"]}[land["key"]]["final"])
+        self.assertNotIn("final", by[land["key"]])                  # no provisional landing
 
     def test_keeps_a_day_and_open_ones_last(self):
         old, new = self.r("a", "landed", 0), self.r("b", "landed", 90000)
         doc = finals.finals_doc(finals.finals_doc(None, [old], [], T0 + 10), [new], [{"hex": "e", "rwy": "16",
                                 "outcome": "open", "t": T0 + 89990}], T0 + 90010)
-        self.assertEqual([(x["hex"], x["final"]) for x in doc["finals"]], [("b", True), ("e", False)])
+        self.assertEqual([(x["hex"], x["outcome"]) for x in doc["finals"]], [("b", "landed"), ("e", "open")])
 
     def test_gate_time_is_the_current_arrival_time(self):
         a = approach(0, 15.0, 0.6)
@@ -567,7 +563,7 @@ class FinalsDoc(unittest.TestCase):
                 fj = tg.update_finals(state, snap, 0.0, tmp, loader=lambda hx: d, recent_loader=lambda hx: None)[1]
             self.assertEqual(fj["finals"], state["finals"])
             self.assertFalse(os.path.exists(os.path.join(tmp, "finals.json")))
-        self.assertEqual([(x["outcome"], x["final"]) for x in fj["finals"]], [("landed", True)])
+        self.assertEqual([x["outcome"] for x in fj["finals"]], ["landed"])
         self.assertIsNotNone(fj["finals"][0]["gate_t"])
 
 
@@ -576,9 +572,8 @@ class Events(unittest.TestCase):
 
     def test_events_window(self):
         now = T0 + 90000
-        rows = [{"hex": "abc", "rwy": "16", "outcome": "landed", "t": T0, "start": T0 - 200, "final": True},
-                {"hex": "abc", "rwy": "16", "outcome": "landed", "t": T0 + 80000, "start": T0 + 79800,
-                 "final": True}]
+        rows = [{"hex": "abc", "rwy": "16", "outcome": "landed", "t": T0, "start": T0 - 200},
+                {"hex": "abc", "rwy": "16", "outcome": "landed", "t": T0 + 80000, "start": T0 + 79800}]
         moves = [[T0 + 100, "dep", "34", "abc"], [T0 + 85000, "dep", "34", "abc"], "junk", [None, "dep"]]
         ev = finals.events(rows, moves, {}, now)
         self.assertEqual([(e["kind"], e["t"]) for e in ev], [("dep", T0 + 85000), ("arr", T0 + 80000)])
@@ -663,7 +658,7 @@ class FinalsHistory(unittest.TestCase):
     def test_finals_gone(self):
         h = self.run_history([], self.rows(), T0 + 1200)
         h[0]["outcome"] = {"status": "pending"}
-        h = self.run_history(h, [], T0 + 100 + history.OUTCOME_WAIT_S + 1)
+        h = self.run_history(h, [], T0 + 100 + finals.AFTER_S + 1)
         self.assertEqual(h[0]["outcome"], {"status": "unknown"})
 
 
@@ -764,11 +759,11 @@ class Episodes(unittest.TestCase):
         self.assertEqual(e["t"], T0 + t + 5)            # the first ground point
         self.assertLess(e["start"], T0 + 60)            # opened back at the start of the run
 
-    def test_landed_by_loss_is_final_later(self):
+    def test_landed_by_loss_is_decided_later(self):
         a = approach(0, 10.0, 0.8)
         e, = eps_of(a + [pt(a[-1][0] + 4000, -40.0, 3000)])    # heard again much later
         self.assertEqual((e["outcome"], e["reason"]), ("landed", "lost_low"))
-        self.assertEqual(e["final_t"], e["t"] + finals.LOOK_S)
+        self.assertNotIn("final_t", e)
         e, = eps_of(a)                  # the points stop in the band: maybe heard again
         self.assertEqual((e["outcome"], e["reason"]), ("open", "trace_ends"))
         end = T0 + a[-1][0]

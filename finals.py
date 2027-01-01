@@ -59,7 +59,7 @@ def configure(cfg):
 #                   threshold low and slower than that though airborne by its
 #                   altitude (some transponders never say "ground": KLAX
 #                   N57111), or lost in the band and not seen climbing within
-#                   LOOK_S (provisional when lost, final LOOK_S later)
+#                   LOOK_S (decided only once LOOK_S has passed)
 #   "go_around"     climbed away from its lowest point with no ground point
 #   "touch_and_go"  a ground point (faster than GA_MIN_GS_KT), then a climb
 #   "ga_or_tg"      lost low in the band, seen again climbing within LOOK_S:
@@ -139,8 +139,8 @@ def in_band(p, ft, angles=None):
 def episodes(doc, off, now=None, look_s=LOOK_S, gap_s=GAP_S, angles=None):
     """The finals of one trace: [{"hex", "flight", "category", "rwy", "start",
     "outcome" (see above), "reason", "t" (when it was decided: the climb, the
-    ground point or the loss), "final_t" (when a landing by loss is final:
-    t + look_s), "low_ft", "low_km", "gs" (at the lowest point), "release"}].
+    ground point or the loss; a loss is decided look_s after it), "low_ft",
+    "low_km", "gs" (at the lowest point), "release"}].
     off is added to the pressure altitudes (QNH and airport elevation).
     now: where the data ends (the time of the call when live, the end of
     the day's data in a replay); an episode whose points stop look_s or more
@@ -157,9 +157,7 @@ def episodes(doc, off, now=None, look_s=LOOK_S, gap_s=GAP_S, angles=None):
     prev, recent = None, []         # recent: [(t, ft)] of the last MA_DESCENT_S, anywhere
 
     def close(outcome, reason, t, release=None):
-        ep.update(outcome=outcome, reason=reason, t=t,
-                  final_t=t + look_s if reason == "lost_low" else t,
-                  release=release if release is not None else t)
+        ep.update(outcome=outcome, reason=reason, t=t, release=release if release is not None else t)
         out.append(ep)
 
     i = 0
@@ -226,7 +224,7 @@ def episodes(doc, off, now=None, look_s=LOOK_S, gap_s=GAP_S, angles=None):
                             kind, why = "ga_or_tg", "unseen_over_runway"
                         else:
                             kind, why = "go_around", "seen_climb"
-                        ep.update(outcome=kind, reason=why, t=t, final_t=t, climbed=t)
+                        ep.update(outcome=kind, reason=why, t=t, climbed=t)
                     elif ep["low_km"] <= 0 and ft <= gates.GATE_ARR_ALT_FT and gs is not None \
                             and gs < gates.GA_MIN_GS_KT:
                         # over the runway and too slow to fly: down, whatever
@@ -336,10 +334,9 @@ def owned(eps, t):
 
 def go_arounds(eps):
     """The episodes a go-around list shows: go-arounds, touch-and-goes and
-    the ones this receiver cannot tell apart, of aircraft that can go around
-    (toganomon's _ga_capable: not too slow, not a rotorcraft)."""
-    return [e for e in eps if e["outcome"] in ("go_around", "touch_and_go", "ga_or_tg")
-            and gates._ga_capable([None] * 5 + [e.get("gs"), e.get("category")])]
+    the ones this receiver cannot tell apart (the categories that cannot go
+    around open no episode: GA_EXCLUDE_CATEGORIES)."""
+    return [e for e in eps if e["outcome"] in GA_KINDS]
 
 
 DECIDED = ("landed", "go_around", "touch_and_go", "ga_or_tg", "left")
@@ -515,9 +512,9 @@ DRIFT_AT_KM = (3.0, 6.0, 9.0)
 DRIFT_MIN_N = 30
 DRIFT_DAYS = 7
 DRIFT_RANGE_DEG = (2.5, 3.8)    # 3.8: the band still holds the default path (+800 ft) out to 15 km
-DRIFT_LOG_DEG = 0.1
+DRIFT_LOG_DEG = 0.1         # a change this big is logged
 DRIFT_SLEW_DEG = 0.1        # the angle in use moves at most this far a day (like ntpd's slew)
-DRIFT_PANIC_DEG = 0.4       # once settled, a median this far from where it settled is not followed             # a change this big is logged
+DRIFT_PANIC_DEG = 0.4       # once settled, a median this far from where it settled is not followed
 
 
 def approach_angle(doc, e, off):
@@ -619,8 +616,7 @@ FINALS_KEEP_S = 86400
 def finals_doc(prev, new, opens, now, keep_s=FINALS_KEEP_S):
     """The finals document (the state's "finals"): the decided episodes of the last keep_s
     (prev's, then the new records, one per key) and the ones still open
-    (opens, as this run sees them), oldest first, each with "final" (false
-    while a landing by loss waits for final_t, and for open ones), "next"
+    (opens, as this run sees them), oldest first, each with "next"
     (the episode whose "after" names it), "series" (the key of the first
     go-around of its chain) and "series_n" (its place in the chain); a
     go-around with no next yet has "next": null."""
@@ -634,7 +630,6 @@ def finals_doc(prev, new, opens, now, keep_s=FINALS_KEEP_S):
     by_key = {r["key"]: r for r in decided}
     for r in decided:
         r.pop("next", None)
-        r["final"] = not (_isnum(r.get("final_t")) and r["final_t"] > now)
     for r in decided:
         prev_ga = by_key.get(r.get("after"))
         # a go-around's next final: the first after it that is not left
@@ -650,9 +645,8 @@ def finals_doc(prev, new, opens, now, keep_s=FINALS_KEEP_S):
     for r in decided:
         if r["outcome"] in GA_KINDS:
             r.setdefault("next", None)
-    still = [dict(o, final=False) for o in opens]
     return {"schema": FINALS_SCHEMA, "now": now, "window_s": keep_s,
-            "finals": decided + sorted(still, key=lambda r: r["t"])}
+            "finals": decided + sorted(opens, key=lambda r: r["t"])}
 
 
 # ---------- the go-around and movement lists, made from the finals ----------
@@ -726,7 +720,7 @@ def events(rows, moves, frames, now, keep_s=FINALS_KEEP_S):
         if r["outcome"] == "landed":
             out.append({"t": r["t"], "kind": "arr", "rwy": r["rwy"], "hex": r["hex"], "flight": r.get("flight"),
                         "gs": r.get("gs"), "category": r.get("category"), "reg": reg, "type": typ, "ga": None,
-                        "src": "adsb", "gate_t": r.get("gate_t"), "decided": bool(r.get("final")),
+                        "src": "adsb", "gate_t": r.get("gate_t"), "decided": True,
                         "reason": r.get("reason")})
         elif r["outcome"] == "open" and _isnum(r.get("gate_t")):
             # past the gate, not decided yet: an arrival for now ("decided"

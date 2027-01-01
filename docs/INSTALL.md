@@ -300,7 +300,7 @@ the angle it measured (`approach_deg`).
 The last day's finals are kept in the state (a new or lost state rebuilds
 them once from the last day of the traces, as the movements are), one
 entry each, the ones still open last. Each
-says how it ended and why, when that became final (`final`, `final_t`),
+says how it ended and why, when (`t`),
 the time it was counted as an arrival in the gate
 (`gate_t`, the gate's own test; none for a go-around given up before the
 gate, which the lists call a missed approach) and, for a go-around, the final that came next (`next`) and

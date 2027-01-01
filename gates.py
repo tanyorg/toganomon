@@ -263,9 +263,3 @@ def update_movements(state, snapshot, alt_offset=0.0):
             record_movements(state, hx, detect_movements(doc, alt_offset, now), now)
     return record_movements(state, "", [], now)
 
-
-def _ga_capable(m):
-    """False for an arrival known to be too slow or from a rotorcraft."""
-    gs = m[5] if len(m) > 5 else None
-    cat = m[6] if len(m) > 6 else None
-    return not ((gs is not None and gs < GA_MIN_GS_KT) or cat in GA_EXCLUDE_CATEGORIES)
