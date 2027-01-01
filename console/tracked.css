@@ -47,7 +47,7 @@
 .tk-table td.tk-alt { text-align: right; white-space: nowrap; }
 .tk-table th.tk-alt { text-align: right; white-space: nowrap; }
 .tk-vs, .tk-table th.tk-alt .tk-sort { display: inline-block; width: 1.1rem; text-align: center; font-weight: normal; }   /* the same width in the head and the rows */
-.tk-vs { font-size: 1.4em; font-weight: 700; line-height: 1; }   /* the small monospace arrows were too thin to see */
+.tk-vs { font-size: 1.1em; line-height: 1; }   /* triangles: the way an arrow points was hard to see */
 .tk-vs.up { color: #3fb950; }
 .tk-vs.down { color: #58a6ff; }
 .tk-vs.level { color: #8b949e; }

@@ -354,8 +354,8 @@
 
     // the altitude cell: the number with thousands commas (right-aligned
     // alone), then the mark in a column of its own: up / down / level, as
-    // in the pocket pages
-    const MARKS = { up: '\u2191', down: '\u2193', level: '-' };
+    // in the pocket pages, but triangles: an arrow's way is hard to see at this size
+    const MARKS = { up: '\u25b2', down: '\u25bc', level: '-' };
     function altCell(r) {
         const text = /^-?\d+$/.test(r.alt) ? Number(r.alt).toLocaleString('en-US') : r.alt;
         return { text, mark: MARKS[r.arrow] || '', cls: MARKS[r.arrow] ? r.arrow : '' };
