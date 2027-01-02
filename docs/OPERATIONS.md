@@ -47,10 +47,60 @@ git checkout "$(git describe --tags --abbrev=0 origin/main)"   # the latest rele
 ```
 
 The [releases](https://github.com/tanyorg/toganomon/releases) say what changed.
-The console's header shows the version: a release as `v0.8.0`, `main`
-between releases as `v0.8.0+dev`.
-Until 1.0, a new minor version (0.2.0) may change the detection or the JSON
-output; a patch (0.1.1) only fixes bugs.
+
+### Versions
+
+The console's header shows the version: a release as `v1.0.0`, `main`
+between releases as `v1.0.0+dev`, a pre-release as `v1.0.0-beta.1`.
+From 1.0 the numbers follow [Semantic Versioning](https://semver.org/)
+for two things: the files toganomon writes (those under [Output](#output):
+the JSON, the history file and the logs' fields) and the keys of
+`toganomon.toml`. The state file is its own and may change at any version.
+
+- A patch (1.0.1) only fixes bugs.
+- A minor version (1.1.0) may add fields and keys, and may retune the
+  detection's thresholds, so the same traffic can come out a little
+  differently.
+- A field or key removed, or given another meaning, takes a major
+  version (2.0.0).
+- The console's look, its windows and its URLs are not part of this: a
+  page of your own that reads the JSON keeps working, one that reaches
+  into the console's HTML may not.
+
+Until 1.0 a minor version (0.12.0) could change the detection or the JSON.
+
+### Upgrading from 0.12
+
+1.0 judges each approach by how it ends instead of pairing an arrival
+with a departure. The files stay where they were, and the history
+carries over.
+
+- **First, keep a copy of the state** (the way back needs it):
+  Docker: `docker compose cp toganomon:/var/lib/toganomon ./toganomon-state-0.12`;
+  without Docker, copy `[paths] state`'s directory and the history file.
+- **Docker**: the usual `git pull`, `docker compose up -d --build` and
+  `docker compose restart web` ([Updating](#updating)).
+- **Raspberry Pi**: `git pull` and the install script again
+  ([RASPBERRY-PI.md chapter 7](RASPBERRY-PI.md#7-updating)). The
+  programs now live in `/usr/local/lib/toganomon`, linked from
+  `/usr/local/bin`.
+- **Without Docker**: [INSTALL.md section 9](INSTALL.md#9-upgrading-and-removing):
+  all the `.py` files go to `/usr/local/lib/toganomon`, and
+  `/usr/local/bin/toganomon.py` becomes a link to it.
+- **The first run** rebuilds the last 24 hours' finals from the traces,
+  with the QNH in force at each point from `[paths] metar_archive`. The
+  go-arounds 0.12 already recorded keep their ids (links to them stay);
+  the ones 1.0 finds get a `key` and the reason beside them.
+- **Configuration**: `[go_around] window_s` and `missed_approach` are no
+  longer used. An older file with them still works; `--check-config`
+  lists them as keys to remove. The finals have their own section,
+  `[finals]` ([INSTALL.md](INSTALL.md#finals-defaults)).
+- **Statistics**: from 1.0 a go-around is counted once, as a go-around,
+  and its approach and climb not as an arrival and a departure. Day
+  files written before, and `--stats-backfill` (it reads the movements
+  log, the gate passes), still count them the 0.12 way.
+- **The way back**: check out `v0.12.8`, put the copy of the state back,
+  and run the same update commands.
 
 The go-around history and the state are on the `toganomon-state` volume and
 survive updates. ultrafeeder is pinned to the build this was tested with

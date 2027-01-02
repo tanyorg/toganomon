@@ -47,9 +47,12 @@ Docker: [docs/RASPBERRY-PI.md](docs/RASPBERRY-PI.md) ([all the ways](#ways-to-ru
   airport (an estimate of where it loses aircraft), so you know where its
   silence means nothing.
 - **"Probable", and it says so.** A go-around is inferred from ADS-B
-  alone, without ATC audio or any official source. The rules are written
-  down (a gate pass then a real climb; an approach given up on the final)
-  and kept as known cases: 34 at RJFF, 31 go-arounds (22 through the
+  alone, without ATC audio or any official source. Each approach is
+  judged by how it ends, and the rules are written down: a climb that was
+  seen is a go-around (OVER RWY through the runway gate, ON FINAL when
+  given up before it), a climb after a point on the ground a
+  touch-and-go, and a climb after the touchdown zone went unheard one or
+  the other, said so. They are kept as known cases: 34 at RJFF, 31 go-arounds (22 through the
   gate, 9 given up on the final), one gusty final that must not count and
   two days with none. A change to the detection is replayed against them
   ([tools/tune/regress.py](tools/tune/README.md#checking-the-detection-against-known-cases));
@@ -69,6 +72,8 @@ Docker: [docs/RASPBERRY-PI.md](docs/RASPBERRY-PI.md) ([all the ways](#ways-to-ru
   METAR wind and its runway components, what happened next (landed, went
   around again, did not land), the registration and type, and the track:
   OVER RWY (through the runway gate) or ON FINAL (given up before it).
+  Touch-and-goes are kept apart, and so are the climbs this receiver
+  cannot tell (it did not hear the touchdown zone).
 - **The airport's day at a glance**: arrivals and departures over the
   last 24 hours, every movement with its callsign, route, type and
   registration, and the wind drifting across the runways.
@@ -176,8 +181,8 @@ directly: [docs/INSTALL.md](docs/INSTALL.md). Something wrong? See
 
 ![ADS-B receiver → ultrafeeder (readsb + tar1090) → shared volumes → toganomon every minute (with METAR/TAF from NOAA) → JSON → nginx → browser](docs/architecture.svg)
 
-toganomon itself is one Python script (3.11 or later, standard library
-only). It reads readsb's per-aircraft traces once a minute (it does not
+toganomon itself is `toganomon.py` and its modules (Python 3.11 or later,
+standard library only). It reads readsb's per-aircraft traces once a minute (it does not
 decode radio itself), keeps its history and writes the JSON the console
 shows. Without Docker the same pieces are a readsb with
 `--write-json-globe-index`, cron and any web server
@@ -202,7 +207,7 @@ its own, the full console expects the Docker layout (`docker/nginx.conf`).
 
 The console shows times in the browser's zone; add `?tz=Asia/Tokyo` to the
 URL for another. Every key of the detection (gate sizes and altitudes,
-go-around window, candidate radius, paths) is described in
+the finals, candidate radius, paths) is described in
 [docs/INSTALL.md](docs/INSTALL.md); put them in your own `toganomon.toml`.
 
 ## Updating
@@ -220,8 +225,8 @@ grep check-config`.
 Staying on a release, what the volumes keep and why `restart web`:
 [docs/OPERATIONS.md](docs/OPERATIONS.md#updating). The console's header
 shows the version: a release as `v0.8.0`, `main` between releases as
-`v0.8.0+dev`. Until 1.0, a new minor version may change the detection or
-the JSON output; a patch only fixes bugs.
+`v0.8.0+dev`. What a version number promises, and upgrading from 0.12:
+[docs/OPERATIONS.md](docs/OPERATIONS.md#versions).
 
 ## Documentation
 
@@ -242,6 +247,12 @@ the JSON output; a patch only fixes bugs.
   altitudes are not received, movements and go-arounds can be missed.
 - An approach given up higher than 2000 ft on the final, or off the
   extended centreline (a circling or curved approach), is not counted.
+- Where the touchdown zone is not received, a go-around and a
+  touch-and-go cannot be told apart: such a climb is kept as one or the
+  other (`ga_or_tg`).
+- An approach lost low over the runway end counts as a landing only once
+  it has not been seen climbing for `[finals] look_s` (180 s); until
+  then MOVEMENTS shows its arrival as not decided yet.
 - Aircraft with no ADS-B position (MLAT only) are listed, never judged.
 
 ## License

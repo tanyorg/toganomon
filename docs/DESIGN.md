@@ -7,7 +7,7 @@ with the traffic they were measured on.
 
 Where a reason is not known, the note says so rather than guess.
 
-Last reviewed: 2026-12-31 (1.0.0-alpha.1: the go-around detection rebuilt on finals).
+Last reviewed: 2027-01-02 (1.0.0-beta.1: the detection on finals, the console redesigned, the code in modules).
 
 ## How to read this note
 
