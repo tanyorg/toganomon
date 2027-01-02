@@ -11,8 +11,8 @@ In this module, in order:
   the last window of trace, no episode state; a go-around's outcome is the
   aircraft's next final.
 - the glide angle per runway end (approach_angle, drift_add,
-  drift_angles): learned from long landed finals like ntpd's drift, with
-  slew and panic.
+  drift_angles): learned from long landed finals, with slew and
+  panic.
 - the output (gate_time, finals_doc, events, history_entry, ga_outcome):
   the last day's finals, the one source, and the movements and go-arounds
   made from them.
@@ -495,7 +495,7 @@ def live_run(docs, off, now, emitted, window_s=1800, look_s=LOOK_S, last_ga=None
     return link_after(out, {} if last_ga is None else last_ga, now)
 
 
-# ---------- the glide angle of each runway end, learned like ntpd's drift ----------
+# ---------- the glide angle of each runway end, learned from the landed finals ----------
 #
 # Every end starts at GLIDE_DEFAULT_DEG. Each long final that landed (in the
 # band from DRIFT_LONG_KM or further out) gives the angle of its heights
@@ -513,7 +513,7 @@ DRIFT_MIN_N = 30
 DRIFT_DAYS = 7
 DRIFT_RANGE_DEG = (2.5, 3.8)    # 3.8: the band still holds the default path (+800 ft) out to 15 km
 DRIFT_LOG_DEG = 0.1         # a change this big is logged
-DRIFT_SLEW_DEG = 0.1        # the angle in use moves at most this far a day (like ntpd's slew)
+DRIFT_SLEW_DEG = 0.1        # the angle in use moves at most this far a day
 DRIFT_PANIC_DEG = 0.4       # once settled, a median this far from where it settled is not followed
 
 

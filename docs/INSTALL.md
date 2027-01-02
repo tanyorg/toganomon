@@ -281,7 +281,7 @@ Docker: `TOGANOMON_FINALS_LOOK_S`.
 
 A final is an aircraft coming down a band around each runway end's glide
 path, 3 degrees by default. With `glide_drift` the angle of each end is
-learned from the long finals that landed, like ntpd's drift: once a day,
+learned from the long finals that landed: once a day,
 an end with 30 or more of them in the last 7 days takes their median
 (kept between 2.5 and 3.8 degrees), stored in `glide-drift.json` next to
 the go-around history (it must outlive a reboot; before 1.0 it was next to

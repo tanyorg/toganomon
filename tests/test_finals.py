@@ -329,7 +329,7 @@ class AfterGoAround(unittest.TestCase):
 
 class GlideDrift(unittest.TestCase):
     """approach_angle, drift_add and drift_angles: each runway end's glide
-    angle learned from long landed finals, like ntpd's drift."""
+    angle learned from long landed finals."""
 
     def steep(self, deg, dt0=0, from_km=14.0):
         out, k, dt = [], from_km, dt0
