@@ -5,7 +5,7 @@
 // The Docker image has no .git to ask.
 (function (root) {
     'use strict';
-    const VERSION = '1.0.0-alpha.1+dev';
+    const VERSION = '1.0.0-beta.1';
     if (typeof module !== 'undefined' && module.exports) {
         module.exports = VERSION;
         return;
